@@ -201,6 +201,18 @@ try{
   await page.mouse.move(grip.x+48,grip.y+160,{steps:6});await page.mouse.up();
   await history('First\n\nSecond\n\nThird','Second\n\nThird\n\nFirst');
   console.log('block drag and undo');
+  await open('前$x+1$后');
+  await click(0);await press('Shift+End');
+  const highlight=await page.evaluate(()=>{
+    const row=folio.layout.lines[0],math=row.cells.find(c=>c.atom),next=row.cells.at(-1);
+    const canvas=document.querySelector('#sheets canvas'),ratio=canvas.width/parseFloat(canvas.style.width);
+    const pixel=x=>[...canvas.getContext('2d').getImageData(Math.floor(x*ratio),Math.floor((row.y+1)*ratio),1,1).data];
+    return {start:pixel(row.x+2),space:pixel((math.x+math.width+next.x)/2),
+      field:getComputedStyle(document.querySelector('#math math-field')).backgroundColor};
+  });
+  assert.equal(highlight.start[3],255);
+  assert.deepEqual(highlight.space,highlight.start,'selection must include inter-script glue');
+  assert.equal(highlight.field,'rgba(0, 0, 0, 0)','the formula must not tint the paper selection twice');
   await open('abc');
   await click(1);
   const cdp=await page.context().newCDPSession(page);

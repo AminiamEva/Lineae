@@ -35,7 +35,7 @@ export function controlPrefix(s,part,at,next){
 export const textMarks={bold:'textbf',italic:'textit',underline:'underline',strike:'sout',
   smallcaps:'textsc',mono:'texttt',sans:'textsf',roman:'textrm',
   superscript:'textsuperscript',subscript:'textsubscript',box:'fbox'};
-export const fontSizes=[8,9,10,11,12,14,16,18,20,24,28,32,36,48,60,72];
+export {fontSizes} from './font-sizes.mjs';
 export function markOpen(mark){
   if(Object.hasOwn(textMarks,mark))return '\\'+textMarks[mark]+'{';
   const [key,value,height]=mark.split(':');
@@ -44,7 +44,8 @@ export function markOpen(mark){
     if(key==='width')return '\\makebox['+value+']{';
     if(height==='!'||texDimension(height)!=null)return '\\resizebox{'+value+'}{'+height+'}{';
   }
-  if(key==='size'&&fontSizes.includes(+value))
+  // A document default (e.g. 10.95pt) may fall between the ribbon presets.
+  if(key==='size'&&/^\d+(?:\.\d+)?$/.test(value)&&+value>=5&&+value<=100)
     return '{\\fontsize{'+value+'pt}{'+Number((1.2*value).toFixed(2))+'pt}\\selectfont ';
   if(namedColors.has(value)){
     if(key==='color')return '\\textcolor{'+value+'}{';
@@ -61,8 +62,11 @@ export function missingProjectPackage(m,marks){
   for(const mark of marks){
     if(mark==='graphicx'){
       if(!loaded.has('graphicx')&&!loaded.has('graphics')&&!shadowed?.has('resizebox'))return 'graphicx';
-    }else if(mark==='amsmath'){
-      if(!loaded.has('amsmath')&&!amsmathProviders.some(p=>loaded.has(p))&&!shadowed?.has('eqref'))return 'amsmath';
+    }else if(mark==='amsmath'||mark==='mathEnvironment'){
+      if(!loaded.has('amsmath')&&!amsmathProviders.some(p=>loaded.has(p))&&
+        (mark==='mathEnvironment'||!shadowed?.has('eqref')))return 'amsmath';
+    }else if(mark==='hyperref'){
+      if(!loaded.has('hyperref')&&!shadowed?.has('href'))return 'hyperref';
     }else if(mark==='strike'||/^(color|background):/.test(mark)){
       const [a,b]=bounds(m.selection);
       if(a!==b&&scopesAt(inside(m.doc,a).part,a)?.at(-1)?.mark===mark)continue;

@@ -78,7 +78,15 @@ try{
   assert.equal(before.y,original.y);assert.equal(after.y,original.y);
   assert.ok(before.align&&after.align&&after.focused);
   assert.equal(await read(),source);assert.equal(await history(),0);
+  if(native)await page.evaluate(()=>{
+    const input=document.getElementById('input'),views=folio.layout.views;
+    window.addEventListener('compositionend',()=>{
+      window.commitFrame=[input.getBoundingClientRect().y,folio.layout.views===views];
+    },{once:true});
+  });
   await commit('中文');await ready();
+  if(native)assert.deepEqual(await page.evaluate(()=>commitFrame),[original.y,true],
+    'enabling plain CTeX during input must keep the native sheet and caret through the draft');
   const typed=await read();
   assert.ok(typed.includes('string中文 moves')&&typed.includes('fontset=fandol'));
   assert.equal(await history(),1);

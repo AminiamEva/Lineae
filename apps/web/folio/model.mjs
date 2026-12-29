@@ -10,7 +10,7 @@ export function escapeText(text){
 export const literalBracket='\\lbrack{}';
 export const caret=pos=>({anchor:pos,head:pos});
 export const bounds=({anchor,head})=>[Math.min(anchor,head),Math.max(anchor,head)];
-export const slices=block=>block.type==='table'?block.rows.flat():block.items??[block];
+export const slices=block=>block.type==='table'?block.rows.flat():block.items??block.prose??[block];
 export function fields(doc){
   const result=[];
   function visit(part){
@@ -35,7 +35,7 @@ export function inside(doc,at){
   const block=doc.blocks[lo];
   if(!block||block.from>at)return {};
   const parts=block.caption?[...slices(block),block.caption]:slices(block);
-  let part=parts.find(p=>p.bodyFrom<=at&&at<=p.bodyTo)??parts.find(p=>p.from<=at&&at<=p.to);
+  let part=parts.find(p=>p.bodyFrom<=at&&at<=p.bodyTo)??parts.find(p=>p.from<=at&&at<=p.to)??(block.prose?block:undefined);
   for(;;){
     const run=part?.runs?.find(r=>r.from<=at&&at<r.to);
     const inner=run?.arguments?.find(p=>p.from<=at&&at<=p.to);
@@ -53,7 +53,7 @@ export class Manuscript{
     this.inherited=inherited;
     this.doc=previous===source&&doc?doc:parse(source,this);
     this.eol=source.match(/\r\n|\r|\n/)?.[0]??'\n';
-    this.selection=caret(fields(this.doc)[0]?.bodyFrom??this.doc.from);
+    this.selection=caret(this.doc.blocks[0]?.prose?this.doc.from:fields(this.doc)[0]?.bodyFrom??this.doc.from);
     this.undo=[];this.redo=[];this.revision=0;
   }
   apply(edits,next,group='',history=null){

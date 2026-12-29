@@ -1,9 +1,10 @@
 import {referenceAt as readReference} from '../latex/reference-commands.mjs';
 import {packageDeclarations,readOptionList} from '../latex/packages.mjs';
-import {fontGroup,packageText,resetStyle,runStyles} from './package-text.mjs';
+import {fontGroup,fragmentSizes,packageText,resetStyle,runStyles} from './package-text.mjs';
 import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {declarations} from './declarations.mjs';
 import {proseStart,textArguments,candidateProse} from './prose-signatures.mjs';
+import {readLabelDefinition} from './list-formats.mjs';
 import {documentOpening,groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
 import {mathSpan} from '../latex/math-delimiters.mjs';
 import {textCommands} from '../latex/inline.mjs';
@@ -381,7 +382,7 @@ function list(s,env,depth=0,enumerates=0){
     }
     const emptyAt=item.to+(/^[ \t]*/.exec(s.slice(item.to,tokens[end]?.from??bodyTo))[0].length);
     const body=editable(s,content,emptyAt),last=body.emptyTo??body.bodyTo;
-    const label=item.option?s.slice(item.option.from,item.option.to):undefined;
+    const label=item.option?s.slice(item.option.from,item.option.to):name==='description'?'':undefined;
     items.push({from:item.from,to:last,...body,group,depth,markerDepth:ordered?enumerates:depth-enumerates,ordered,label,custom:label!=null,
       treeTo:nested.at(-1)?.to??last,ordinal:label==null?++ordinal:ordinal});
     for(const sub of nested)items.push(...sub.items);
@@ -391,8 +392,8 @@ function list(s,env,depth=0,enumerates=0){
       if(first>=0)finish(i);
       first=i;
     }else if(first<0&&!trivia(t)){
-      const format=ordered&&depth===0&&/^\\renewcommand\{\\labelenumi\}\{(\(\\arabic\{enumi\}\)|\\arabic\{enumi\}[)、])\}$/.exec(s.slice(t.from,t.to));
-      if(format){group.format=format[1];continue;}
+      const format=ordered&&depth===0&&readLabelDefinition(s.slice(t.from,t.to));
+      if(format&&!group.format){group.format=format;group.formatFrom=t.from;continue;}
       const start=ordered&&depth===0&&/^\\setcounter\{enumi\}\{(\d+)\}$/.exec(s.slice(t.from,t.to));
       if(!start)return;
       ordinal=Number(start[1]);group.options=true;
@@ -535,19 +536,32 @@ function environment(s,env,depth=0){
     return {type:'paragraph',wrapper:env.name,from:env.from,to:env.to,...editable(s,env.tokens,env.bodyFrom)};
   }
   switch(env.name){
-    case 'description':return env.profile?.xe?list(s,env):undefined;
-    case 'itemize':case 'enumerate':return list(s,env);
+    case 'itemize':case 'enumerate':case 'description':return list(s,env);
     case 'tabular':case 'tabularx':return table(s,env);
     case 'displaymath':case 'equation':case 'equation*':{
-      const math={type:'math',display:true,macros:env.profile?.macros,from:env.from,to:env.to,bodyFrom:env.bodyFrom,bodyTo:env.bodyTo};
+      const node={type:'math',display:true,macros:env.profile?.macros,from:env.from,to:env.to,bodyFrom:env.bodyFrom,bodyTo:env.bodyTo};
+      // Keep a simple edge label outside the MathLive replacement range.
+      if(env.name==='equation'){
+        const edge=t=>t.name==='label'||!trivia(t);
+        const first=env.tokens.find(edge);
+        const label=first?.name==='label'?first:env.tokens.findLast(edge);
+        if(label?.name==='label'){
+          const ref=referenceAt(s,{...label,type:'raw'});
+          if(ref){
+            node.equationLabel={from:label.from,to:label.to,key:ref.args[0]};
+            if(first===label)node.bodyFrom=label.to;
+            else node.bodyTo=label.from;
+          }
+        }
+      }
       if(env.profile?.xe){
         const body=env.tokens.filter(t=>!trivia(t)&&!(t.type==='raw'&&/^\\(?:tag|notag|nonumber)(?![a-zA-Z])/.test(s.slice(t.from,t.to))));
         if(body.length){
-          math.bodyFrom=body[0].from;
-          math.bodyTo=body.at(-1).to;
+          node.bodyFrom=body[0].from;
+          node.bodyTo=body.at(-1).to;
         }
       }
-      return math;
+      return node;
     }
     case 'figure':case 'table':case 'center':{
       let object,caption;
@@ -626,6 +640,64 @@ export function editParagraph(doc,before,source,block,edits){
   return {...doc,to:doc.to+delta,blocks};
 }
 
+// A wrapper we cannot lay out is still a single protected source object.
+// Keep literal paragraph candidates separate from its arguments and markup.
+// Only a matching TeX placement can supply the hit targets for these runs.
+function protectedEnvironment(source,env){
+  const block=raw(env.from,env.to),prose=[];
+  function visit(group,depth){
+    if(group.profile?.captured?.has(group.name))return false;
+    if(!group.closed||depth>12||/^(?:align(?:at)?|array|cases|displaymath|eqnarray|equation|gather|math|multline|split|[bBpvV]?matrix|tabularx?|longtable|tikzpicture|picture|verbatim|lstlisting|minted|filecontents|comment)\*?$/.test(group.name))return false;
+    let paragraph=[],leading=true,skipTo=group.bodyFrom;
+    function flush(){
+      if(!paragraph.length)return;
+      const content=editable(source,paragraph,paragraph[0].from);
+      if(content.runs.length||content.emptyTo!=null)prose.push({type:'paragraph',
+        from:content.bodyFrom,to:content.emptyTo??content.bodyTo,...content});
+      paragraph=[];
+    }
+    for(let t of group.tokens){
+      if(t.to<=skipTo)continue;
+      if(t.from<skipTo){
+        if(t.type!=='plain')return false;
+        t={...t,from:skipTo};
+      }
+      // A braced argument can already be classified as a font mark.
+      // Its syntax, not the styling inside it, decides the boundary.
+      if(leading&&(trivia(t)||source[t.from]==='{'))continue;
+      if(leading&&t.type==='plain'&&source[t.from]==='['){
+        // Adjacent options may share a single plain token with the body.
+        skipTo=t.from;
+        do{
+          const option=argument(source,skipTo,'[');
+          if(!option||option.to>=group.bodyTo)return false;
+          skipTo=option.to+1;
+        }while(skipTo<t.to&&source[skipTo]==='[');
+        if(skipTo>=t.to)continue;
+        t={...t,from:skipTo};
+      }
+      leading=false;
+      if(t.type==='environment'){
+        flush();
+        if(!visit(t,depth+1))return false;
+      }else if(t.type==='math'&&t.display){
+        flush();
+        prose.push(t);
+      }else if(t.type==='blank'||t.type==='command'&&t.name==='par')flush();
+      else if(!paragraph.length&&(trivia(t)||t.type==='prefix'||t.type==='command'&&t.name==='label'))continue;
+      else if(t.type==='opaque'||t.type==='amp'||t.type==='group')return false;
+      else paragraph.push(t);
+    }
+    flush();
+    return true;
+  }
+  if(visit(env,0)&&prose.some(p=>p.type==='paragraph')){
+    block.prose=prose;
+    if(env.name==='minipage')block.boxed=true;
+  }
+  return block;
+}
+
 // Share only declarations, never the entry's source or its offsets. A
 // document opening in the child still selects its own preamble in scan().
 export function projectProfile(entrySource,xe=false){
@@ -654,7 +726,8 @@ export function parse(source,{xe=false,inherited}={}){
   }
   const blocks=paragraphs(source,body,xe);
   if(!blocks.length)blocks.push({type:'paragraph',from:to,to,bodyFrom:to,bodyTo:to,runs:[]});
-  return {from,to,blocks,...(inherited&&!document?{inherited}:{})};
+  const sizes=(document?document.profile:inherited)?.sizes??fragmentSizes;
+  return {from,to,blocks,sizes,...(inherited&&!document?{inherited}:{})};
 }
 
 // AMS alignments own their separators, tags, labels and row spacing.
@@ -727,7 +800,7 @@ function paragraphs(source,body,xe,container,depth=0){
           const owner={name:t.name,from:t.from,to:t.to,parent:container};
           const children=paragraphs(source,t.tokens,xe,owner,depth+1);
           for(const block of children)blocks.push(block);
-        }else blocks.push(raw(t.from,t.to));
+        }else blocks.push(xe?raw(t.from,t.to):protectedEnvironment(source,t));
       }
       else if(t.type==='opaque')blocks.push(raw(t.from,t.to));
       else if(t.type==='heading'){

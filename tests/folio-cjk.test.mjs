@@ -43,6 +43,20 @@ test('inter-script glue adds no source positions and never doubles explicit spac
   assert.deepEqual(line.stops.map(s=>s.pos),[0,1,2,3,6,7,8,9,10,11,12,13,14]);
 });
 
+test('CTeX permits a closing bearing beside math to shrink, never the formula or its source stops',()=>{
+  const m=new Manuscript('\\documentclass{ctexart}\n\\begin{document}\n测，$x$量\n\\end{document}');
+  const engine=new Compositor({...metrics,cjkStyle:'song',glyph:(...args)=>({
+    ...metrics.glyph(...args),after:args[0]==='，'?6:0})});
+  const render=width=>engine.layout(m.source,m.doc,{width,x:0,scale:1,indents:new Map([[m.doc.blocks[0],0]])});
+  const wide=render(120).lines[0];
+  const [row,...extra]=render(wide.width-3).lines;
+  assert.equal(extra.length,0);
+  assert.equal(row.cells[1].width,wide.cells[1].width-3);
+  assert.equal(row.cells[2].width,wide.cells[2].width);
+  assert.deepEqual(row.stops.map(s=>s.pos),wide.stops.map(s=>s.pos));
+  assert.equal(render(wide.width-9).lines.length,2);
+});
+
 test('astral Han, variation selectors and accents retain exact hit, delete and undo ranges',()=>{
   const han='𠮷\u{E0100}',accent='e\u0301',emoji='👩‍🔬';
   const source=han+'\r\n  中文'+accent+emoji+'。',m=new Manuscript(source),doc=layout(m);

@@ -58,13 +58,14 @@ import {applyControlVariants} from './ui/components.mjs';
 import {installShortcutPriority} from './ui/shortcut-priority.mjs';
 import {installNativeTexPreview} from './ui/native-tex-preview.mjs';
 import {installDesktopFolio} from './ui/folio-desktop.mjs';
+import {installFolioLinks} from './ui/folio-ribbon.mjs';
 import {visualLineEnd,columnHit,rememberLineEnd} from './editor/visual-line-end.mjs';
 import {installEnableCtex} from './ui/enable-ctex.mjs';
 import {analyzeCtexSource,hasHanDocumentText,setCtexEnabled} from '../latex/ctex-source.mjs';
 import {resolveChineseProfile} from '../latex/chinese-profile.mjs';
 import {matchesRichFormula,richSlotPosition} from './editor/native-math/rich-slot.mjs';
 import {richSourceMap} from './typesetting/rtex/rich-source-map.mjs';
-import {nativeAttachedSnapshot,nativeProjectSnapshot} from './typesetting/rtex/project-snapshot.mjs';
+import {defaultPaperFor,nativeAttachedSnapshot,nativeProjectSnapshot} from './typesetting/rtex/project-snapshot.mjs';
 import {stagedRasterPath} from './typesetting/rtex/raster-assets.mjs';
 import {installSettingsPanel} from './ui/settings-panel.js';
 import { buildHomeRibbon } from './ui/home-ribbon.js';
@@ -2042,7 +2043,8 @@ editor.on('transaction',()=>{
   syncUndoButtons();
 });
 let editingMath = null;
-installFormatControls(editor, tools, {isUnavailable:()=>Boolean(activeMath()),applyStyle:applyTextStyle});
+installFormatControls(editor, tools, {isUnavailable:()=>Boolean(activeMath()),
+  isParked:()=>desktopFolio?.active,applyStyle:applyTextStyle});
 const headingMenu = document.createElement('select');
 headingMenu.setAttribute('aria-label', t('段落样式','Paragraph style'));
 const textStyleOption = new Option(t('正文','Text'), '0');
@@ -7980,7 +7982,7 @@ buildRibbonGroups(layoutGroup,[
   {id:'layout-paragraph',zh:'段落',en:'Paragraph',iconName:'paragraph',body:layoutParagraphControls},
 ],['layout-paragraph','layout-columns','layout-margins','layout-page-setup']);
 syncLayoutParagraph=()=>{
-  if(!layoutBefore||!layoutAfter)return;
+  if(!layoutBefore||!layoutAfter||desktopFolio?.active)return;
   const {$from,empty}=editor.state.selection;
   const area=$from.depth && $from.node(1).type.name==='multiColumn'?$from.node(1):null;
   breakColumn.disabled=!area||!empty||$from.depth!==2||$from.parent.type.name!=='paragraph';
@@ -9049,7 +9051,7 @@ if (colorControl) homeRibbon.slots.color.append(colorControl);
 // styleSelect 槽已移除：headingMenu 仅由源码模式工具栏使用。
 homeRibbon.refs.find.dataset.shortcut='editor.find';
 function syncHomeToolbar() {
-  if (!sourceView.hidden) return;
+  if (!sourceView.hidden||desktopFolio?.active) return;
   const pressed=(control,value)=>control?.setAttribute('aria-pressed',String(Boolean(value)));
   pressed(homeRibbon.refs.bold,editor.isActive('bold'));
   pressed(homeRibbon.refs.italic,editor.isActive('italic'));
@@ -9495,8 +9497,11 @@ editor.on('selectionUpdate',syncImageTab);
 editor.on('transaction',({transaction})=>{if(transaction.selectionSet)syncImageTab();});
 ribbon.append(tabs,...Object.values(groups));header.append(ribbon);tools.remove();
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
+const syncFolioLinks=installFolioLinks(referenceGroup,t);
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu,
-  getFolio:()=>desktopFolio,refs:homeRibbon.refs});
+  getFolio:()=>desktopFolio,refs:{...homeRibbon.refs,layoutLocalColumns,insertColumnsButton,breakColumn,balanceColumns,
+    pagePaper,pageOrientation,pageMarginPreset,pageMarginTop,pageMarginRight,pageMarginBottom,pageMarginLeft,
+    layoutColumns,columnLengths}});
 const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,
   room:{open:openCollaboration,close:closeAccountRoom,flush:()=>sharing?.disk?sharing.saveLocal():undefined},
   getAutoHide:()=>sourceView.hidden||desktopFolio?.active?config.value.interface.toolbarAutoHide:config.value.interface.sourceToolbarAutoHide});
@@ -9642,6 +9647,7 @@ if(desktopEngineToggle()){
   desktopFolio=installDesktopFolio({
     preview:nativeTexPreview,source:sourceView,setSourceMode,t,report:reportFileError,
     onState(state,previous){
+      syncFolioLinks(state);
       if(!state){
         syncViewZoom();
         updateSourceButton();
@@ -9677,30 +9683,22 @@ if(desktopEngineToggle()){
         zoom:documentZoom,marks:config.value.interface.formattingMarks};
       // Resolve standalone resources with the same engine as the paper.
       if(!project)return {...data,path:'main.tex',assets:new Map(projectAssets()),bom:standaloneHadBom,
-        attachedSnapshot:(text,assets)=>nativeAttachedSnapshot(text,[...assets],
-          {filename:documentName(),engine:engine==='xe'?'xelatex':'lualatex'})};
-      if(engine==='xe'){
-        // The project entry owns the preamble and shipout, even when the
-        // editor is on an included chapter. Let TeX resolve the include graph.
-        const {path,kind}=project.file(id);
-        if(kind!=='tex')throw Error(t('请打开 .tex 文档。','Open a .tex document.'));
-        const snapshot=await nativeProjectSnapshot(project,{useModelAssets:true,includeGeneratedInputs:true});
-        if(!current()||project.file(id).path!==path||!snapshot.files.some(file=>file.path===path))
-          throw Error(t('工程已改变，请重试。','Project changed; retry the preview.'));
-        const assets=new Map(),images=new Map(projectAssets());
-        for(const file of snapshot.files){
-          if(file.path===path)continue;
-          assets.set(file.path,new Blob([new Uint8Array(file.bytes)],{type:images.get(file.path)?.type??''}));
-        }
-        const entry=path===snapshot.mainFile?undefined:{mainFile:snapshot.mainFile,source:snapshot.source,path};
-        return {...data,path,assets,entry};
+        attachedSnapshot:(text,assets)=>nativeAttachedSnapshot(engine==='xe'||assets.size?text:defaultPaperFor(text),
+          [...assets],{filename:documentName(),engine:engine==='xe'?'xelatex':'lualatex'})};
+      // The project entry owns the preamble and shipout, even when the
+      // editor is on an included chapter. Let TeX resolve the include graph.
+      const {path,kind}=project.file(id);
+      if(kind!=='tex')throw Error(t('请打开 .tex 文档。','Open a .tex document.'));
+      const snapshot=await nativeProjectSnapshot(project,{useModelAssets:true,includeGeneratedInputs:true});
+      if(!current()||project.file(id).path!==path||!snapshot.files.some(file=>file.path===path))
+        throw Error(t('工程已改变，请重试。','Project changed; retry the preview.'));
+      const assets=new Map(),images=new Map(projectAssets());
+      for(const file of snapshot.files){
+        if(file.path===path)continue;
+        assets.set(file.path,new Blob([new Uint8Array(file.bytes)],{type:images.get(file.path)?.type??''}));
       }
-      const snapshot=await nativeProjectSnapshot(project,{useModelAssets:true,entryFileId:id});
-      const assets=new Map(projectAssets());
-      for(const {path,bytes} of snapshot.files??[]){
-        if(path!==snapshot.mainFile&&!assets.has(path))assets.set(path,new Blob([new Uint8Array(bytes)]));
-      }
-      return {...data,path:snapshot.mainFile,assets};
+      const entry=path===snapshot.mainFile?undefined:{mainFile:snapshot.mainFile,source:snapshot.source,path};
+      return {...data,path,assets,entry};
     },
     changed(){
       syncPending=true;

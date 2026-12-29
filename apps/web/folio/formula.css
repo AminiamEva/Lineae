@@ -17,7 +17,6 @@
   --caret-color: currentColor;
   --selection-background-color: var(--lineae-selection);
 }
-.folio-formula[data-selected] { background: var(--selection-background-color); }
 .folio-formula:focus-within { outline: 1px solid var(--focus); outline-offset: 2px; background: transparent; }
 .folio-formula::part(container), .folio-formula::part(content) { margin: 0; padding: 0; }
 .folio-formula::part(menu-toggle), .folio-formula::part(virtual-keyboard-toggle) { display: none; }

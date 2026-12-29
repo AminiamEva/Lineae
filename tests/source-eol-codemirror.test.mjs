@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
+test('Repeated reads share serialization but an ending-only update changes the bytes', async () => {
+  const {EditorState} = await import('@codemirror/state');
+  const {sourceEolExtensions, sourceWithEndings, preserveSourceEndings} = await import('../apps/web/src/editor/source-eol-state.js');
+  const state = EditorState.create({doc:'a\nb',extensions:sourceEolExtensions('a\r\nb')});
+  assert.equal(sourceWithEndings(state),'a\r\nb');
+  const next = state.update({effects:preserveSourceEndings('a\rb')}).state;
+  assert.equal(next.doc,state.doc);
+  assert.equal(sourceWithEndings(next),'a\rb');
+  assert.equal(sourceWithEndings(state),'a\r\nb');
+});
+
 async function harness(source) {
   const {EditorState} = await import('@codemirror/state');
   const {history, undo, redo, isolateHistory} = await import('@codemirror/commands');

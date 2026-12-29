@@ -159,6 +159,9 @@ export async function projectFiles(job,previous,attachedSnapshot){
  */
 export function createNativeSession(options={}){
   const {host,language='en',onFrame=()=>{},onWarm=()=>{},onStatus=()=>{},onError=()=>{}}=options;
+  const entry=options.entry&&{...options.entry};
+  if(entry&&(typeof entry.source!=='string'||typeof entry.mainFile!=='string'||entry.mainFile===entry.path||options.attachedSnapshot))
+    throw problem('project_main','Invalid chapter compilation entry.');
   const desktop=globalThis.window;
   const invoke=options.invoke??(host?nativeHostInvoke(host):desktop?.__TAURI__?.core?.invoke);
   const listen=options.listen??invoke?.listen??(options.invoke||host?null:desktop?.__TAURI__?.event?.listen);
@@ -186,10 +189,10 @@ export function createNativeSession(options={}){
 
   function frame(ctx,event,base){
     const {job,sourceRevision,spansByPath}=ctx.binding;
-    const {source,revision,mainFile}=job;
+    const {source,revision,mainFile,path}=job;
     const {layout,pages}=base;
     const result={
-      source,revision,mainFile,sessionId:ctx.id,sourceRevision,spansByPath,sourceSpans:spansByPath[mainFile]??[],
+      source,revision,mainFile,path,sessionId:ctx.id,sourceRevision,spansByPath,sourceSpans:spansByPath[path]??[],
       layoutVersion:layout.versions.layout_version,event,layout,pages,
       isCurrent:()=>!stopped&&ctx===session&&job===wanted&&
         (event===layout?current===result:!job.done&&ctx.base===base),
@@ -312,8 +315,8 @@ export function createNativeSession(options={}){
       if(stopped||wanted!==job)return;
     }
     if(old)old.hold=[];
-    const {source,mainFile,spanPaths}=job;
-    const args={source,files,spanPaths};
+    const {entrySource,mainFile,spanPaths}=job;
+    const args={source:entrySource,files,spanPaths};
     let reply;
     try{
       reply=old?await invoke('native_tex_update',{...args,sessionId:old.id,
@@ -347,16 +350,19 @@ export function createNativeSession(options={}){
     void poll(ctx);
   }
 
-  function update({source,revision,mainFile='main.tex',assets,files,spanPaths=[mainFile]}){
+  function update({source,revision,mainFile:path='main.tex',assets,files,spanPaths=[path]}){
     if(!available){onStatus('unavailable',revision);return Promise.resolve(null);}
     if(stopped||revision<wanted?.revision)return Promise.resolve(null);
     if(!integer(revision)||typeof source!=='string')throw TypeError('Expected document source and revision.');
+    if(entry&&entry.path!==path)
+      throw problem('project_path','The active chapter does not match the project snapshot.');
+    const mainFile=entry?.mainFile??path,entrySource=entry?.source??source;
     const snapshot=new Map(assets??files?.map(f=>[f.path,f.bytes]));
     if(wanted&&revision===wanted.revision&&wanted.source===source&&wanted.mainFile===mainFile&&sameAssets(wanted.assets,snapshot))
       return wanted.promise;
     current=null;
     wanted?.finish(null);
-    const job={source,revision,mainFile,assets:snapshot,spanPaths:[...spanPaths]};
+    const job={source,revision,mainFile,entrySource,path,assets:snapshot,spanPaths:[...spanPaths]};
     job.promise=new Promise(resolve=>{job.finish=value=>{job.done=true;resolve(value);};});
     wanted=job;
     onStatus(session?'updating':'opening',revision);
@@ -379,7 +385,7 @@ export function createNativeSession(options={}){
       // the transport. Keep the source parser on the bundled browser path.
       const {cropsOutputPage}=await import('../src/typesetting/rtex/project-snapshot.mjs');
       if(!saved.isCurrent())throw stale();
-      if(cropsOutputPage(saved.source))return readPdf(saved,false);
+      if(cropsOutputPage(entry?.source??saved.source))return readPdf(saved,false);
       try{
         const data=await invoke('native_tex_pdf',{...args,layoutVersion:saved.layoutVersion});
         if(!saved.isCurrent())throw stale();

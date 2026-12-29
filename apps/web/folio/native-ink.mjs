@@ -4,8 +4,8 @@ import {PITCH} from './layout.mjs';
 
 // Rasterize only a visible page, once per native drawing or zoom. A
 // selection, caret or draft must never contaminate this backing image.
-export function nativeInk(canvas,sheet,ratio,state,prior){
-  const {layout,selection,active,marks}=state;
+export function nativeInk(canvas,sheet,ratio,state,first,last){
+  const {layout,selection,active}=state;
   const view=layout.views[sheet],offset=sheet*PITCH;
   const [a,b]=bounds(selection);
   let back=canvas.native;
@@ -16,11 +16,11 @@ export function nativeInk(canvas,sheet,ratio,state,prior){
     ctx.fillStyle='#fff';ctx.fillRect(0,0,bitmap.width,bitmap.height);
     view.draw(ctx,ratio);
     canvas.native=back={view,bitmap,ratio};
-  }else if(prior&&a===b&&prior.selection.anchor===prior.selection.head&&
-    !active&&!prior.active&&prior.marks===marks&&prior.layout.echo===layout.echo&&!layout.band&&!prior.layout.band)return false;
+  }
   const ctx=canvas.getContext('2d');
   ctx.resetTransform();
-  ctx.drawImage(back.bitmap,0,0);
+  const width=back.bitmap.width;
+  ctx.drawImage(back.bitmap,0,first,width,last-first,0,first,width,last-first);
   ctx.setTransform(ratio,0,0,ratio,-ratio*view.left,-ratio*offset);
   const band=layout.band;
   if(band?.page===sheet+1){
@@ -29,9 +29,9 @@ export function nativeInk(canvas,sheet,ratio,state,prior){
     const dy=Math.round(shift*ratio);
     const start=top===bottom?y:Math.floor((top-offset)*ratio);
     ctx.save();ctx.resetTransform();
-    ctx.fillStyle='white';ctx.fillRect(0,start,back.bitmap.width,back.bitmap.height-start);
-    if(y<back.bitmap.height)ctx.drawImage(back.bitmap,0,y,back.bitmap.width,back.bitmap.height-y,
-      0,y+dy,back.bitmap.width,back.bitmap.height-y);
+    ctx.fillStyle='white';ctx.fillRect(0,start,width,last-start);
+    const height=Math.min(back.bitmap.height,last-dy)-y;
+    if(height>0)ctx.drawImage(back.bitmap,0,y,width,height,0,y+dy,width,height);
     band.draw?.(ctx,ratio);
     ctx.restore();
   }
@@ -58,10 +58,13 @@ export function nativeInk(canvas,sheet,ratio,state,prior){
       right+shift,row.y,w,row.height);
     ctx.fillStyle='white';ctx.fillRect(left,row.y,right-left+shift,row.height);
   }
-  if(marks||a!==b||active){
+  if(a!==b||active){
+    // Blend the union once. Separate translucent fills leave seams at
+    // fractional advances and darken overlapping glyph boxes.
     ctx.beginPath();
     for(const line of layout.lines){
       if(line.page!==sheet+1||line.local)continue;
+      if(!active&&(line.to<=a||line.from>=b))continue;
       for(const [i,c] of line.cells.entries()){
         if(state.math&&active&&c.atom===active&&active.type==='math'){
           ctx.fillStyle='white';ctx.fillRect(c.x,c.y,c.width,c.height);

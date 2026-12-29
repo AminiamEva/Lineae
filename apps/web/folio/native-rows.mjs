@@ -33,7 +33,7 @@ export function owners(source,blocks,spans){
 
 function projection(source,block,part=block,opaque){
   const entry={element:part,block,part,text:'',runs:[],hasLabel:block.type==='list'||block.type==='heading'&&!block.starred,
-    customLabel:part.custom,inlineMath:false};
+    customLabel:part.custom,inlineMath:false,texPunctuation:true};
   if(!part.runs){entry.text=null;return entry;}
   for(const run of part.runs){
     if(run.type==='raw'&&/^\\(?:newpage|clearpage|pagebreak|noindent)$/.test(source.slice(run.from,run.to)))continue;
@@ -136,6 +136,15 @@ function prose(paragraph,pages){
   const {entry,rows,stops}=paragraph;
   if(!stops)return [];
   const {block,part,text,runs}=entry;
+  // CJK punctuation compression can make the glue after a full stop
+  // negative. Keep both source stops at the next glyph's origin instead
+  // of dropping the whole paragraph or moving that glyph.
+  let prior;
+  for(const [at,stop] of stops){
+    if(prior&&prior.stop.row===stop.row&&prior.stop.x>stop.x&&/^\s+$/u.test(text.slice(prior.at,at)))
+      prior.stop.x=stop.x;
+    prior={at,stop};
+  }
   const lines=new Map();
   for(const row of rows){
     const dl=pages.get(row.page).dl,w=px(dl.page_width),h=px(dl.page_height);
@@ -170,7 +179,7 @@ function prose(paragraph,pages){
       if(segment===object||/^(?:ff[il]?|f[il]|st)$/.test(segment))
         shape=row.glyphs.find(g=>g.left===x&&g.char===segment);
       else shape=null;
-      const count=!atomic&&(/^\s+$/.test(segment)||shape&&segment!==object)?segment.length:1;
+      const count=!atomic&&(/^(?:\s+|``|''|-{2,3})$/.test(segment)||shape&&segment!==object)?segment.length:1;
       const edge=shape&&segment===object?shape.right*w:right;
       for(let n=0;n<count;n++){
         const a=offset+n,b=count===1?at:a+1;
@@ -580,26 +589,74 @@ function leadingMath(source,entry,place,pages){
   if(n===atoms.length&&missing.length&&missing.every(key=>known.has(key)))return {update:place,pages:changes};
 }
 
+// TeX encloses a minipage in an outer math list. Its placement describes
+// one box, but the shipped text still carries its actual baselines. Split
+// only monotone runs of body glyphs, leaving nested math lists intact.
+function boxedProse(record){
+  if(!record)return;
+  const {line,dl,page}=record,{items}=line;
+  if(items[0]?.[0]!=='m'||items[0][1]!=='on'||items.at(-1)?.[0]!=='m'||items.at(-1)[1]!=='off')return;
+  const lines=[];
+  let depth=0,pending=[];
+  for(const item of items.slice(1,-1)){
+    if(item[0]==='m'){
+      depth+=item[1]==='on'?1:-1;
+      if(depth<0)return;
+    }else if(!depth&&item[0]==='g'){
+      const y=item[5],last=lines.at(-1);
+      if(last&&y<last.y)return;
+      if(!last||y!==last.y){
+        const top=last?(y+last.y)/2:line.y-line.h;
+        if(last)last.d=top-last.y;
+        if(!(y>top&&y<line.y+line.d))return;
+        lines.push({x:item[4],y,h:y-top,d:line.y+line.d-y,items:pending});
+        pending=[];
+      }
+    }else if(!depth&&item[0]!=='c')return;
+    (lines.at(-1)?.items??pending).push(item);
+  }
+  if(depth||!lines.length)return;
+  const fragment={page,first_line:1,last_line:lines.length,xs:lines.map(l=>l.x),baselines:lines.map(l=>l.y)};
+  return {fragment,pages:new Map([[page,{dl:{...dl,lines}}]])};
+}
+
 function placed(source,blocks,place,pages,warm){
   const [block]=blocks;
   if(blocks.length===1&&block.type==='image')return warm?[]:picture(block,singleRecord(place,pages));
   if(blocks.length===1&&block.type==='table')return table(source,block,place,pages,warm);
-  const entries=blocks.flatMap(b=>(b.items??[b]).map(part=>projection(source,b,part)));
-  const math=entries.filter(e=>e.block.type==='math');
+  const entries=blocks.flatMap(b=>(b.items??b.prose??[b]).map(part=>projection(source,b,part)));
+  // A theorem number, heading or argument can precede the body on the
+  // first row. Reuse the label mapper and require complete coverage.
+  if(blocks.some(b=>b.prose)){
+    for(const entry of entries){
+      if(entry.text&&entry.part===entry.block.prose?.[0]&&!entry.block.boxed)
+        entry.hasLabel=entry.customLabel=entry.generatedPrefix=true;
+    }
+  }
+  if(blocks.length===1&&block.boxed){
+    if(warm)return [];
+    const box=boxedProse(singleRecord(place,pages));
+    if(!box)return [];
+    place={...place,fragments:[box.fragment]};
+    pages=box.pages;
+  }
+  const math=entries.filter(e=>e.part.type==='math');
   const single=entries.length===1&&!entries[0].hasLabel;
   let owner=single?entries[0]:{proseParagraphs:entries,inlineMath:entries.some(e=>e.inlineMath)};
   if(single&&math.length)owner.node={type:{name:'mathBlock'}};
   const layout={placements:[place]};
   const bindings=new Map([[place.par_id,owner]]);
-  if(single&&block.type==='paragraph'&&owner.unsupported){
+  if(single&&owner.part.type==='paragraph'&&owner.unsupported){
+    const {part}=owner;
     const run=owner.unsupported;
+    if(block.prose&&part.runs[0]===run)return [];
     if(run.type!=='raw'||!/^\\[a-zA-Z@]/.test(source.slice(run.from,run.to)))return [];
-    const probe=projection(source,block,block,{run,text:object});
+    const probe=projection(source,block,part,{run,text:object});
     bindings.set(place.par_id,probe.text===null?{...probe,node:{type:{name:'mathBlock'}}}:probe);
-    const paragraph=paragraphFrame(layout,pages,bindings,warm).byElement.get(block);
-    const box=probe.text===null?referenceBoxes(source,block,paragraph?.rows):inlineBox(probe,paragraph?.rows);
+    const paragraph=paragraphFrame(layout,pages,bindings,warm).byElement.get(part);
+    const box=probe.text===null?referenceBoxes(source,part,paragraph?.rows):inlineBox(probe,paragraph?.rows);
     if(!box)return [];
-    owner=projection(source,block,block,box);
+    owner=projection(source,block,part,box);
     bindings.set(place.par_id,owner);
   }
   let frame=paragraphFrame(layout,pages,bindings,warm);
@@ -623,7 +680,12 @@ function placed(source,blocks,place,pages,warm){
     const counts=entries.map(e=>frame.byElement.get(e.part)?.rows.length??0);
     if(rows?.length===1+counts.reduce((n,v)=>n+v,0)){
       const at=counts.slice(0,index).reduce((n,v)=>n+v,0);
-      result.push(...display(source,math[0].block,rows[at],pages));
+      // In a wrapper a leading/trailing line could be generated by the
+      // environment. Require both literal neighbours for a nested display.
+      const {block:owner,part}=math[0];
+      if(owner===part||index>0&&index<entries.length-1){
+        for(const line of display(source,part,rows[at],pages))result.push({...line,block:owner});
+      }
     }
   }
   return result;

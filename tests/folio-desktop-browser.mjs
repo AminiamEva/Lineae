@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {chromium} from 'playwright';
@@ -82,12 +83,13 @@ try{
   const page=await browser.newPage({viewport:{width:1350,height:870},locale:'en-US'});
   page.setDefaultTimeout(15000);
   const errors=[];
-  let opened=false;
+  let opened=false,firstSource;
   page.on('pageerror',e=>{errors.push(String(e));console.error(e);});
   await page.exposeFunction('nativeInvoke',async(cmd,args)=>{
     if(cmd==='native_tex_open'){
       assert.equal(args.windowOwner,'example');
       assert.equal(args.xeLayout,false);
+      firstSource??=args.source;
       opened=true;
       if(!native)return null;
       host=await startRtex({source:args.source,mainFile:args.mainFile,files:args.files});
@@ -102,11 +104,21 @@ try{
     return reply;
   });
   await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+      writeText:async text=>{window.clip=text;},readText:async()=>window.clip,
+    }});
     window.__LINEAE_DESKTOP_ENGINE_TOGGLE__=true;
     window.__LINEAE_TEX_WINDOW__='example';
     window.__TAURI__={core:{invoke:(cmd,args)=>{
-      // This suite exercises the Lua precision path. Keep the ordinary
-      // Lua editor parked until the final engine-switch refusal check.
+      if(cmd==='save_bytes'){
+        (window.exports??=[]).push(String.fromCharCode(...args.bytes.slice(0,5)));
+        return Promise.resolve();
+      }
+      if(cmd==='native_tex_update'&&window.holdUpdate){
+        window.holdUpdate=false;
+        return new Promise(resolve=>{window.resumeUpdate=resolve;}).then(()=>window.nativeInvoke(cmd,args));
+      }
+      // Decline the ordinary Lua session requested on leaving Folio.
       if(cmd==='native_tex_open'&&args.xeLayout===undefined){
         if(!window.declineLua)return Promise.resolve({sessionId:'regular',sourceRevision:1});
         window.luaRequested=true;
@@ -154,6 +166,7 @@ try{
   const surface=page.frameLocator('#folio-workspace');
   const input=surface.locator('#input');
   await surface.locator('canvas').first().waitFor();
+  assert.doesNotMatch(await surface.locator('#source .cm-content').evaluate(el=>el.cmView.view.state.doc.toString()),/\\thispagestyle/);
   assert.equal(await button.getAttribute('aria-checked'),'true');
   await engineOrder();
   assert.equal(await surface.locator('header:visible,#bar:visible,footer:visible').count(),0);
@@ -186,11 +199,36 @@ try{
   await page.keyboard.press('Alt+Backquote');
   await page.keyboard.type("two''");
   await page.keyboard.press('Enter');
-  await page.keyboard.insertText('中文演示');
+  // Updating a conversion candidate must not flash the entire Home ribbon.
+  const ime=await page.context().newCDPSession(page);
+  await page.evaluate(()=>{
+    window.ribbonChanges=[];
+    window.watchRibbon=new MutationObserver(ms=>ribbonChanges.push(...ms.map(m=>m.target.dataset.sourceAction??m.target.title)));
+    watchRibbon.observe(document.querySelector('header'),{subtree:true,attributes:true,attributeFilter:['disabled']});
+  });
+  for(const text of ['zhong','中文','中文演示']){
+    await ime.send('Input.imeSetComposition',{text,selectionStart:text.length,selectionEnd:text.length});
+    await page.evaluate(()=>new Promise(requestAnimationFrame));
+  }
+  const changes=await page.evaluate(()=>{watchRibbon.disconnect();return ribbonChanges;});
+  assert.deepEqual(changes,[],'the ribbon stays stable throughout IME preedit');
+  await ime.send('Input.insertText',{text:'中文演示'});
+  await ime.detach();
   const value=()=>surface.locator('#source .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
   const plain=await value();
   assert.ok(plain.includes("Paragraph`one'``two''"));
   assert.match(plain,/Paragraph[\s\S]*中文演示/);
+  const clipboard=name=>page.locator('header button[data-en-title="'+name+'"]');
+  for(const name of ['Copy','Cut'])assert.ok(await clipboard(name).isDisabled());
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await clipboard('Copy').click();
+  assert.equal(await input.evaluate(()=>window.clip),'演示');
+  await input.evaluate(()=>{window.clip='';});
+  await clipboard('Cut').click();
+  assert.equal(await value(),plain.replace('中文演示','中文'));
+  await clipboard('Paste').click();
+  assert.equal(await value(),plain);
   const bold=plain.replace('中文演示','中文\\textbf{演示}');
   await page.keyboard.press('Shift+ArrowLeft');
   await page.keyboard.press('Shift+ArrowLeft');
@@ -199,6 +237,9 @@ try{
     assert.equal(await value(),expected,action);
   }
   const edited=bold.replace("two''","two''!");
+  // An outstanding clipboard read cannot follow the selection into Source.
+  await input.evaluate(()=>{navigator.clipboard.readText=()=>new Promise(resolve=>{window.finishPaste=resolve;});});
+  await clipboard('Paste').click();
   for(const mode of ['source','split','body']){
     const control=page.locator('[data-source-mode='+mode+']');
     await control.click();
@@ -206,6 +247,9 @@ try{
     assert.equal(await surface.locator('#source').isVisible(),mode!=='body');
     assert.equal(await surface.locator('#paper').isVisible(),mode!=='source');
     if(mode==='source'){
+      for(const name of ['Copy','Cut','Paste'])assert.ok(await clipboard(name).isDisabled());
+      await input.evaluate(()=>window.finishPaste('late'));
+      assert.equal(await value(),bold);
       await surface.locator('#source .cm-line').filter({hasText:'Paragraph'}).click();
       await page.keyboard.press('End');
       await page.keyboard.type('!');
@@ -220,7 +264,31 @@ try{
   assert.match(await typeset.getAttribute('aria-label'),native?/LuaLaTeX/:/Draft/);
   await engineOrder();
   assert.ok(opened);
+  assert.equal(firstSource,readFileSync(new URL('../apps/desktop/src-tauri/src/default-writing-paper.tex',import.meta.url),'utf8'));
   await input.focus();
+  if(native){
+    // Hold each update across an Export click. Only the second request
+    // survives, since typing supersedes the first revision.
+    const pdf=page.locator('#native-tex-export');
+    for(const key of ['x','Backspace']){
+      await page.evaluate(()=>{window.holdUpdate=true;window.resumeUpdate=null;});
+      await page.keyboard.press(key);
+      // TeX ligates the quotes on this line. It must still be editable
+      // after the preceding native frame replaced the draft.
+      assert.equal(await value(),edited.replace("''!","''!x"));
+      await page.waitForFunction(()=>!!window.resumeUpdate);
+      assert.ok(await pdf.isEnabled(),'an outstanding update does not disable Export');
+      await pdf.evaluate(el=>el.click());
+      if(key==='x')await page.keyboard.press('y');
+      await page.evaluate(()=>window.resumeUpdate());
+      await page.waitForFunction(()=>document.querySelector('#folio-typeset').getAttribute('aria-label').includes('LuaLaTeX'));
+      if(key==='x')assert.deepEqual(await page.evaluate(()=>window.exports??[]),[]);
+    }
+    await page.waitForFunction(()=>window.exports?.length);
+    assert.deepEqual(await page.evaluate(()=>window.exports),['%PDF-']);
+    await page.keyboard.press('Backspace');
+    assert.equal(await value(),edited);
+  }
   await page.keyboard.press('Control+s');
   await page.waitForFunction(()=>window.saved?.includes('中文'));
   const saved=await page.evaluate(()=>window.saved);
@@ -250,6 +318,7 @@ try{
   await page.locator('[data-group=math]').click();
   await page.locator('[data-shortcut="math.frac"]').click();
   await page.keyboard.type('3');
+  for(const name of ['Copy','Cut','Paste'])assert.ok(await clipboard(name).isDisabled());
   await page.keyboard.press('Tab');
   await page.keyboard.type('2');
   await page.keyboard.press('Enter');

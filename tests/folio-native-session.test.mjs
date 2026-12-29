@@ -67,6 +67,94 @@ test('desktop standalone stages only the active references as the same folder is
   await f.session.close();
 });
 
+test('a main-only update still enforces the UTF-8 source limit before IPC',async()=>{
+  const f=fixture();
+  try{
+    await f.session.update(source(1));
+    assert.equal(await f.session.update({source:'中'.repeat(700000),revision:2}),null);
+    assert.deepEqual(f.errors.map(e=>e.code),['invalid_source']);
+    assert.ok(!f.calls.some(c=>c.cmd==='native_tex_update'));
+  }finally{await f.session.close();}
+});
+
+test('chapter edits compile the project entry but bind only the active file at the acknowledged revision',async()=>{
+  const path='b/body.tex',sibling='a/body.tex',mainFile='book.tex';
+  const entry={mainFile,source:'\\input{a/body}\\input{b/body}',path};
+  const assets=new Map([[mainFile,new Blob([entry.source])],[sibling,new Blob(['Same.'])],
+    ['refs.aux',new Blob(['\\relax'])],['images/plot.jpg',new Blob(['image'])]]);
+  const delayed=deferred(),acknowledged=deferred();
+  const f=fixture({
+    native_tex_open:()=>({sessionId:'one',sourceRevision:1,
+      sourceSpans:{[mainFile]:[{id:1}],[sibling]:[{id:2}],[path]:[{id:3}]}}),
+    native_tex_update:async()=>{
+      acknowledged.resolve();
+      await delayed.promise;
+      // TeX can ship the full book without placing the active file.
+      return {sourceRevision:2,sourceSpans:{[mainFile]:[{id:1}],[sibling]:[{id:2}]}};
+    },
+  },{entry});
+  const edit=(revision,source)=>f.session.update({revision,source,assets,mainFile:path});
+  try{
+    const first=await edit(30,'Same.');
+    assert.equal(first.mainFile,mainFile);
+    assert.equal(first.path,path);
+    assert.deepEqual(first.sourceSpans,[{id:3}]);
+    const second=edit(31,'正文。\r\n');
+    await acknowledged.promise;
+    assert.equal(first.isCurrent(),false);
+    f.push(layout(1,2));
+    f.push(layout(2,3));
+    delayed.resolve();
+    const next=await second;
+    assert.deepEqual(next.sourceSpans,[]);
+    assert.deepEqual(f.frames.map(frame=>frame.revision),[30,31]);
+    assert.equal(next.source,'正文。\r\n');
+    const [open,update]=f.calls.filter(c=>['native_tex_open','native_tex_update'].includes(c.cmd)).map(c=>c.args);
+    assert.equal(open.mainFile,mainFile);
+    assert.equal(update.mainFile,undefined);
+    for(const args of [open,update]){
+      assert.equal(args.source,entry.source);
+      assert.deepEqual(args.spanPaths,[path]);
+      assert.deepEqual(args.files.map(file=>file.path),[sibling,'refs.aux','images/plot.jpg',path]);
+      assert.equal(new TextDecoder().decode(Uint8Array.from(args.files.at(-1).bytes)),args===open?'Same.':'正文。\r\n');
+      assert.equal(args.files[2].bytes,open.files[2].bytes);
+    }
+    assert.throws(()=>f.session.update({source:'wrong',revision:32,mainFile:sibling,assets}),{code:'project_path'});
+  }finally{delayed.resolve();await f.session.close();}
+});
+
+test('real rtex maps only the edited occurrence across identically named and worded files',
+  {skip:!process.env.LINEAE_RTEX_PATH,timeout:90000},async()=>{
+  const {startRtex}=await import('../scripts/folio-rtex-host.mjs');
+  const {nativeRows}=await import('../apps/web/folio/native-rows.mjs');
+  const path='b/body.tex',sibling='a/body.tex',mainFile='book.tex';
+  const source='\\documentclass{article}\n\\begin{document}\nSome text.\n\n\\input{a/body}\n\n\\newpage\\input{b/body}\n\nSome text.\n\\end{document}';
+  const assets=new Map([[mainFile,new Blob([source])],[sibling,new Blob(['Some text.'])]]);
+  let host,f;
+  const compile=async args=>{
+    if(!host)host=await startRtex({source:args.source,mainFile:args.mainFile,files:args.files,activeFile:args.spanPaths[0]});
+    const active=args.files.find(file=>file.path===path);
+    const result=await host.update(new TextDecoder().decode(Uint8Array.from(active.bytes)));
+    const events=result.events;
+    if(args.sessionId)events.forEach(event=>f.push(event));
+    else first=events;
+    return {sessionId:'one',sourceRevision:result.revision,sourceSpans:{[result.path]:result.spans}};
+  };
+  let first;
+  f=fixture({native_tex_open:compile,native_tex_update:compile,native_tex_poll:()=>first},{entry:{mainFile,path,source}});
+  try{
+    for(const text of ['Some text.','Changed text here.','Some text.']){
+      const frame=await f.session.update({revision:f.frames.length+1,source:text,mainFile:path,assets});
+      assert.ok(frame,f.errors[0]?.message);
+      assert.equal(frame.pages.size,2);
+      const rows=nativeRows(frame);
+      assert.equal(rows.length,1);
+      assert.equal(rows[0].page,2);
+      assert.equal(rows[0].cells.at(-1).to,text.length);
+    }
+  }finally{await f.session.close();await host?.close();}
+});
+
 test('a trusted open stages image bytes once, then updates only the main buffer and binds native source spans',async()=>{
   const img=new Blob([Uint8Array.of(255,216,255)]);
   const assets=new Map([['images/例.jpg',img]]);

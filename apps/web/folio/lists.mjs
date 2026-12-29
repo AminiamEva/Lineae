@@ -1,5 +1,7 @@
 import {bounds,caret,inside,literalBracket} from './model.mjs';
-import {asParagraphs} from './prose.mjs';
+import {labelDefinition,labelFormats,stems} from './list-formats.mjs';
+import {toRoman} from '../latex/document-numbering.mjs';
+import {asParagraphs,selectedBlocks} from './prose.mjs';
 import {markerInput,listMarker as readMarker} from '../latex/list-numbering.mjs';
 
 // Keep the exact \item body, including any nested list attached to it.
@@ -73,11 +75,74 @@ export function listMarker(part){
   const {markerDepth:depth=part.depth,ordinal,ordered}=part;
   if(part.label!=null)return part.label;
   if(!ordered)return ['•','–','∗','·'][depth]??'•';
-  if(part.group?.format)return part.group.format.replace('\\arabic{enumi}',String(ordinal));
+  const format=part.group?.format;
+  if(format===labelFormats['a.']||format===labelFormats['A.']){
+    const base=format===labelFormats['a.']?96:64;
+    return (ordinal<=26?String.fromCharCode(base+ordinal):ordinal)+'.';
+  }
+  if(format===labelFormats['I.'])return (ordinal<4000?toRoman(ordinal).toUpperCase():ordinal)+'.';
+  if(format===labelFormats['甲'])return (stems[ordinal-1]??ordinal)+'、';
+  if(format)return format.replace('\\arabic{enumi}',String(ordinal));
   if(depth===1&&ordinal<=26)return '('+String.fromCharCode(96+ordinal)+')';
   if(depth===2&&ordinal<40){
     return 'x'.repeat(Math.floor(ordinal/10))+['','i','ii','iii','iv','v','vi','vii','viii','ix'][ordinal%10]+'.';
   }
   if(depth===3&&ordinal<=26)return String.fromCharCode(64+ordinal)+'.';
   return ordinal+'.';
+}
+
+// List formatting never rebuilds an item body. Local declarations leave
+// counters, comments and the numbering of later lists in the user's hands.
+export function listFormatEdit(m,style,marker){
+  const [a,b]=bounds(m.selection),{block,part}=inside(m.doc,a);
+  const s=m.source,nl=m.eol,edits=[];
+  const add=(from,to,insert)=>edits.push({from,to,insert});
+  const custom=style==='desc'||style==='•';
+  if(custom&&!/^[^\\{}\[\]%$&#^_~\r\n]+$/u.test(marker??''))return;
+  if(!block)return;
+  if(style==='切换标记'){
+    const keys=Object.keys(labelFormats);
+    const index=keys.findIndex(k=>labelFormats[k]===part?.group?.format);
+    style=keys[(index<0&&block.ordered?1:index+1)%keys.length];
+  }
+  if(!custom&&!Object.hasOwn(labelFormats,style))return;
+  const definition=custom?'':labelDefinition(labelFormats[style]);
+  if(block.type==='list'){
+    if(!part?.group||b>block.bodyTo||part.depth||part.group.options)return;
+    const g=part.group;
+    if(custom){
+      if(b>part.bodyTo||style==='desc'&&g.name!=='description')return;
+      const at=part.from+5;
+      const bare=g.name==='description'&&part.label===''&&!s.startsWith('[',at);
+      if(part.custom&&!bare&&(!s.startsWith('['+part.label+']',at)||/[\\{}%\r\n]/.test(part.label)))return;
+      add(at,part.custom&&!bare?at+part.label.length+2:at,'['+marker+']');
+    }else{
+      if(block.items.some(item=>item.depth||item.custom)||g.name==='description')return;
+      if(!block.ordered){
+        add(g.from+7,g.bodyFrom-1,'enumerate');
+        add(g.bodyTo+5,g.to-1,'enumerate');
+      }
+      if(g.format)add(g.formatFrom,g.formatFrom+labelDefinition(g.format).length,definition);
+      else add(g.bodyFrom,g.bodyFrom,nl+definition+nl);
+    }
+  }else{
+    const blocks=selectedBlocks(m);
+    if(!blocks.length||custom&&blocks.length!==1||
+      blocks.some((p,i)=>p.type!=='paragraph'||p.wrapper||p.from!==p.bodyFrom||
+        !custom&&s[p.bodyFrom]==='['||i&&s.slice(blocks[i-1].to,p.from).trim()))return;
+    const env=custom?style==='desc'?'description':'itemize':'enumerate';
+    const first=blocks[0],last=blocks.at(-1);
+    const start='\\begin{'+env+'}'+nl+(definition?definition+nl:'');
+    for(const p of blocks)add(p.from,p.from,(p===first?start:'')+'\\item'+(custom?'['+marker+']':'')+' ');
+    const end=nl+'\\end{'+env+'}';
+    if(last.from===last.to){
+      const edit=edits.at(-1),at=last.from+edits.reduce((sum,e)=>sum+e.insert.length,0);
+      edit.insert+=end;
+      return {edits,next:caret(at)};
+    }
+    add(last.to,last.to,end);
+  }
+  const map=pos=>pos+edits.reduce((d,e)=>e.to<=pos&&
+    !e.insert.startsWith(nl+'\\end{')?d+e.insert.length-(e.to-e.from):d,0);
+  return {edits,next:{anchor:map(m.selection.anchor),head:map(m.selection.head)}};
 }

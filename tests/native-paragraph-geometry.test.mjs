@@ -334,9 +334,10 @@ test('a number-only list item preserves ownership of the surrounding Chinese tex
   }
 });
 test('the paper maps canonically equivalent glyphs back to authored grapheme offsets across sheets',()=>{
-  for(const [text,drawn,offsets] of [['e\u0301好','é好',[0,2,3]],['é好','e\u0301好',[0,1,2]],
-      ['e\u0301好','e\u0301好',[0,2,3]],['😀好','😀好',[0,2,3]]]){
-    const entry={element:{},text};
+  for(const [text,drawn,offsets,texPunctuation] of [['e\u0301好','é好',[0,2,3]],['é好','e\u0301好',[0,1,2]],
+      ['e\u0301好','e\u0301好',[0,2,3]],['😀好','😀好',[0,2,3]],
+      ['``好','“好',[0,2,3],true],['“好','“好',[0,1,2],true],['---好','—好',[0,3,4],true]]){
+    const entry={element:{},text,texPunctuation};
     const characters=Array.from(drawn);
     const fragments=[],pages=new Map();
     for(const [index,chars] of [characters.slice(0,-1),characters.slice(-1)].entries()){

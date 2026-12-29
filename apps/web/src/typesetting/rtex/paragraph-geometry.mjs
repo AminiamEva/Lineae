@@ -2,6 +2,15 @@
 // belong to the output routine and are deliberately never treated as source IDs.
 const ligatures = new Map([...'\uFB00\uFB01\uFB02\uFB03\uFB04\uFB05\uFB06'].map((c,i) => [c,['ff','fi','fl','ffi','ffl','st','st'][i]]));
 export const glyphText=char=>ligatures.get(char)??char;
+// LuaTeX can turn two typed quote marks into one glyph. Only consume
+// the TeX spelling at this exact offset, never normalize source offsets
+// or replace a matching literal Unicode character.
+const texPunctuation=new Map([['‘','`'],['’',"'"],['“','``'],['”',"''"],['–','--'],['—','---']]);
+function authoredGlyph(entry,char,text,offset){
+  if(!entry.texPunctuation||text.startsWith(char,offset))return char;
+  const spelling=texPunctuation.get(char);
+  return spelling&&text.startsWith(spelling,offset)?spelling:char;
+}
 const space = c => Boolean(c && /\s/u.test(c));
 const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 
@@ -32,6 +41,7 @@ function rowGeometry(record, page, blankLine) {
     left=right=record.x/w;
   }
   record.geometry={page,origin:record.x/w,left,right,baseline:record.y/h,top:(record.y-line.h)/h,bottom:(record.y+line.d)/h,glyphs,rules,opaqueOperations};
+  if(line.w>0)record.geometry.boxRight=(record.x+line.w)/w;
   return record.geometry;
 }
 
@@ -104,8 +114,9 @@ function caretStops(rows,entry) {
   for(let i=skip;i<glyphs.length;i++) {
     const {g,row}=glyphs[i];
     while(space(text[offset])) offset++;
-    let consumed=g.char.length,end=g;
-    if (!g.char || !text.startsWith(g.char,offset)) {
+    const spelling=authoredGlyph(entry,g.char,text,offset);
+    let consumed=spelling.length,end=g;
+    if (!spelling || !text.startsWith(spelling,offset)) {
       if (g.char==='-' && glyphs[i+1]?.row!==row && offset>0) continue;
       const authored=segments?.containing(offset);
       if(!g.char || authored?.index!==offset)return null;
@@ -160,12 +171,15 @@ function matchListParagraph(entry,rows,next,limit){
   const first=rows[next];
   if(!first)return null;
   const body=entry.text.replace(/\s/gu,'').normalize('NFD');
+  if(!first.glyphs.length&&body)return null;
   let group=null,prefix='';
   // A label belongs only to the first row. Match complete shaped glyphs,
   // then verify the authored paragraph with the normal text caret mapper.
   for(let skip=0;skip<=first.glyphs.length;skip++){
     if(skip)prefix+=first.glyphs[skip-1].char;
     if(skip && !entry.hasLabel)break;
+    // An environment that repeats its body has no unique editable copy.
+    if(skip && entry.generatedPrefix && prefix.normalize('NFD').includes(body))return null;
     if(!skip && entry.hasLabel && !body)continue;
     if(skip && !entry.customLabel && !/^(?:[•◦▪–—·∗*①-⑳]|[(（]?[\p{L}\p{N}]+[.)、）]?)$/u.test(prefix))continue;
     const glyphs=first.glyphs.slice(skip);
@@ -176,8 +190,11 @@ function matchListParagraph(entry,rows,next,limit){
     let offset=0;
     for(let index=next;index<limit;index++){
       const row=index===next?start:rows[index];
+      if(index!==next&&!row.glyphs.length)break;
       if(index!==next)owned.push(row);
-      let ink=row.glyphs.map(g=>g.char).join('').replace(/\s/gu,'').normalize('NFD');
+      let ink='';
+      for(const g of row.glyphs)
+        ink+=authoredGlyph(entry,g.char,body,offset+ink.length).replace(/\s/gu,'').normalize('NFD');
       if(!body.startsWith(ink,offset) && ink.endsWith('-'))ink=ink.slice(0,-1);
       if(!body.startsWith(ink,offset))break;
       offset+=ink.length;
@@ -242,6 +259,9 @@ export function paragraphFrame(layout, pages, owners, warm) {
   for(const place of layout.placements??[]) {
     const entry=owners.get(place.par_id);
     if (!entry) continue;
+    // A wrapper has one TeX placement for multiple source paragraphs.
+    // Keep the empty rows for matching only when a member expects one.
+    const blankLine=entry.node?.attrs?.blankLine||entry.proseParagraphs?.some(p=>p.node?.attrs?.blankLine);
     const fragments=warm?.update.par_id===place.par_id ? warm.update.fragments : place.fragments;
     const rows=[];
     let valid=true,mathValid=true,anchors;
@@ -257,7 +277,7 @@ export function paragraphFrame(layout, pages, owners, warm) {
         if(entry.node?.type.name==='mathBlock' && row?.line.items.length===0)continue;
         const record=row && entry.inlineMath ? mathAtomRow(row) : row;
         if(!record)mathValid=false;
-        const geometry=row && rowGeometry(record??row,frag.page,entry.node?.attrs?.blankLine);
+        const geometry=row && rowGeometry(record??row,frag.page,blankLine);
         if (!geometry) {valid=false;break;}
         const body=entry.node?.type.name==='paragraph' && entry.text ? wrapAnchorRow(row,geometry) : geometry;
         if(body!==geometry)(anchors??=new Map()).set(rows.length,geometry);

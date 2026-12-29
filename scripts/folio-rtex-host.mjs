@@ -117,7 +117,7 @@ async function within(promise,ms,operation){
   try{return await Promise.race([promise,deadline]);}finally{clearTimeout(timer);}
 }
 
-export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir()}){
+export async function startRtex({source,files=[],mainFile='main.tex',activeFile=mainFile,cwd=tmpdir()}){
   checkSource(source);
   relative(mainFile);
   const {exe,bin,texdir}=rtexRuntime();
@@ -142,12 +142,17 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
   }
   try{
     const staged=new Set();
-    let total=0;
+    let total=0,active=activeFile===mainFile?source:undefined;
     async function stage(path,data){
       const name=relative(path).toLowerCase();
       if(staged.has(name)||name==='build'||name.startsWith('build/'))throw Error('Duplicate or reserved project path');
       if(data instanceof Blob)data=new Uint8Array(await data.arrayBuffer());
       const bytes=Buffer.from(data);
+      if(path!==mainFile&&path===activeFile){
+        if(!/\.tex$/i.test(path))throw Error('The active file must be a TeX document');
+        active=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
+        checkSource(active);
+      }
       total+=bytes.length;
       if(bytes.length>16*mib||total>64*mib||staged.size>=512)throw Error('Project exceeds rtex limits');
       staged.add(name);
@@ -158,6 +163,7 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
     await stage(mainFile,source);
     for(const entry of files instanceof Map||Array.isArray(files)?files:Object.entries(files))
       await stage(...(Array.isArray(entry)?entry:[entry.path,entry.bytes]));
+    if(active===undefined)throw Error('The active TeX file is missing from the project');
     const resources=fonts(root,env);
     proc=spawn(exe,['serve','--no-picture-cache','--project',root,'--main='+mainFile,'--build',build,
       '--eligibility','allowlist','--compile-timeout-ms','30000','--pass-timeout-ms','60000'],
@@ -237,17 +243,22 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
     }
     revision=(await within(request('status'),45000,'status')).versions.source_revision;
     async function apply(next,stream,onEvent){
+      // The local streaming adapter sends only the main buffer. Explicit
+      // chapter probes use update() with the selected chapter's text.
+      if(stream&&activeFile!==mainFile)throw Error('The local stream requires the main TeX file');
       checkSource(next);
       return enqueue(stream?'edit':'layout',async()=>{
-        if(!stream&&next===source&&last)return last;
+        if(!stream&&next===active&&last)return last;
         notify=null;
         let edit;
-        if(next!==source){
-          const reply=await request('edit',{path:mainFile,...splice(source,next)});
+        if(next!==active){
+          // Match desktop set_tex_buffer: only the entry uses a splice.
+          const reply=activeFile===mainFile?await request('edit',{path:mainFile,...splice(active,next)}):
+            await request('set_document',{path:activeFile,text:next});
           edit=reply.result;
           if(!Number.isSafeInteger(edit.source_revision)||edit.source_revision<=revision)
             throw Error('Invalid rtex edit revision');
-          source=next;revision=edit.source_revision;
+          active=next;revision=edit.source_revision;
           last=null;
           await request('request_layout');
         }
@@ -257,9 +268,9 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
             throw Error('rtex layout failed: '+JSON.stringify(diagnostics??frame.convergence).slice(-1600));
           if(!events.includes(frame))events.push(frame);
         }
-        const {spans}=await request('spans',{path:mainFile});
+        const {spans}=await request('spans',{path:activeFile});
         if(!Array.isArray(spans))throw Error('Invalid rtex span reply');
-        const result={events:events.splice(0),spans,revision,source,mainFile,edit};
+        const result={events:events.splice(0),spans,revision,source:active,mainFile,path:activeFile,edit};
         if(stream)notify=onEvent;
         else last=result;
         return result;

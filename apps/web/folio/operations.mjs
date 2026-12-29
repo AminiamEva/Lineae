@@ -96,7 +96,7 @@ function replaceCells(m,block,part,cells,a,b,insert){
   }
   if(!edits.length)return;
   const first=edits[0];
-  if(!insert&&block.type==='paragraph'&&!part.argument&&a<=cells[0].from&&b>=cells.at(-1).to)insert=empty;
+  if(!insert&&part.type==='paragraph'&&!part.argument&&a<=cells[0].from&&b>=cells.at(-1).to)insert=empty;
   first.insert=(insert?itemSpace(m.source,block,part,first.from):'')+insert;
   for(const edit of edits){
     const prefix=controlPrefix(m.source,part,edit.from,edit.insert||m.source[edit.to]);
@@ -176,7 +176,7 @@ export function textChange(m,layout,text,marks=[]){
   if(insert.includes(' '))insert=encodeSpaces(insert,
     s.slice(part.bodyFrom,beforeJoin(s,part,a)??a),
     s.slice(afterJoin(s,last.part,b)??b,last.part.bodyTo));
-  insert=block.type==='paragraph'&&!part.argument&&!left.length
+  insert=part.type==='paragraph'&&!part.argument&&!left.length
     ?pastedParagraphs(insert,m.eol,a>part.bodyFrom,b<last.part.bodyTo)
     :insert.replace(/\r\n?|\n/g,'\\space{}');
   if(a===b){
@@ -323,11 +323,11 @@ export function remove(m,layout,back){
     if(back&&!i)return changeLevel(m,true);
     return;
   }
-  if(block.type==='paragraph'&&edge){
-    const i=m.doc.blocks.indexOf(block);
-    const other=m.doc.blocks[i+(back?-1:1)];
-    if(other?.type==='paragraph'&&!other.wrapper&&!block.wrapper){
-      const left=back?other:block,right=back?block:other;
+  if(part.type==='paragraph'&&edge){
+    const siblings=block.prose??m.doc.blocks;
+    const other=siblings[siblings.indexOf(part)+(back?-1:1)];
+    if(other?.type==='paragraph'&&!other.wrapper&&!part.wrapper){
+      const left=back?other:part,right=back?part:other;
       if(m.source.slice(left.to,right.from).trim())return;
       if(left.emptyTo&&right.emptyTo)return patch(left.from,right.from,'');
       return join(m,left,left.bodyTo,right.emptyTo??right.from);

@@ -1,6 +1,9 @@
-// Exercise the actual desktop host, independently of the compiler and page
-// renderer. The child fixture reports the same states as a precision session.
+// Exercise desktop routing with a stub child. With --native, reopen the
+// real child with XeLaTeX and verify the source across each paper edit.
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createXeHost} from '../scripts/folio-xe-host.mjs';
+import {xeBlank,xeProbe} from '../apps/web/folio/xe-source.mjs';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {chromium} from 'playwright';
@@ -54,8 +57,43 @@ try{
   await button.click();
   await frame.waitFor({state:'detached'});
   assert.equal(await selector.getAttribute('data-engine'),'xe');
+  if(process.argv.includes('--native')){
+    const blank=readFileSync(new URL('../apps/desktop/src-tauri/src/default-writing-paper.tex',import.meta.url),'utf8')
+      .replaceAll('\r\n','\n').replace('\\thispagestyle{empty}\\null','');
+    const written=blank.replace('\\end{document}','汉A\n\\end{document}');
+    const allowed=new Set([blank,written].flatMap(text=>[xeBlank(text),xeProbe(text)]));
+    const host=createXeHost({trust:job=>job.source===xeBlank(blank)});
+    try{
+      await page.unroute(url+'folio/index.html');
+      await page.exposeFunction('nativeXe',async(cmd,args)=>{
+        if(cmd==='native_tex_open'||cmd==='native_tex_update'){
+          assert.ok(allowed.has(args.source));
+          assert.equal(args.files.length,0);
+        }
+        if(cmd==='native_tex_xe_page')return null; // Exercise the full PDF path.
+        const answer=await host.invoke(cmd,args);
+        return answer instanceof Uint8Array?[...answer]:answer;
+      });
+      await page.evaluate(()=>{window.__TAURI__.core.invoke=window.nativeXe;});
+      await button.click();
+      const surface=page.frameLocator('#folio-workspace');
+      async function settled(source){
+        await page.waitForFunction(()=>document.querySelector('#folio-workspace')?.contentDocument
+          ?.querySelector('#typesetter')?.textContent==='XeLaTeX',null,{timeout:90000});
+        assert.equal(await surface.locator('#source .cm-content').evaluate(el=>el.cmView.view.state.doc.toString()),source);
+        assert.ok(await surface.locator('#sheets canvas').count());
+      }
+      await settled(blank);
+      await surface.locator('#input').focus();
+      await page.keyboard.insertText('汉A');await settled(written);
+      await page.keyboard.press('Control+z');await settled(blank);
+      await page.keyboard.press('Control+y');await settled(written);
+      await button.click();await frame.waitFor({state:'detached'});
+      assert.equal(await selector.getAttribute('data-engine'),'xe');
+    }finally{await host.close();}
+  }
   assert.deepEqual(errors,[]);
-  console.log('Precision uses Xe resources and keeps recovery separate from Draft.');
+  console.log('Xe Beta uses Xe resources and keeps recovery separate from Draft.');
 }finally{
   await browser?.close();
   server.kill();
