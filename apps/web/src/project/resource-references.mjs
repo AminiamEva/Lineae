@@ -4,7 +4,7 @@ import {packageConfiguration,readOptionList} from '../../latex/packages.mjs';
 import {maskOpaqueSource,staticCommands} from '../../latex/source-structure.mjs';
 import {dependencyCommands} from './dependency-commands.mjs';
 import {group,trivia} from '../../latex/tblr.mjs';
-import {parseGraphicsPathArgument,primaryReferenceName,referenceFilePath,referenceFilePaths} from './reference-paths.mjs';
+import {bareInputPath,parseGraphicsPathArgument,primaryReferenceName,referenceFilePath,referenceFilePaths} from './reference-paths.mjs';
 
 const imports=new Set(['import','inputfrom','includefrom','subimport','subinputfrom','subincludefrom']);
 const databaseInputs=new Set(['DTLloaddb','DTLloadrawdb']);
@@ -38,7 +38,8 @@ export function* projectResourceReferences(authored,assets,importRoot='') {
         at=trivia(source,options.end);
       }
     }
-    const first=group(source,at);
+    const bare=command==='input' && bareInputPath(source,at);
+    const first=bare ? {value:bare,end:at+bare.length} : group(source,at);
     const reference={command,options,from:token.index,...(token.fromDefinition&&{fromDefinition:true})};
     if(command==='includepdfmerge' && first){
       for(const {semantic} of readOptionList(first.value)){
@@ -108,7 +109,7 @@ const defaultSvgDirectory='svg-inkscape';
 
 // Text passed to a verbatim reader is data, even if the filename ends in .tex.
 export function readsProjectReferences({command,auxiliaryRoot},path) {
-  return auxiliaryRoot!==undefined || (!literalInputs.has(command) && /\.(?:tex|(?:pdf|eps|ps)_tex)$/i.test(path));
+  return auxiliaryRoot!==undefined || (!literalInputs.has(command) && /\.(?:tex|sty|cls|(?:pdf|eps|ps)_tex)$/i.test(path));
 }
 
 function loadOptions(configuration,item) {

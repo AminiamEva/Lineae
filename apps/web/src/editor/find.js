@@ -1,3 +1,4 @@
+import {escapeText} from '../../latex/inline.mjs';
 import {placeWindowClose} from '../ui/window-controls.mjs';
 import { t } from '../ui/i18n.mjs';
 import { icon } from './icons.js';
@@ -63,7 +64,7 @@ function matchKey(match) {
 function captionReplacement(raw, matches, replacementText) {
   let text = raw;
   for (const match of [...matches].sort((a, b) => b.caption.index - a.caption.index)) {
-    text = text.slice(0, match.caption.index) + replacementText(match) +
+    text = text.slice(0, match.caption.index) + escapeText(replacementText(match)) +
       text.slice(match.caption.index + match.text.length);
   }
   return text;
@@ -242,8 +243,7 @@ export function installDocumentFind(editor,{reveal,focusDocument,scroll,revealCa
     const node = editor.state.doc.nodeAt(match.caption.position);
     const raw = node && captionSource(node);
     if (!node || raw == null) return false;
-    const text = raw.slice(0, match.caption.index) + replacementText(match) +
-      raw.slice(match.caption.index + match.text.length);
+    const text = captionReplacement(raw, [match], replacementText);
     dispatchReplacement(editor.state.tr.setNodeMarkup(match.caption.position, undefined,
       {...node.attrs, caption: text, captionEnabled: true}));
     return true;

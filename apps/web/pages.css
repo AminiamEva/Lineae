@@ -1493,6 +1493,10 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 .document-page .page-line-number { font-family:"Latin Modern Sans",sans-serif; }
 .document-page .page-margin-note { color:inherit; }
 
+.document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) table[data-xtabular] tr:not([data-longtable-caption]) > :is(td,th) > p {
+  /* WebKit rounds a fractional line-height down on each table row. */
+  min-height:var(--table-line-height,var(--tex-line-height));
+}
 .document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) table[data-xtabular] .footnote-node {
   color:inherit;background:transparent;padding:0;border-radius:0;font-size:0;
   position:relative;width:calc(.5 * var(--tex-table-scriptsize-size,.58rem));height:0;
@@ -1514,7 +1518,7 @@ button,select,.color-control { transition:background-color .14s ease,color .14s 
 }
 .document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) .xtab-footnotes sup {
   display:inline-block;width:1.8em;text-align:right;font-size:inherit;
-  vertical-align:.3em;transform:scale(.72);transform-origin:right center;
+  vertical-align:.15em;transform:translateY(-.15em) scale(.72);transform-origin:right center;
 }
 .document-page:is([data-engine="xelatex"],[data-engine="lualatex"]) :is(table[data-tex-longtable-state="fit"],.longtable-section table)[data-xtabular] tr[data-longtable-caption] p {
   position:absolute;inset-inline-start:0;top:var(--xtab-caption-shift,0px);margin-inline:0;

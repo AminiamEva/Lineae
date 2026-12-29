@@ -2248,8 +2248,10 @@ const sourceView = createSourceWorkspace({
     const project=projectExplorer?.model;
     if(!project)return null;
     const path=project.file(project.activeFileId)?.path ?? filename;
-    if(projectDiagnosticsContext?.files===project.files && projectDiagnosticsContext.path===path)return projectDiagnosticsContext;
-    return projectDiagnosticsContext={path,files:project.files};
+    const mainPath=project.mainFileId && project.file(project.mainFileId)?.path;
+    if(projectDiagnosticsContext?.files===project.files && projectDiagnosticsContext.path===path &&
+      projectDiagnosticsContext.mainPath===mainPath)return projectDiagnosticsContext;
+    return projectDiagnosticsContext={path,mainPath,files:project.files};
   },
   getEngine:()=>activeEngine,
   onSourceFontChange:value=>{if(config.value.interface.sourceFontSize!==value)config.updateInterface({sourceFontSize:value});},

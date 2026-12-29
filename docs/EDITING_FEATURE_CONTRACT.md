@@ -326,7 +326,8 @@ surface.
   Figure, subfigure and table caption source text is searched with the body;
   navigating to a caption scrolls to it and, on an explicit next/previous,
   focuses and selects the caption text. Replace updates the caption attribute
-  and keeps the caption source-backed. Replacement inserts literal text,
+  and keeps the caption source-backed. Both Replace and Replace All escape
+  literal TeX punctuation once in captions. Replacement inserts literal text,
   with regular expression substitutions evaluated in the original paragraph
   or caption. Wildcards cannot remove inline objects. Composition keys must
   not trigger replacement, navigation or dismissal.
@@ -481,6 +482,10 @@ therefore places its table on page 2 in Lua and page 3 in Xe.
 - Table source serialization must keep column specifications, rules, merged
   cells, captions, labels and surrounding float bytes fixed unless that exact
   part was edited.
+
+- In `mpxtabular`, a one-line cell with inline math uses the same page
+  budget as a plain line. Repeated heads and tails, body rows and local
+  footnotes must stay on the pages selected by XeLaTeX.
 
 ### 5.2 Table panel/float and captions
 
@@ -930,7 +935,9 @@ Controls:
   key still occupies its source range. A comma in a single label key is
   literal. Preserve each citation’s notes when editing repeated citations.
 - `footnote` inserts a footnote node with editable text; source editing keeps
-  `\footnote{...}` local.
+  `\footnote{...}` local. Signed numeric marks use the active number format
+  without advancing the automatic counter. Remove TeX comments before
+  displaying note math, preserving escaped percent signs and source bytes.
 - `cite` opens the citation library/manager; `cite` commands and bibliography
   resources are scanned without executing BibTeX/Biber. Citation keys,
   `\cite` forms and bibliography style remain authored bytes where unsupported.
@@ -978,7 +985,8 @@ Controls:
 - A citation rename changes static keys in recognized argument positions.
   Keep volume numbers, notes, comments, literal examples and unknown command
   arguments intact. Preserve field spelling and separators in unaffected
-  parts of a parsed bibliography entry.
+  parts of a parsed bibliography entry. Deleting a field preserves comments
+  between fields, including their original line endings.
 - Index/acronym/glossary commands are recognized by the parser and remain
   editable/raw according to their adapters; they must not be silently converted
   into plain text. Respect first-use state, comment boundaries and the active
@@ -1009,6 +1017,13 @@ Controls:
 - `\input`/`\include` open a project include request; `importconfig`/
   `exportconfig` open the settings import/export file inputs.
 
+- Project label diagnostics follow the selected document and its included
+  files. Independent documents may reuse a label. File moves recheck image
+  targets against literal `\graphicspath` directories and track `\subfile`
+  when the `subfiles` package is loaded.
+- Standalone compilation follows literal `\input part.tex` and braced inputs.
+  A child can override the main graphics path. XeLaTeX also follows attached
+  local classes and their static package dependencies, including nested loads.
 - When an attached external auxiliary file is selected through `xr`,
   standalone compilation and project ZIP export also retain its explicit
   auxiliary includes. Those paths use the directory of the first external file.
@@ -1228,7 +1243,8 @@ Controls:
   - When `editing.codeBlockAssistance` is **on** (default): auto-pair
     `( [ {`, skip an existing closing bracket/quote, auto-indent on Enter,
     continue indentation, Python/YAML extra indent after block/key, place
-    closing brackets on a new line between pairs, Backspace in leading
+    closing brackets on a new line between pairs. For a YAML list item such
+    as `- key:`, Enter indents the child relative to the key. Backspace in leading
     indentation steps to the previous indent stop, Tab/Shift+Tab indent lines
     or navigate snippets, language completions/parameter hints, and
     `Mod+/` line comments for supported languages (Python/YAML `#`, C/C++/JS

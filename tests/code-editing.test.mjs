@@ -20,7 +20,7 @@ test('Enter recognizes block headers, separating comments, data and ordinary pro
   for(const [language,line,indent] of [
     ['py','async def f(x):  # start','    '],['Python','    else:','        '],
     ['python','    # if value:','    '],['python','name:',''],['python','print("a:")',''],
-    ['yml','  列表: # comment','    '],['yaml','- name:','  '],['yaml','url: https://a:',''],
+    ['yml','  列表: # comment','    '],['yaml','- name:','    '],['yaml','url: https://a:',''],
     ['yaml','# key:',''],['text','if x:',''],['unknown','items:',''],
   ])assert.equal(apply(line,'Enter',language).text,line+'\n'+indent);
   assert.deepEqual(apply('[]','Enter','JSON',1),{text:'[\n  \n]',from:4,to:4});

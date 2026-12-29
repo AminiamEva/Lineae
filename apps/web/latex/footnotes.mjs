@@ -115,7 +115,7 @@ export function assignFootnoteMarks(entries, config = {}) {
     // Page-dependent sequences are assigned here, after pagination. Other
     // counters already include document directives and chapter resets.
     if (!hasExplicit) counter = config.perpage ? counter + 1 : entry.counterValue ?? counter + 1;
-    const numeric = hasExplicit && /^\d+$/.test(String(explicit).trim());
+    const numeric = hasExplicit && /^[+-]?\d+$/.test(String(explicit).trim());
     const number = numeric ? Number(explicit) : counter;
     const formatted = !config.perpage || hasExplicit ? entry.formatted : null;
     const mark = hasExplicit && !numeric ? String(explicit) : formatted ?? footnoteMark(number, config);

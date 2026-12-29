@@ -3299,7 +3299,8 @@ function planXtabularRows(rows,{top,pageHeight,pageGap,marginTop,marginBottom,se
   const last=xtab.hasLastHead?sections?.lasthead:head;
   const height=section=>section?.height??0;
   const estimatedLine=(xtab.baseline+96/72.27)*1.1;
-  const estimate=row=>Math.max(estimatedLine,1.1*row.height+96/72.27);
+  // xtab's \ST@cr charges a fixed line until a paragraph box reaches that line height.
+  const estimate=row=>row.height<estimatedLine?estimatedLine:1.1*row.height+96/72.27;
   const estimates=rows.map(estimate);
   let initialBudget=initial*pitch+pageHeight-marginBottom-top;
   const firstFoot=height(foot)+estimatedLine;

@@ -73,7 +73,9 @@ export function codeBraceEdit(text, from, to, key, unit='    ', language=null) {
     const opens=['{','(','['].includes(left)&&!inCodeLiteral(text,from,language);
     const header=opensBlock(code,language)&&(language==='yaml'
       ? yamlMapping(text,from) : !inCodeLiteral(text,start+indent.length,language));
-    const inner=indent+(opens||header?unit:'');
+    // In a sequence, child keys are indented relative to the mapping key.
+    const prefix=header&&language==='yaml' ? /^-[ \t]+/.exec(code)?.[0].length??0 : 0;
+    const inner=indent+' '.repeat(prefix)+(opens||header?unit:'');
     const closes=opens&&pairs[left]===after[gap];
     const eol=eolAt(text,from);
     const insert=eol+inner+(closes?eol+indent:'');

@@ -94,6 +94,14 @@ test('footnote counters honor chapter steps and explicit assignments',()=>{
 B\footnote{Two}`),['5','9']);
 });
 test('explicit footnotes use the same format without consuming a number',()=>{
+  assert.deepEqual(marks('',tex`A\footnote[+3]{One}B\footnote[-2]{Two}C\footnote{Three}`),['3','-2','1']);
   assert.deepEqual(marks('',tex`A\footnote[3]{One}B\footnote{Two}`,{symbol:true}),['‡','*']);
   assert.deepEqual(marks(tex`\renewcommand{\thefootnote}{\roman{footnote}}`,tex`A\footnote{One}B\footnote[4]{Two}C\footnote{Three}`),['i','iv','ii']);
+});
+
+test('footnote comments disappear before math detection without changing escaped percent',async()=>{
+  const {layoutFootnoteMath}=await import('../apps/web/src/editor/footnote-math.js');
+  const entries=[{text:'Keep 50\\% % hidden $x$\r\n  continuation'}];
+  assert.equal(layoutFootnoteMath(entries),null);
+  assert.equal(entries[0].text,'Keep 50% continuation');
 });

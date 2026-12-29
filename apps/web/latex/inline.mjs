@@ -104,8 +104,14 @@ export function footnoteParts(source) {
   return parts;
 }
 
+// Remove TeX comments before detecting math, only when displaying saved TeX.
+export function footnoteDisplaySource(source) {
+  return source.replace(/\\[\s\S]|%[^\r\n]*(?:(?:\r\n?|\n)[ \t]*)?/g,token=>token[0]==='%'?'':token);
+}
+
 // Keep unsupported note content visible in its original spelling.
 export function footnoteDisplayText(source) {
+  source=footnoteDisplaySource(source);
   if (!source.includes('\\')) return source;
   const parts = parseInline(source);
   if (!parts.every(part => typeof part === 'string' || part.textCommand)) return source;
