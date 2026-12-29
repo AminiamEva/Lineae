@@ -32,7 +32,10 @@ fn simple_source(mut source: &str) -> bool {
             source = after;
             continue;
         }
-        if let Some(mark) = command.strip_prefix(r"\special{pdf:content /Lnx") {
+        // xeProbe can trim terminal punctuation glue immediately before
+        // the marker. Keep standalone commands subject to the normal gate.
+        let point = command.strip_prefix(r"\unskip").unwrap_or(command);
+        if let Some(mark) = point.strip_prefix(r"\special{pdf:content /Lnx") {
             let side = mark.trim_start_matches(|c: char| c.is_ascii_digit());
             if side.len() == mark.len() || !(side.starts_with('A') || side.starts_with('B')) { return false; }
             let Some(after) = side[1..].strip_prefix(MARK_END) else { return false; };
@@ -249,6 +252,9 @@ mod tests {
         assert!(simple_source(base));
         let observed = format!(r"{PAGE_HOOK}\begin{{document}}\leavevmode\special{{pdf:content /Lnx0A{MARK_END}\hbox{{}}\special{{pdf:content /Lnx0B{MARK_END}");
         assert!(simple_source(&base.replace(r"\begin{document}", &observed)));
+        let cjk = observed.replace(r"\hbox{}", r"正文。\unskip");
+        assert!(simple_source(&base.replace(r"\begin{document}", &cjk)));
+        assert!(!simple_source(&base.replace(r"\begin{document}", r"\begin{document}正文。\unskip")));
         assert!(!simple_source(&base.replace(r"\begin{document}", &observed.replace("dimexpr", "csname"))));
         assert!(simple_source(r"\documentclass{article}\begin{document}Hello\end{document}"));
         assert!(simple_aux(b"\\relax \r\n\\gdef \\@abspage@last{3}\r\n"));

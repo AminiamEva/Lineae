@@ -69,7 +69,7 @@ async function file(path,max){
 // print \PreviousTotalPages with just the ordinary two-line kernel aux.
 const pageHook=String.raw`\ifdefined\AddToHook\AddToHook{cmd/@outputpage/before}{\setbox\csname @outputbox\endcsname=\vbox{\special{pdf:content /LnxStart BMC EMC}\box\csname @outputbox\endcsname\special{pdf:content /LnxStop BMC EMC}}}\fi`;
 const cjk=String.raw`\ifdefined\directlua\PassOptionsToPackage{fontset=fandol}{ctex}\fi`;
-const mark=/\\special\{pdf:content \/Lnx\d+[AB]H\\number\\ht\\strutbox D\\number\\dp\\strutbox F\\number\\dimexpr1em\\relax W\\number\\linewidth\\space BMC EMC\}/g;
+const mark=/(?:\\unskip)?\\special\{pdf:content \/Lnx\d+[AB]H\\number\\ht\\strutbox D\\number\\dp\\strutbox F\\number\\dimexpr1em\\relax W\\number\\linewidth\\space BMC EMC\}/g;
 const standard=new Set(('space leavevmode thispagestyle null '+
   'section subsection subsubsection paragraph item textbf textit textsc texttt emph underline footnote '+
   'par noindent centering pagebreak newpage clearpage hline toprule midrule bottomrule includegraphics '+
