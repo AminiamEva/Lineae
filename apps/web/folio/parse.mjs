@@ -525,9 +525,13 @@ function protectedEnvironment(source,env){
       // Its syntax, not the styling inside it, decides the boundary.
       if(leading&&(trivia(t)||source[t.from]==='{'))continue;
       if(leading&&t.type==='plain'&&source[t.from]==='['){
-        const option=argument(source,t.from,'[');
-        if(!option||option.to>=group.bodyTo)return false;
-        skipTo=option.to+1;
+        // Adjacent options may share a single plain token with the body.
+        skipTo=t.from;
+        do{
+          const option=argument(source,skipTo,'[');
+          if(!option||option.to>=group.bodyTo)return false;
+          skipTo=option.to+1;
+        }while(skipTo<t.to&&source[skipTo]==='[');
         if(skipTo>=t.to)continue;
         t={...t,from:skipTo};
       }

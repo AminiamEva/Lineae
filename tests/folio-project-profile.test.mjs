@@ -90,3 +90,28 @@ test('moving a standalone package label preserves its type, display macros and b
   assert.equal(view(m.doc.blocks[1]),'Solo');
   m.history();assert.equal(m.source,source);
 });
+
+test('consecutive environment options and a styled title stay outside chapter edits',()=>{
+  const entry=main.replace('\\begin{document}\r\n\\newcommand',
+    '\\newcommand{\\marked}[1]{\\uline{#1}}\r\n\\NewDocumentEnvironment{callout}{o o m}{#3}{}\r\n\\begin{document}\r\n\\newcommand');
+  const open=source=>new Manuscript(source,undefined,projectProfile(entry));
+  for(const args of ['[one] [two]','[one][two]','[one][{two}]','[{one}][two]']){
+    const source='\\begin{callout}'+args+'{\\bfseries Title}First \\marked{\\term{Body}} last.\\end{callout}\r\n';
+    const m=open(source);
+    for(const key of ['one','two','Title']){
+      m.selection={anchor:source.indexOf(key)+1,head:source.indexOf(key)+1};
+      assert.equal(textChange(m,null,'X'),undefined,args+' '+key);
+    }
+    const [p]=m.doc.blocks[0].prose;
+    assert.equal(view(p),'First Body last.');
+    assert.deepEqual(p.runs.find(r=>r.text==='Body').marks,['underline','italic']);
+    const at=source.indexOf('Body')+2;
+    m.selection={anchor:at,head:at};
+    const op=textChange(m,null,'X');
+    assert.ok(m.apply(op.edits,op.next));
+    assert.equal(m.source,source.replace('Body','BoXdy'));
+    assert.ok(m.history());assert.equal(m.source,source);
+    assert.ok(m.history(true));
+    assert.equal(view(open(m.source).doc.blocks[0].prose[0]),'First BoXdy last.');
+  }
+});
