@@ -1,3 +1,4 @@
+import {nativeRows} from '../apps/web/folio/native-rows.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Manuscript,caret,inside} from '../apps/web/folio/model.mjs';
@@ -90,4 +91,59 @@ test('row insertion records the same first writable stop that Tab will revisit',
     assert.equal(m.selection.head,part.bodyFrom);
     assert.equal(m.doc.blocks[0].rows[action==='row'?1:0][0],part);
   }
+});
+
+test('column declarations stay attached to the original column through structural edits',()=>{
+  const modifier='>{\\raggedright\\arraybackslash}p{2cm}';
+  const source=grid('A&B\\\\C&D','@{}'+modifier+'r@{}');
+  for(const [action,spec] of [['columnLeft','c'+modifier+'r'],['column',modifier+'cr'],['removeColumn','r']]){
+    const m=setup(source);
+    apply(m,tableAction(m,action));
+    assert.equal(m.doc.blocks[0].columns,'@{}'+spec+'@{}');
+  }
+  const m=setup(source);
+  assert.equal(tableAction(m,'centerCell'),undefined);
+  apply(m,textChange(m,null,'X'));
+  assert.equal(m.source,source.replace('A&B','XA&B'));
+});
+test('only known nonprinting table modifiers participate in the grid',()=>{
+  for(const spec of ['>{\\inserted}lr','@{text}lr','>{\\raggedright}Xr','>{\\bfseries}l<{x}r','*{2}{l}'])
+    assert.equal(new Manuscript(grid('A&B',spec)).doc.blocks[0].type,'raw');
+  const m=setup(grid('A&B','>{\\bfseries}l>{\\centering\\arraybackslash}m{2cm}'));
+  assert.deepEqual(m.doc.blocks[0].align,['l','c']);
+});
+
+// Synthetic exact coordinates make it possible to corrupt a single rule
+// or placement while keeping the text identical.
+function mapped(source,lines,approximate=false){
+  const spans=[{id:9,kind:'Body',range:{start:0,end:Buffer.byteLength(source)}}];
+  const fragment={page:1,first_line:1,last_line:lines.length,approximate,
+    xs:lines.map(l=>l.x),baselines:lines.map(l=>l.y)};
+  const layout={compile:{state:'Ok'},convergence:{state:'Converged'},pages_total:1,
+    placements:[{par_id:9,fragments:[fragment]}],
+    pages_changed:[{page:1,dl:{page_width:300000,page_height:400000,lines}}]};
+  return nativeRows({source,spans,layout});
+}
+const glyph=(char,x,y)=>['g',1,char.codePointAt(0),0,x,y,5000];
+const box=(items,y=30000)=>({x:20000,y,h:10000,d:10000,w:30000,items});
+test('a caption cannot supply a missing table or override uncertain placement',()=>{
+  const source='\\begin{table}'+grid('A&B')+'\\caption{AB}\\end{table}';
+  const caption=box([glyph('A',22500,50000),glyph('B',32500,50000)],50000);
+  const table=box([['m','on',20000],glyph('A',22500,30000),glyph('B',32500,30000),['m','off',40000]]);
+  assert.equal(mapped(source,[table,caption]).length,2);
+  assert.equal(mapped(source,[table,caption],true).length,0);
+  assert.equal(mapped(source,[caption,table]).length,0);
+  assert.equal(mapped(source,[caption]).length,0);
+  assert.equal(mapped(source.replace('A&B','\\multicolumn{2}{c}{AB}'),[table,caption]).length,0);
+});
+test('an inconsistent vertical rule cannot lend a blank cell its hit box',()=>{
+  const source=grid('A&B\\\\C&\\\\','|l|r|');
+  const rule=(x,y)=>['r',x,y,200,10000];
+  function project(x){
+    return mapped(source,[box([['m','on',20000],rule(20000,20000),glyph('A',22700,27000),
+      rule(30200,20000),glyph('B',32900,27000),rule(40400,20000),
+      rule(20000,30000),glyph('C',22700,37000),rule(x,30000),rule(40400,30000),['m','off',40600]])]);
+  }
+  assert.equal(project(30200).length,4);
+  assert.equal(project(30199).length,3);
 });

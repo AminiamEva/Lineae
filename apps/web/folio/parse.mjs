@@ -341,14 +341,31 @@ function table(s,env){
   const columns=s.slice(columnFrom,columnTo);
   const align=[],columnRanges=[];
   for(let i=columnFrom;i<columnTo;){
-    const name=s[i],from=i++;
-    if(/[|\s]/.test(name))continue;
+    if(/[|\s]/.test(s[i])){i++;continue;}
+    // Empty intercolumn material removes padding, without adding any ink.
+    if(s.startsWith('@{}',i)){i+=3;continue;}
+    const from=i;
+    let alignment;
+    if(s[i]==='>'){
+      const modifier=argument(s,i+1);
+      if(!modifier||modifier.to>=columnTo)return;
+      const value=s.slice(modifier.from,modifier.to);
+      if(!/^\s*(?:\\(?:bfseries|itshape|sffamily|ttfamily|small|footnotesize|raggedright|raggedleft|centering|arraybackslash)\s*)+$/.test(value))return;
+      const direction=value.match(/\\(?:raggedright|raggedleft|centering)\b/g)?.at(-1);
+      if(direction){
+        if(!/\\arraybackslash\s*$/.test(value))return;
+        alignment=direction==='\\centering'?'c':direction==='\\raggedleft'?'r':'l';
+      }
+      i=modifier.to+1;
+      while(i<columnTo&&/\s/.test(s[i]))i++;
+    }
+    const name=s[i++];
     if('pmb'.includes(name)){
       const width=argument(s,i);
       if(!width||width.to>=columnTo)return;
       i=width.to+1;
     }else if(!'lcrX'.includes(name))return;
-    align.push('cr'.includes(name)?name:'l');
+    align.push('lcr'.includes(name)?name:alignment??'l');
     columnRanges.push({from,to:i});
   }
   if(!align.length)return;
