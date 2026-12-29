@@ -23,6 +23,8 @@ A & B \\
 
 Before \mbox{Island} After.
 
+中文$x$\textbf{中文}。
+
 Tail here.
 \end{document}
 `;
@@ -193,6 +195,19 @@ try{
   }
   assert.deepEqual(await page.evaluate(()=>rawLabels),[],'editing or undo must not expose the inline command');
   console.log('Native neighbours of opaque inline ink remain editable without flashing source');
+  await hit('中文$x$');
+  await press('Shift+End');
+  const gap=await page.evaluate(()=>{
+    const {layout}=folio,sheet=document.querySelector('#sheets canvas'),view=layout.views[0];
+    const at=folio.model.source.indexOf('$x$');
+    const row=layout.lines.find(l=>l.cells.some(c=>c.from===at));
+    const i=row.cells.findIndex(c=>c.from===at),left=row.cells[i],right=row.cells[i+1];
+    const x=(left.x+left.width+right.x)/2,y=right.y+right.height/2;
+    const k=sheet.width/view.width;
+    return {width:right.x-left.x-left.width,
+      pixel:[...sheet.getContext('2d').getImageData((x-view.left)*k,y*k,1,1).data]};
+  });
+  assert.ok(gap.width>1&&gap.pixel[1]>gap.pixel[0],'selection must bridge math and formatted prose '+JSON.stringify(gap));
   const at=mixed.lastIndexOf('编辑器');
   await page.mouse.dblclick(...await point(at+1));
   assert.deepEqual(await selection(),{anchor:at,head:at+3});
@@ -256,6 +271,18 @@ try{
   console.log('Empty grid stays editable, one printed row restores native clicks and Tab without baseline drift');
   for(let i=0;i<3;i++)await press('Control+z');
   assert.equal(await current(),empty);
+  await history('Control+z',mixed);
+  await hit('Tail here.',4);
+  const priorTarget=await page.evaluate(()=>{
+    const target=()=>folio.layout.targets?.find(t=>folio.model.source.slice(t.from,t.to)==='\\mbox{Unmapped}');
+    document.getElementById('input').addEventListener('keydown',()=>{
+      window.draftTarget=target();
+    },{once:true});
+    return target();
+  });
+  assert.ok(priorTarget);
+  await press('Enter');
+  assert.deepEqual(await page.evaluate(()=>window.draftTarget),priorTarget,'keep the untouched source target above a split');
   await history('Control+z',mixed);
   await hit('Tail here.');
   const hidden=()=>page.evaluate(()=>{

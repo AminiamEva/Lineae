@@ -6,11 +6,22 @@ const specials={'\\':'\\textbackslash{}','^':'\\textasciicircum{}','~':'\\textas
 export function escapeText(text){
   return text.replace(/[\\%#$&_{}^~]/gu,c=>specials[c]??'\\'+c);
 }
+// A literal [ after \item or \\ would otherwise become an optional argument.
+export const literalBracket='\\lbrack{}';
 export const caret=pos=>({anchor:pos,head:pos});
 export const bounds=({anchor,head})=>[Math.min(anchor,head),Math.max(anchor,head)];
 export const slices=block=>block.type==='table'?block.rows.flat():block.items??[block];
 export function fields(doc){
-  return doc.blocks.flatMap(b=>b.caption?[...slices(b),b.caption]:slices(b));
+  const result=[];
+  function visit(part){
+    result.push(part);
+    for(const r of part.runs??[])if(r.arguments)r.arguments.forEach(visit);
+  }
+  for(const block of doc.blocks){
+    slices(block).forEach(visit);
+    if(block.caption)visit(block.caption);
+  }
+  return result;
 }
 export function inside(doc,at){
   let lo=0,hi=doc.blocks.length;
@@ -24,16 +35,23 @@ export function inside(doc,at){
   const block=doc.blocks[lo];
   if(!block||block.from>at)return {};
   const parts=block.caption?[...slices(block),block.caption]:slices(block);
-  const part=parts.find(p=>p.bodyFrom<=at&&at<=p.bodyTo)??parts.find(p=>p.from<=at&&at<=p.to);
-  return {block,part,run:part?.runs?.find(r=>r.from<=at&&at<r.to)};
+  let part=parts.find(p=>p.bodyFrom<=at&&at<=p.bodyTo)??parts.find(p=>p.from<=at&&at<=p.to);
+  for(;;){
+    const run=part?.runs?.find(r=>r.from<=at&&at<r.to);
+    const inner=run?.arguments?.find(p=>p.from<=at&&at<=p.to);
+    if(!inner)return {block,part,run};
+    part=inner;
+  }
 }
 
 // One set of splices per gesture. Store the exact inverses in post-edit
 // coordinates so undo never needs a serializer or a second document model.
 export class Manuscript{
-  constructor(source,doc=parse(source)){
+  constructor(source,{xe=false,inherited,source:previous,doc}={}){
     this.source=source;
-    this.doc=doc;
+    this.xe=xe;
+    this.inherited=inherited;
+    this.doc=previous===source&&doc?doc:parse(source,this);
     this.eol=source.match(/\r\n|\r|\n/)?.[0]??'\n';
     this.selection=caret(fields(this.doc)[0]?.bodyFrom??this.doc.from);
     this.undo=[];this.redo=[];this.revision=0;
@@ -51,7 +69,7 @@ export class Manuscript{
       return;
     }
     const {block}=inside(this.doc,sorted[0].from);
-    const doc=editParagraph(this.doc,source,out,block,sorted)??parse(out);
+    const doc=editParagraph(this.doc,source,out,block,sorted)??parse(out,this);
     this.change={before:source,edits:sorted};
     this.doc=doc;
     this.source=out;
@@ -94,12 +112,18 @@ export class Manuscript{
 }
 
 export function tableEdit(source,table,cell,action,eol){
+  if(table.fixedGrid)return;
   const i=table.rows.findIndex(r=>r.includes(cell));
   if(i<0)return;
   const j=table.rows[i].indexOf(cell),n=table.rows[0].length;
   const range=table.rowRanges[i];
   const spec=table.columnRanges?.[j];
   const bars=table.columnRanges?.every(c=>source[c.from-1]==='|'&&source[c.to]==='|');
+  // A newly exposed [ after a row break would become TeX's optional height.
+  function protectStart(edits,part){
+    const at=part?.bodyFrom;
+    if(!part?.stacked&&source[at]==='[')edits.push({from:at,to:at+1,insert:literalBracket});
+  }
   // A partial rule references column numbers we cannot move independently.
   if(table.hasCline&&['column','columnLeft','removeColumn'].includes(action))return;
   if(action==='hline'){
@@ -111,7 +135,9 @@ export function tableEdit(source,table,cell,action,eol){
       const match=/^\s*?(\\hline)(?![a-zA-Z])/.exec(source.slice(range.to));
       if(!match)return;
       const end=range.to+match[0].length;
-      return {edits:[{from:end-match[1].length,to:end}],at:cell.bodyFrom};
+      const edits=[{from:end-match[1].length,to:end}];
+      protectStart(edits,table.rows[i+1]?.[0]);
+      return {edits,at:cell.bodyFrom};
     }
     return {edits:[{from:range.to,insert:(range.to===range.bodyTo?' \\\\':'')+eol+'\\hline'+eol}],at:cell.bodyFrom};
   }
@@ -121,7 +147,9 @@ export function tableEdit(source,table,cell,action,eol){
   }
   if(action==='rowAbove'){
     const insert=' '+' & '.repeat(n-1)+' \\\\'+eol;
-    return {edits:[{from:range.from,insert}],at:range.from+1};
+    const edits=[{from:range.from,insert}];
+    protectStart(edits,table.rows[i][0]);
+    return {edits,at:range.from};
   }
   if(action==='columnLeft'){
     if(!spec)return;
@@ -133,7 +161,7 @@ export function tableEdit(source,table,cell,action,eol){
     const hasEnd=range.to>range.bodyTo;
     const prefix=(hasEnd?'':' \\\\')+eol;
     const insert=prefix+' & '.repeat(n-1)+' \\\\';
-    return {edits:[{from:range.to,insert}],at:range.to+prefix.length+1};
+    return {edits:[{from:range.to,insert}],at:range.to+prefix.length};
   }
   if(action==='removeRow'&&table.rows.length>1){
     const next=table.rows[i?i-1:i+1][j].bodyFrom;
@@ -143,7 +171,7 @@ export function tableEdit(source,table,cell,action,eol){
     if(i===0||i===table.rows.length-1||table.rules[i]&&table.rules[i+1])
       edits.push(...(table.dividers[i===0?1:i]??[]));
     if(table.rows[i][0].afterControl&&i<table.rows.length-1&&
-       !/\s/.test(source[table.rowRanges[i+1].from]))edits[0].insert=' ';
+       /^[\p{L}@]/u.test(source.slice(table.rowRanges[i+1].from)))edits[0].insert=' ';
     return {edits,at:i?next:next-edits.reduce((sum,e)=>sum+e.to-e.from-(e.insert?.length??0),0)};
   }
   if(action==='column'||action==='removeColumn'){
@@ -162,6 +190,7 @@ export function tableEdit(source,table,cell,action,eol){
       const to=row[1].from;
       const insert=!lead&&row[0].afterControl&&!/\s/.test(source[to])?' ':'';
       edits.push({from:start+lead,to,insert});
+      if(row!==table.rows[0])protectStart(edits,row[1]);
     }
     // Map the surviving cell's content start, including any padding left
     // after the ampersand. Its source range can start before a writable run.
@@ -171,9 +200,10 @@ export function tableEdit(source,table,cell,action,eol){
     return {edits,at};
   }
 }
-export function moveBlock(source,blocks,index,destination){
+export function moveBlock(source,blocks,index,destination,profile){
   if(index===destination||index<0||destination<0||destination>=blocks.length)return;
   const first=Math.min(index,destination),last=Math.max(index,destination);
+  if(blocks.slice(first,last+1).some(b=>b.aligned||b.argument||b.container!==blocks[first].container))return;
   const bodies=blocks.slice(first,last+1).map(b=>source.slice(b.from,b.to));
   bodies.splice(destination-first,0,...bodies.splice(index-first,1));
   const edits=bodies.map((insert,i)=>({from:blocks[i+first].from,to:blocks[i+first].to,insert}));
@@ -190,7 +220,7 @@ export function moveBlock(source,blocks,index,destination){
     else edits[i-first].insert=gap+edits[i-first].insert;
   }
   const text=edits.reduceRight((s,e)=>s.slice(0,e.from)+e.insert+s.slice(e.to),source);
-  const next=parse(text).blocks;
+  const next=parse(text,profile).blocks;
   if(next.length!==order.length||next.some((b,i)=>order[i].type!==b.type||
     text.slice(b.from,b.to)!==source.slice(order[i].from,order[i].to)))return;
   return edits;

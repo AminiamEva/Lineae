@@ -4,11 +4,42 @@ Folio runs standalone or as a third editing surface in the Lineae desktop app. T
 
 ## Desktop
 
-Turn on **Enable Beta** (启用 Beta) to the left of the XeLaTeX/LuaLaTeX button in the desktop status bar of an open local TeX document. Turn it off to return to your previous editor. The page icon switches between draft and native layout. The desktop shell routes supported ribbon commands, Document, Source, Split and zoom to the active surface. On Windows, extract the desktop ZIP with its rtex and templates folders. No Node or Playwright installation is needed for this path. Local native layout requires LuaLaTeX and the document's packages. The desktop trust prompt applies. If you decline compilation, use Source for content that requires TeX.
+Turn on **Enable Beta** (启用 Beta) to the left of the XeLaTeX/LuaLaTeX button in the desktop status bar of an open local TeX document. Turn it off to return to your previous editor. In LuaLaTeX, the page icon switches between draft and native layout. The desktop shell routes supported ribbon commands, Document, Source, Split and zoom to the active surface. On Windows, extract the desktop ZIP with its rtex and templates folders. No Node or Playwright installation is needed for this path. Install the selected XeLaTeX or LuaLaTeX engine and the document's packages. The desktop trust prompt applies. If you decline compilation, use Source for content that requires TeX.
 
 The active source buffer is shared with the existing desktop save workflow. Ctrl+S saves the document. Export ZIP includes resources. In a project the paper edits the active TeX file. A standalone TeX save alone cannot transport image bytes. Use a project or Export ZIP for inserted images.
 
 The first desktop milestone covers core editing. See [editing sequences](EDITING_FEATURE_CONTRACT.md#folio-in-lineae-desktop). The full Lineae ribbon, module managers, collaborative documents, multi-file rich composition, odd/even page-style editors and every package-specific editor are not replicated inside this surface. Return to the regular editor for those operations.
+
+## XeLaTeX Beta
+
+Select **XeLaTeX** and then **Beta**. The desktop session uses the local XeLaTeX installation. The regular rich editor, standalone experiment and LuaLaTeX Beta retain their own rendering paths.
+
+1. The current source, main path and selected attachments identify one compilation. The clean PDF supplies the paper and export. For an empty document that would emit no page, a temporary empty horizontal box produces a blank native sheet. Saving always uses the original source.
+2. A disposable second compilation emits source boundary identifiers, native strut metrics, font em and line measure as marked content. A LaTeX output hook brackets the page body so a paragraph can span pages without acquiring running headers or page numbers. None of these annotations enter the saved manuscript.
+3. The local PDF.js reader extracts font advances, text positioning, rule bounds and image transforms in PDF coordinates. The editor checks page size, glyph order, fonts, positions, rules and images against the clean output before binding unique occurrence ranges. A changed page or ambiguous interval loses its paper targets. Source remains editable even if the entire observation fails.
+4. The active field accepts input while a new compilation is running. A temporary single-line control starts on the verified baseline. It shows the edited text, the current selection and any underlined IME preedit. The candidate anchor follows the preedit caret. Only the current input text accepts pointer hits while an older sheet is visible. MathLive handles active formula input. Only native output owns paper line breaks, pagination and printable ink. An old revision cannot enable export.
+
+Desktop Xe edits invalidate export immediately and group adjacent keystrokes before launching the compiler. A single revision request runs the clean and instrumented jobs in separate disposable directories in parallel. Simple documents can finish after one pass when the source, staged dependencies, auxiliary files and log all satisfy the fast path. Other documents keep the normal cross-reference convergence checks. The first load and cached history do not wait for typing to settle.
+
+While the PDF is compiling, desktop Xe can also display a complete native XDV sheet. A resident XeTeX process loads a restricted writing-paper preamble once. It caches unmarked and instrumented paragraph boxes separately by slot, exact TeX tokens and incoming depth, restores outgoing depth, and lets TeX assemble the page. The reader checks shipout links, glyph IDs, positions and source boundaries. The first clean PDF calibrates the sheet for this session and preamble. The renderer uses the captured font outlines at XeTeX coordinates. Rasterization can differ slightly from PDF.js.
+
+The resident path accepts up to 32 pages, 512 paragraphs and 96 KiB of source (88 KiB of body text) in selected article and ctexart configurations. It handles ordinary paragraphs, escaped punctuation and nested local font commands. It checks the complete page chain in both shipouts, excludes headers and page numbers from text binding, and reuses unchanged pages. The independent Xe reader draws the glyph IDs from the original font files with OpenType outlines. No live result enables export. Attached files, arbitrary macros, formulas, figures, tables, missing fonts, unsupported records and uncertain mappings keep the full compiler in charge.
+
+In the full path, the clean PDF remains visible even when no source mapping can be proved. The parser recognizes headings, descriptions, nested lists, tables with spanning cells, common text wrappers, theorem bodies, boxes, columns and declared prose environments. A plain body inside an unfamiliar environment can also be tested against native marks. One source interval must have one printed occurrence. Each argument, footnote and AMS alignment cell is validated separately. Editing changes the original source interval. Repeated or hidden bodies, literal code and graphics stay available in Source. Packages and external tools still need to be available to the local compiler under the existing trust and shell restrictions.
+
+[texlode](https://www.texlode.com/integrate/) describes paragraph-level updates and structured layout data. [TeXpresso](https://github.com/let-def/texpresso#design) describes engine rollback. This experiment uses a stock local XeLaTeX process, bounded paragraph storage and an independent XDV reader. Custom output routines, missing Unicode mappings, rotated text and complex nested material can leave read-only areas.
+
+Run the Xe checks with the repository's normal dependencies, Playwright Chromium and XeLaTeX installed. The browser harness restricts native input to fixed fixtures and runs the compiler in temporary directories.
+
+```sh
+npm run build
+npm run build:folio
+node --test tests/folio-xe-*.test.mjs
+node tests/folio-xe-host-browser.mjs
+node tests/folio-xe-browser.mjs
+node tests/folio-xe-prose-browser.mjs
+node tests/folio-xe-recovery-browser.mjs
+```
 
 ## Run standalone
 

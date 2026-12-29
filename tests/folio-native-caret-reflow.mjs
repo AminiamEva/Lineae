@@ -36,7 +36,8 @@ const settled=()=>page.waitForFunction(()=>window.folio?.layout?.phase==='conver
   folio.layout.revision===folio.model.revision,null,{timeout:45000});
 try{
   await settled();
-  await page.setViewportSize({width:1350,height:540});
+  const viewport=310;
+  await page.setViewportSize({width:1350,height:viewport});
   for(const manual of [false,true]){
     const draft=await page.evaluate(({fixture,manual})=>{
       folio.open({name:'reflow.tex',source:fixture,assets:new Map()});
@@ -64,14 +65,16 @@ try{
   }
 
   const height=await page.evaluate(()=>document.querySelector('#paper').clientHeight);
-  await page.setViewportSize({width:1350,height:540+718-height});
+  await page.setViewportSize({width:1350,height:viewport+718-height});
   const draft=await page.evaluate(source=>{
     folio.action('zoom',105);
     folio.open({name:'shorter.tex',source,assets:new Map()});
     const pos=source.indexOf('\n\\end{document}');
     folio.select({anchor:pos,head:pos});
     const paper=document.querySelector('#paper');
-    paper.scrollTop=paper.scrollHeight;
+    // Exercise clamping from a visible position even when the draft's
+    // last paragraph no longer reaches the bottom of the final sheet.
+    paper.scrollTop+=caretState().top-50;
     const pages=folio.layout.pages;
     window.sawCaret=false;
     const track=()=>{
@@ -80,12 +83,16 @@ try{
       requestAnimationFrame(track);
     };
     track();
-    return {pages,pos};
+    return {...caretState(),pages,pos};
   },longFixture);
   await settled();
-  const final=await page.evaluate(()=>({...caretState(),sawCaret,pages:folio.layout.pages}));
+  const final=await page.evaluate(()=>{
+    const paper=document.querySelector('#paper');
+    return {...caretState(),sawCaret,pages:folio.layout.pages,limit:paper.scrollHeight-paper.clientHeight};
+  });
   console.log({draft,final});
   assert.ok(draft.pages>final.pages);
+  assert.ok(draft.visible&&draft.scroll>final.limit);
   assert.ok(final.sawCaret&&final.visible&&final.focused);
   assert.equal(final.pos,draft.pos);
 }finally{await close()}

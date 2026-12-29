@@ -26,6 +26,19 @@ try{
   };
   const current=()=>page.evaluate(()=>document.activeElement.tagName);
   const hasField=async()=>assert.equal(await current(),'MATH-FIELD');
+  await page.evaluate(()=>{
+    const entry={path:'main.tex',source:'\\documentclass{article}\n\\begin{document}\\input{body}\\end{document}'};
+    folio.open({source:'A B',name:'body.tex',entry,assets:new Map()});
+    folio.select({anchor:1,head:1});
+  });
+  for(const [name,pkg] of [['eqref','amsmath'],['resizebox','graphicx'],['sout','ulem']]){
+    await cmd(name);
+    assert.match(await page.locator('#message:visible').innerText({timeout:2500}),new RegExp(pkg));
+    assert.equal(await page.locator('dialog[open]').count(),0);
+    assert.deepEqual(await page.evaluate(()=>folio.model.selection),{anchor:1,head:1});
+  }
+  await type('!');
+  assert.equal(await source(),'A! B');
   await open('A B',1);
   await cmd('textemdash');await cmd('copyright');
   assert.equal(await source(),'A\\textemdash{}\\copyright{} B');
@@ -37,9 +50,19 @@ try{
   await page.mouse.dblclick(...point);
   assert.equal(await page.locator('dialog[open] input[name=key]').inputValue(),'old');
   await enter('key','new');await type('!');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'input');
   assert.equal(await source(),'A \\eqref{old} and \\eqref{new}!.');
   await key('Control+z');await key('Control+z');
   assert.equal(await source(),'A \\eqref{old} and \\eqref{old}.');
+  const bib='\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\nText.\n\\end{document}';
+  await open(bib,bib.indexOf('Text.')+4);
+  await cmd('citep');
+  await enter('key','A,,B');
+  assert.equal(await source(),bib);
+  assert.equal(await page.locator('dialog[open] [role=alert]').count(),1);
+  await enter('key','A, B');
+  assert.equal(await source(),bib.replace('Text.','Text\\citep{A, B}.'));
+  await key('Control+z');assert.equal(await source(),bib);
   await open('a b',1);
   await cmd('LaTeX');await cmd('TeX');
   assert.equal(await source(),'a\\LaTeX{}\\TeX{} b');

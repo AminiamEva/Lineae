@@ -70,3 +70,22 @@ test('typing right after a grid edit targets the cell, never the preceding TeX r
     assert.equal(m.source,result);
   }
 });
+
+test('adding a row or removing a rule cannot reinterpret the next bracket as a height',()=>{
+  for(const gap of ['','  ',' % preserved\r\n ']){
+    const source='\\begin{tabular}{lr}[tag]&B\\\\\\hline'+gap+'[note]&D\\\\\\end{tabular}';
+    const row=edit(source,'rowAbove',0,0).result;
+    assert.ok(row.includes('\\lbrack{}tag]&B'));
+    assert.equal(edit(source,'hline',0,0).result,source.replace('\\hline'+gap+'[',gap+'\\lbrack{}'));
+    assert.equal(new Manuscript(row).doc.blocks[0].rows[1][0].runs.map(r=>r.text).join(''),'[tag]');
+  }
+});
+test('removing the first row leaves a writable empty cell immediately after a rule',()=>{
+  const m=new Manuscript('\\begin{tabular}{lr}\\hline&A\\\\&B\\\\\\end{tabular}',{xe:true});
+  const op=tableAction(m,'removeRow');
+  m.apply(op.edits,op.next);
+  assert.equal(m.selection.head,m.doc.blocks[0].rows[0][0].bodyFrom);
+  const type=textChange(m,null,'X');
+  m.apply(type.edits,type.next);
+  assert.ok(m.source.includes('\\hline X&B'));
+});

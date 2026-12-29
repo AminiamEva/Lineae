@@ -59,17 +59,21 @@ export function nativeInk(canvas,sheet,ratio,state,prior){
     ctx.fillStyle='white';ctx.fillRect(left,row.y,right-left+shift,row.height);
   }
   if(marks||a!==b||active){
+    ctx.beginPath();
     for(const line of layout.lines){
       if(line.page!==sheet+1||line.local)continue;
-      for(const c of line.cells){
+      for(const [i,c] of line.cells.entries()){
         if(state.math&&active&&c.atom===active&&active.type==='math'){
           ctx.fillStyle='white';ctx.fillRect(c.x,c.y,c.width,c.height);
         }else if(a!==b&&c.to>a&&c.from<b){
-          ctx.fillStyle='rgba(98,150,78,.25)';
-          ctx.fillRect(c.x,c.y,Math.max(c.width,1),c.height);
+          const next=line.cells[i+1];
+          // Formatting braces can separate adjacent painted cells in source.
+          const advance=next&&next.to>a&&next.from<b?next.x-c.x:c.width;
+          ctx.rect(c.x,c.y,Math.max(c.width,advance,1),c.height);
         }
       }
     }
+    if(a!==b){ctx.fillStyle='rgba(98,150,78,.25)';ctx.fill();}
   }
   ctx.resetTransform();
 }

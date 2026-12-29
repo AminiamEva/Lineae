@@ -55,7 +55,7 @@ export function nativeHostInvoke(host,push){
   return invoke;
 }
 
-function sameAssets(a,b){
+export function sameAssets(a,b){
   return a.size===b.size&&[...a].every(([path,file])=>b.get(path)===file);
 }
 
@@ -73,7 +73,7 @@ function displayPages(deltas,event){
   return deltas.apply({versions,pages_total:0,pages_changed:[]},-1);
 }
 
-function pdfBytes(data){
+export function pdfBytes(data){
   const pdf=new Uint8Array(data);
   if(String.fromCharCode(...pdf.subarray(0,5))!=='%PDF-')throw problem('pdf','Invalid native PDF response.');
   return pdf;
@@ -81,22 +81,53 @@ function pdfBytes(data){
 
 // The host takes byte arrays and project-relative paths only. Snapshot the
 // map at edit time, but do not read/copy image bytes on source-only edits.
-async function projectFiles(job,previous,attachedSnapshot){
-  const {source,mainFile,assets}=job;
+const sourceLimit=2*1024*1024;
+function sourceBytes(source){
+  if(source.length>sourceLimit)throw problem('invalid_source','TeX source exceeds 2 MiB.');
+  const bytes=encoder.encode(source);
+  if(bytes.length>sourceLimit)throw problem('invalid_source','TeX source exceeds 2 MiB.');
+  return bytes;
+}
+
+// A chapter update needs a complete snapshot on the desktop wire. Reuse
+// the immutable dependency bytes and replace only the active TeX buffer.
+export async function projectFiles(job,previous,attachedSnapshot){
+  const {source,mainFile,assets,path=mainFile}=job;
   if(!/\.tex$/i.test(mainFile)||projectPath(mainFile)!==mainFile)throw problem('project_main','Invalid main TeX path.');
   if(attachedSnapshot){
     const snapshot=await attachedSnapshot(source,assets);
     if(snapshot.mainFile!==mainFile)throw problem('project_main','Invalid main TeX path.');
+    // The standalone host can stage its built-in blank sheet. Keep source,
+    // revision and editor bindings keyed to the unmodified manuscript.
+    job.entrySource=snapshot.source;
     job.dependencySignature=snapshot.dependencySignature;
     if(previous&&previous.dependencySignature===job.dependencySignature)return;
     return snapshot.files;
   }
-  if(source.length>2*1024*1024)throw problem('invalid_source','TeX source exceeds 2 MiB.');
-  const bytes=encoder.encode(source);
-  if(bytes.length>2*1024*1024)throw problem('invalid_source','TeX source exceeds 2 MiB.');
-  if(previous&&mainFile===previous.mainFile&&sameAssets(assets,previous.assets))return;
+  const chapter=path!==mainFile;
+  if(previous&&mainFile===previous.mainFile&&sameAssets(assets,previous.assets)){
+    if(!chapter){
+      // At most three UTF-8 bytes per UTF-16 unit. Small source-only
+      // updates can skip allocating a byte array just to check its size.
+      if(source.length*3>sourceLimit)sourceBytes(source);
+      return;
+    }
+    job.dependencies=previous.dependencies;
+    if(source===previous.source)return;
+    const bytes=sourceBytes(source);
+    if(job.dependencies.size+bytes.length>64*1024*1024)
+      throw problem('project_limit','Native TeX project exceeds the file or size limit.');
+    return [...job.dependencies.files,{path,bytes:Array.from(bytes)}];
+  }
+  const bytes=sourceBytes(source);
   const paths=new Set([mainFile.toLowerCase()]);
   let total=bytes.length;
+  if(chapter){
+    if(!/\.tex$/i.test(path)||projectPath(path)!==path||paths.has(path.toLowerCase()))
+      throw problem('project_path','Invalid chapter TeX path.');
+    paths.add(path.toLowerCase());
+    total+=sourceBytes(job.entrySource).length;
+  }
   for(const [path,file] of assets){
     if(path===mainFile)continue;
     if(projectPath(path)!==path||paths.has(path.toLowerCase()))throw problem('project_path','Invalid or duplicate asset path.');
@@ -111,6 +142,10 @@ async function projectFiles(job,previous,attachedSnapshot){
     if(path===mainFile)continue;
     const data=file.arrayBuffer?new Uint8Array(await file.arrayBuffer()):file;
     files.push({path,bytes:Array.from(data)});
+  }
+  if(chapter){
+    job.dependencies={files,size:total-bytes.length};
+    return [...files,{path,bytes:Array.from(bytes)}];
   }
   // Rust requires the new entry in a snapshot when the main path changes.
   if(previous&&mainFile!==previous.mainFile)files.push({path:mainFile,bytes:Array.from(bytes)});

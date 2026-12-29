@@ -105,10 +105,10 @@ function referenceBoxes(source,block,rows){
       continue;
     }
     const ref=referenceAt(source,r);
-    if(!ref||!['ref','eqref','pageref'].includes(ref.name))return;
-    const pattern=ref.name==='eqref'?/^\(\d+(?:\.\d+)*\)/:/^\d+(?:\.\d+)*/;
+    if(!ref||!['ref','eqref','pageref'].includes(ref.command))return;
+    const pattern=ref.command==='eqref'?/^\(\d+(?:\.\d+)*\)/:/^\d+(?:\.\d+)*/;
     const text=pattern.exec(printed.slice(at))?.[0];
-    if(!text||ref.name!=='eqref'&&/\d/.test(printed[at-1]??''))return;
+    if(!text||ref.command!=='eqref'&&/\d/.test(printed[at-1]??''))return;
     boxes.set(r,text);
     at+=text.length;
   }
@@ -139,9 +139,11 @@ function prose(paragraph,pages){
   const lines=new Map();
   for(const row of rows){
     const dl=pages.get(row.page).dl,w=px(dl.page_width),h=px(dl.page_height);
-    lines.set(row,lineBox(block,part,row.page,row.left*w,row.top*h,(row.right-row.left)*w,
-      (row.bottom-row.top)*h,row.baseline*h));
-    if(Number.isFinite(row.markerLeft))lines.get(row).markerLeft=row.markerLeft*w;
+    const line=lineBox(block,part,row.page,row.left*w,row.top*h,(row.right-row.left)*w,
+      (row.bottom-row.top)*h,row.baseline*h);
+    if(row.boxRight!=null)line.boxRight=row.boxRight*w;
+    if(Number.isFinite(row.markerLeft))line.markerLeft=row.markerLeft*w;
+    lines.set(row,line);
   }
   if(!text){
     const line=lines.get(rows[0]);
@@ -233,6 +235,29 @@ function blankRowBases(source,block,rows,line,dy){
     if(item[0]!=='r'||item[1]!==left||item[3]!==right-left||!(item[4]>0))return false;
     rules.push(item);
   }
+  if(block.rules[0]==='toprule'){
+    // A single booktabs header measures both gaps around the middle rule.
+    // Check the body stride against printed rows and the bottom rule.
+    const n=rows.length;
+    if(n<4||rows[0].base==null||rules.length!==3||block.rules[1]!=='midrule'||
+        block.rules[n]!=='bottomrule'||block.dividers.flat().length!==3)return false;
+    const [top,mid,bottom]=rules;
+    const header=Math.round(rows[0].base/px(1))-dy;
+    const after=header-top[2]-top[4],before=mid[2]-header;
+    const first=mid[2]+mid[4]+after,last=bottom[2]-before;
+    const step=(last-first)/(n-2);
+    if(after<=0||before<=0||step<=0||!Number.isInteger(step))return false;
+    let printed=0;
+    for(let i=1;i<n;i++){
+      const base=px(first+(i-1)*step+dy);
+      if(rows[i].base==null)rows[i].base=rows[i].firstBase=base;
+      else{
+        if(Math.abs(rows[i].base-base)>px(2))return false;
+        printed++;
+      }
+    }
+    return printed>=2;
+  }
   const step=(line.h+line.d-rules.reduce((sum,r)=>sum+r[4],0))/rows.length;
   if(!Number.isInteger(step)||step<=0)return false;
   const tops=[];
@@ -264,15 +289,47 @@ function blankRowBases(source,block,rows,line,dy){
   return true;
 }
 
+// In a fully ruled grid each row ships the same n+1 vertical rectangles.
+// Accept only complete, repeated edges, including both outside borders.
+// The remaining horizontal rules still verify the blank-row stride.
+function gridRules(line,n,count){
+  const left=line.items[0][2],right=line.items.at(-1)[2];
+  const vertical=line.items.filter(item=>item[0]==='r'&&item[3]<item[4]);
+  if(vertical.length!==(n+1)*count)return;
+  const edges=vertical.slice(0,n+1);
+  if(edges[0][1]!==left||edges[n][1]+edges[n][3]!==right)return;
+  for(const [i,rule] of vertical.entries()){
+    const j=i%(n+1),first=vertical[i-j];
+    if(!(rule[3]>0)||rule[1]!==edges[j][1]||rule[3]!==edges[j][3]||
+        rule[2]!==first[2]||rule[4]!==first[4])return;
+    const prev=vertical[i-1];
+    if(j&&prev[1]+prev[3]>=rule[1])return;
+    if(!j&&i&&prev[2]+prev[4]>rule[2])return;
+  }
+  return {edges,vertical};
+}
+
 // Simple tabular columns have two equal tabcolsep margins around their
 // widest entry. Recover them from the measured outer math box, then check
 // every printed entry against its column before exposing blank hit targets.
 function fillBlankCells(source,block,rows,page,line,dx,dy){
   const n=block.align.length;
-  if(rows.every(r=>r.cells.length===n)||block.stretch||/[^lcr\s]/.test(block.columns))return;
+  if(rows.every(r=>r.cells.length===n))return;
   const start=line.items[0],end=line.items.at(-1);
   if(start?.[0]!=='m'||start[1]!=='on'||end?.[0]!=='m'||end[1]!=='off')return;
-  if(rows.some(row=>!row.cells.length)&&!blankRowBases(source,block,rows,line,dy))return;
+  const spec=block.columns.replace(/\s/g,'');
+  const grid=/^\|(?:[lcr]\|)+$/.test(spec)?gridRules(line,n,rows.length):null;
+  const edges=grid?.edges;
+  // For a single leading X, both margins are independently measurable.
+  // Never infer a flexible width from content length alone.
+  const flexible=block.stretch&&/^(?:>\{\\raggedright\\arraybackslash\})?X[lcr]+$/.test(spec);
+  if(block.stretch&&!flexible)return;
+  const trimmed=/^@\{\}[lcr]{2,}@\{\}$/.test(spec);
+  if(!edges&&!flexible&&!trimmed&&!/^[lcr]+$/.test(spec))return;
+  if(rows.some(row=>!row.cells.length)){
+    const horizontal=edges?{...line,items:line.items.filter(it=>it[0]!=='r'||it[3]>=it[4])}:line;
+    if(!blankRowBases(source,block,rows,horizontal,dy))return;
+  }
   const widths=Array(n).fill(0);
   const matrix=rows.map(({cells},i)=>{
     const mapped=new Map(cells.map(c=>[c.part,c]));
@@ -282,13 +339,32 @@ function fillBlankCells(source,block,rows,page,line,dx,dy){
       return cell;
     });
   });
-  const pad=(px(end[2]-start[2])-widths.reduce((a,b)=>a+b,0))/(2*n);
+  const rules=edges?.reduce((total,it)=>total+it[3],0)??0;
+  const available=px(end[2]-start[2]-rules)-widths.reduce((a,b)=>a+b,0);
+  let pad=available/(2*(trimmed?n-1:n));
+  if(flexible){
+    const first=matrix.find(row=>row[0])?.[0];
+    if(!first||!widths.slice(1).some(w=>w>0))return;
+    pad=first.x-px(start[2]+dx);
+    const extra=available-2*n*pad;
+    if(extra < -px(2))return;
+    widths[0]+=extra;
+  }
   if(!(pad>0))return;
   for(const [i,cells] of matrix.entries()){
+    if(grid){
+      const rule=grid.vertical[i*(n+1)],top=px(rule[2]+dy);
+      if(!(rows[i].base>top&&rows[i].base<top+px(rule[4])))return;
+    }
     let x=px(start[2]+dx);
     for(const [j,cell] of cells.entries()){
-      const width=widths[j]+2*pad;
-      const edge=x+pad+(widths[j]-(cell?.width??0))*({l:0,c:.5,r:1})[block.align[j]];
+      const leftPad=trimmed&&j===0?0:pad;
+      const width=widths[j]+leftPad+(trimmed&&j===n-1?0:pad);
+      if(edges){
+        x=px(edges[j][1]+edges[j][3]+dx);
+        if(Math.abs(x+width-px(edges[j+1][1]+dx))>px(2))return;
+      }
+      const edge=x+leftPad+(widths[j]-(cell?.width??0))*({l:0,c:.5,r:1})[block.align[j]];
       if(cell){
         if(Math.abs(cell.x-edge)>px(2))return;
       }else{
@@ -305,15 +381,28 @@ function fillBlankCells(source,block,rows,page,line,dx,dy){
   rows.forEach((row,i)=>row.cells=matrix[i]);
 }
 
-// A tabular ships as one outer math box. Remove its envelope only, verify
-// *every* cell in source order and use native body baselines for each row.
-// Never infer a column by searching the page for a cell's text.
-function table(source,block,place,record){
+// A floating table and its caption can share one placement. A caption
+// before the tabular leaves the last line to the grid, and vice versa.
+// Only narrow a single exact fragment. The grid still has to match the
+// complete native box and every cell in source order.
+function table(source,block,place,placedPages,warm){
+  place=warm?.update??place;
+  const frag=place.fragments?.[0];
+  if(block.caption&&place.fragments?.length===1&&frag.last_line>frag.first_line){
+    const count=frag.last_line-frag.first_line+1;
+    if(frag.approximate||frag.xs?.length!==count||frag.baselines?.length!==count)return [];
+    const index=block.caption.to<=block.columnFrom?count-1:0;
+    const number=frag.first_line+index;
+    place={...place,fragments:[{...frag,first_line:number,last_line:number,
+      xs:[frag.xs[index]],baselines:[frag.baselines[index]]}]};
+  }
+  const record=singleRecord(place,placedPages,warm&&{...warm,update:place});
   if(!record)return [];
   const {page,dl,line,dx,dy,index}=record;
   let items=line.items;
   if(items[0]?.[0]==='m'&&items[0][1]==='on'&&items.at(-1)?.[0]==='m'&&items.at(-1)[1]==='off')
     items=items.slice(1,-1);
+  else if(block.caption)return [];
   const parts=block.rows.map(row=>row.map(part=>projection(source,block,part)));
   const combined={element:block,text:'',inlineMath:true};
   for(const entry of parts.flat()){
@@ -409,10 +498,16 @@ function table(source,block,place,record){
   // follow the measured baselines instead of a predicted font size.
   const top=px(line.y+dy-line.h),bottom=px(line.y+dy+line.d);
   const leading=rows.length>1?rows[1].firstBase-rows[0].base:bottom-top;
+  // The gap across a header rule can exceed the entire body stride.
+  // Split tighter intervals between their two measured baselines.
   const ascent=Math.min(leading,rows[0].firstBase-top);
-  for(const [index,{base,cells,firstBase}] of rows.entries()){
-    const y=index===0?top:firstBase-ascent;
-    const end=index+1===rows.length?bottom:rows[index+1].firstBase-ascent;
+  const cuts=rows.slice(1).map(({firstBase},i)=>{
+    const gap=firstBase-rows[i].base;
+    return firstBase-(ascent<gap?ascent:gap/2);
+  });
+  for(const [index,{base,cells}] of rows.entries()){
+    const y=cuts[index-1]??top;
+    const end=cuts[index]??bottom;
     if(!(y<=base&&base<=end))return [];
     for(const [i,cell] of cells.entries()){
       const previous=cells[i-1],next=cells[i+1];
@@ -488,7 +583,7 @@ function leadingMath(source,entry,place,pages){
 function placed(source,blocks,place,pages,warm){
   const [block]=blocks;
   if(blocks.length===1&&block.type==='image')return warm?[]:picture(block,singleRecord(place,pages));
-  if(blocks.length===1&&block.type==='table')return table(source,block,warm?.update??place,singleRecord(place,pages,warm));
+  if(blocks.length===1&&block.type==='table')return table(source,block,place,pages,warm);
   const entries=blocks.flatMap(b=>(b.items??[b]).map(part=>projection(source,b,part)));
   const math=entries.filter(e=>e.block.type==='math');
   const single=entries.length===1&&!entries[0].hasLabel;

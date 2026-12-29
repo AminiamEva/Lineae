@@ -136,9 +136,11 @@ export async function openFiles(fileList) {
 
 const configurations = new WeakMap();
 function imagePath(project, path, source) {
+  const preamble = project.entry?.source ?? source;
+  const ownerPath = project.entry?.mainFile ?? project.path ?? null;
   let saved = configurations.get(project);
-  if (!saved || saved.source !== source) {
-    saved = {source, config:graphicsReferenceConfiguration(source, {ownerPath:project.path})};
+  if (!saved || saved.source !== preamble || saved.config.ownerPath !== ownerPath) {
+    saved = {source:preamble, config:graphicsReferenceConfiguration(preamble, {ownerPath, engine:'lualatex'})};
     configurations.set(project, saved);
   }
   return resolveGraphicsReference(path, {assets:project.assets, config:saved.config}).path;

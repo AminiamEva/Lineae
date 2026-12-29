@@ -191,3 +191,23 @@ test('B31 replacing the sole argument of a braced script never duplicates the ou
     assert.equal(tokenPatch(initial,initial,'x'+marker+'{23}+y'),'x'+marker+'{23}+y');
   }
 });
+
+test('breaking, converting or trimming text never promotes a bracket to an item label or a row height',()=>{
+  const list=R`\begin{itemize}\item A [note] text\end{itemize}`;
+  const row=R`\begin{tabular}{cc}a&b\\A [note]&B\end{tabular}`;
+  const hard=R`Before\\A [note]`;
+  for(const source of [list,row,hard]){
+    const m=manuscript(source,'A [',0,1);
+    apply(m,remove(m,layout(m),false),source.replace('A [',R` \lbrack{}`));
+    assert.equal(m.selection.head,m.source.indexOf('\\lbrack'));
+  }
+  const splitList=manuscript(list,'A [',1);
+  apply(splitList,split(splitList),list.replace('A [','A\n\\item  \\lbrack{}'));
+  assert.equal(splitList.selection.head,splitList.source.indexOf('\\lbrack'));
+  const line=manuscript('A [note] text','A',1);
+  apply(line,split(line,true),R`A\\ \lbrack{}note] text`);
+  const convert=manuscript('[note] text','[');
+  apply(convert,blockStyle(convert,'itemize'),R`\begin{itemize}
+\item \lbrack{}note] text
+\end{itemize}`);
+});

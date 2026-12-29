@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {Manuscript,caret} from '../apps/web/folio/model.mjs';
 import {Compositor} from '../apps/web/folio/layout.mjs';
 import {remove} from '../apps/web/folio/operations.mjs';
-import {proseCommandEdit,proseCommands} from '../apps/web/folio/commands.mjs';
+import {proseCommandEdit,proseCommands,editReference,availableProseCommands} from '../apps/web/folio/commands.mjs';
 
 function apply(m,name,args){
   const {source,selection}=m;
@@ -86,4 +86,70 @@ test('references, dimensions and literal footnote text validate their argument b
   assert.equal(m.source,'\\documentclass{article}\r\n\\usepackage{amsmath}\r\n\\usepackage{graphicx}\r\n\\begin{document}\r\n'+
     'A\\eqref{eq:x_1}\\eqref{eq:x_2}\\resizebox{3em}{!}{50\\%}\\footnote{abc\\&123}.\r\n\\end{document}');
   assert.equal(new Set(proseCommands).size,proseCommands.length);
+});
+
+test('paper edits only the selected key arguments, preserving options, comments and CRLF',()=>{
+  for(const [call,keys,expected] of [
+    ['\\ref*  {old}',['new'],'\\ref*  {new}'],
+    ['\\citep*[see {p. 2}][p.~3] % keep\r\n {a, % note, preserved\r\n b}',['a, longer'],
+      '\\citep*[see {p. 2}][p.~3] % keep\r\n {a, % note, preserved\r\n longer}'],
+    ['\\parencite{A, B}',['new'],'\\parencite{new }'],
+    ['\\textcite[notes]{A}',['A,B'],'\\textcite[notes]{A,B}'],
+    ['\\cref{a,b}',['a, c'],'\\cref{a,c}'],
+    ['\\Crefrange{a} {b}',['A','B'],'\\Crefrange{A} {B}'],
+    ['\\parencites[see]{A}[ch. 3]{B}',['A','C,D'],'\\parencites[see]{A}[ch. 3]{C,D}'],
+  ]){
+    const source=call+' and '+call+'.',m=new Manuscript(source,{xe:true});
+    const target=m.doc.blocks[0].runs.at(-2);
+    assert.equal(target.type,'raw',call);
+    const selection=m.selection={anchor:target.from,head:target.to};
+    const op=editReference(m,target,keys);
+    assert.ok(op,call);
+    m.apply(op.edits,op.next);
+    assert.equal(m.source,call+' and '+expected+'.');
+    assert.equal(m.selection.head,m.source.length-1);
+    m.history();
+    assert.equal(m.source,source);assert.deepEqual(m.selection,selection);
+    m.history(true);assert.equal(m.source,call+' and '+expected+'.');
+  }
+});
+test('only static, complete references get paper controls and package commands follow the preamble',()=>{
+  for(const call of ['\\ref{a}','\\cite{a}','\\cite{\\key}','\\ref{a}{b}','\\url{x}']){
+    const m=new Manuscript('Before '+call+' after',{xe:true});
+    const target=m.doc.blocks[0].runs.find(r=>r.type==='raw');
+    assert.ok(target,call);
+    m.selection={anchor:target.from,head:target.to};
+    for(const key of ['','a,,b','a,','a{bad}','a }\\input{file}','a b','%x'])
+      assert.equal(editReference(m,target,[key]),undefined);
+    if(call!=='\\cite{a}')assert.equal(editReference(m,target,['x,y']),undefined);
+    if(!['\\ref{a}','\\cite{a}'].includes(call))assert.equal(editReference(m,target,['x']),undefined);
+  }
+  const custom=new Manuscript('\\renewcommand{\\cite}[1]{2}\\begin{document}Text \\cite{A}.\\end{document}',{xe:true});
+  const node=custom.doc.blocks[0].runs.find(r=>r.type==='raw');
+  assert.ok(node);
+  custom.selection={anchor:node.from,head:node.to};
+  assert.equal(editReference(custom,node,['B']),undefined);
+  const plain=availableProseCommands({});
+  assert.ok(!plain.includes('citep')&&!plain.includes('cref'));
+  const commands=availableProseCommands({loaded:new Set(['natbib','cleveref']),shadowed:new Set(['citet'])});
+  assert.ok(commands.includes('citep')&&commands.includes('cref')&&!commands.includes('citet'));
+});
+
+test('bracketed prose after citations stays editable and multicite preambles survive individual edits',()=>{
+  for(const [call,keys,result] of [
+    ['\\citep[see][p.~3]{a,b}',['a,c'],'\\citep[see][p.~3]{a,c}'],
+    ['\\ref{a}',['c'],'\\ref{c}'],
+    ['\\parencites(see)(also)[page]{a}{b}',['x','y'],'\\parencites(see)(also)[page]{x}{y}'],
+  ]){
+    const suffix=keys.length===1?' [note].':' end.';
+    const m=new Manuscript('X '+call+suffix,{xe:true});
+    const node=m.doc.blocks[0].runs[2];
+    assert.equal(m.source.slice(node.from,node.to),call);
+    assert.equal(m.doc.blocks[0].runs.at(-1).type,'text');
+    m.selection={anchor:node.from,head:node.to};
+    const change=editReference(m,node,keys);
+    m.apply(change.edits,change.next);
+    assert.equal(m.source,'X '+result+suffix);
+    m.history();assert.equal(m.source,'X '+call+suffix);
+  }
 });

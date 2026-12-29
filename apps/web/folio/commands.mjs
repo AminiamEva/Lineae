@@ -4,7 +4,8 @@ import {format,insertObject,patch,split} from './operations.mjs';
 import {markOpen,selectedBlocks,withPackages} from './prose.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {textCommands} from '../latex/inline.mjs';
-import {referenceAt} from './parse.mjs';
+import {referenceAt,validKeys} from './parse.mjs';
+import {serializeReference} from '../latex/reference-commands.mjs';
 
 const shortcuts={
   emph:'italic',textsl:'italic',textsuperscript:'superscript',textsubscript:'subscript',fbox:'box',
@@ -17,6 +18,26 @@ const directives={toc:'tableofcontents',tableofcontents:'tableofcontents',append
   listoffigures:'listoffigures',listoftables:'listoftables',maketitle:'maketitle'};
 const skips=['smallskip','medskip','bigskip'];
 const refs=['ref','eqref','label','cite','pageref'];
+const packageRefs={
+  natbib:['citep','citet','citeauthor','citeyear'],
+  biblatex:['parencite','textcite','autocite','footcite','citeauthor','citeyear'],
+  hyperref:['autoref','nameref'],cleveref:['cref','Cref','cpageref','Cpageref'],
+};
+const packagedRefs=new Set(Object.values(packageRefs).flat());
+const displayKeys=value=>value.replace(/\s*,\s*/g,', ');
+const citations=new Set(['cite',...packageRefs.natbib,...packageRefs.biblatex]);
+const keyList=name=>citations.has(name)||packageRefs.cleveref.includes(name);
+function keyInput(cite,list,i=0,n=1,value=''){
+  const suffix=n>1?' '+(i+1):'';
+  const en=cite?'Citation keys':list?'Label keys':'Label key';
+  const zh=cite?'文献键':'标签键';
+  return [i?'key'+(i+1):'key',en+suffix,zh+suffix,value];
+}
+export function availableProseCommands({loaded,shadowed}){
+  const extra=Object.entries(packageRefs).flatMap(([pkg,names])=>loaded?.has(pkg)?names:[]);
+  return [...new Set([...proseCommands,...extra])].filter(name=>!shadowed?.has(name)||!refs.includes(name)&&!packagedRefs.has(name));
+}
+
 const wrapper=['raisebox','makebox','resizebox'];
 const parameters={
   hspace:[['length','Width','宽度','1em']],
@@ -26,7 +47,7 @@ const parameters={
   makebox:[['width','Width','宽度','3em']],
   resizebox:[['width','Width','宽度','3em'],['height','Height','高度','!']],
   footnote:[['text','Footnote','脚注','']],
-  ...Object.fromEntries(refs.map(name=>[name,[['key',name==='cite'?'Citation key':'Label key',name==='cite'?'文献键':'标签键','']]])),
+  ...Object.fromEntries(refs.map(name=>[name,[keyInput(citations.has(name),keyList(name))]])),
 };
 export const proseCommands=[...Object.keys(shortcuts),...Object.keys(parameters),...Object.keys(directives),...plain,...skips,
   'indent','noindent','newpage','clearpage','par','hline'];
@@ -99,24 +120,39 @@ export function proseCommandEdit(m,name,values={}){
   else if(name==='rule'&&dimension(values.width,true)&&dimension(values.height,true))
     source='\\rule{'+values.width+'}{'+values.height+'}';
   else if(name==='footnote'&&values.text?.trim())source='\\footnote{'+encodeSpaces(escapeText(values.text))+'}';
-  else if(refs.includes(name)&&/^[\p{L}\p{N}._:+/-]+$/u.test(values.key??''))source='\\'+name+'{'+values.key+'}';
+  else if((refs.includes(name)||packagedRefs.has(name))&&validKeys(values.key,keyList(name)))
+    source='\\'+name+'{'+values.key.trim()+'}';
   if(!source)return;
   const op=insertObject(m,source,true,source.length);
   return name==='eqref'?withPackages(m,op,['amsmath']):op;
 }
 
+// Change just the selected invocation. The shared serializer keeps the
+// original star, notes, key separators, comments and line endings.
+export function editReference(m,target,values){
+  const ref=referenceAt(m.source,target);
+  if(!ref||m.selection.anchor!==target.from||m.selection.head!==target.to||
+    values.length!==ref.fields.length||values.some((value,i)=>!validKeys(value,ref.fields[i].list)))return;
+  const args=values.map((v,i)=>v===displayKeys(ref.args[i])?ref.args[i]:v.trim());
+  const insert=serializeReference({...ref,args},ref.kind);
+  return patch(target.from,target.to,insert);
+}
+
 export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedText},target){
   if(Object.hasOwn(shortcuts,name))return action(shortcuts[name]);
   if(name==='hline')return inside(m.doc,m.selection.head).block?.type==='table'?action('hline'):action('rule');
-  if(!Object.hasOwn(parameters,name)){
+  const selected=m.selection.head!==m.selection.anchor;
+  const ref=target&&referenceAt(m.source,target);
+  if(target&&(!ref||ref.command!==name||m.selection.anchor!==target.from||m.selection.head!==target.to))return protectedText();
+  const packaged=packagedRefs.has(name);
+  if(!ref&&!packaged&&!Object.hasOwn(parameters,name)){
     const op=proseCommandEdit(m,name);
     return op?.edits?.length===0?focusPaper():transact(op);
   }
-  const selected=m.selection.head!==m.selection.anchor;
-  const ref=target&&referenceAt(m.source,target);
-  if(target&&(!ref||ref.name!==name||m.selection.anchor!==target.from||m.selection.head!==target.to))return protectedText();
   if(selected&&!ref&&!wrapper.includes(name)&&name!=='vspace')return protectedText();
-  const controls=parameters[name].slice();
+  const controls=ref?ref.fields.map(({list},i)=>keyInput(ref.kind==='cite',list,i,ref.fields.length,
+    displayKeys(ref.args[i]))):
+    packaged?[keyInput(citations.has(name),keyList(name))]:parameters[name].slice();
   if(wrapper.includes(name)&&!selected)controls.push(['text','Text','文字','']);
   const make=tag=>document.createElement(tag);
   const dialog=make('dialog'),form=make('form'),heading=make('h2'),error=make('p');
@@ -126,7 +162,6 @@ export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedTe
   for(const [key,en,zh,initial] of controls){
     const label=make('label'),input=make('input');label.textContent=t(en,zh);
     input.name=key;input.value=initial;input.required=true;input.autocomplete='off';input.spellcheck=false;
-    if(ref)input.value=ref.key;
     label.append(input);form.append(label);
   }
   const buttons=make('div'),cancel=make('button'),apply=make('button');
@@ -139,12 +174,12 @@ export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedTe
     e.preventDefault();
     if(revision!==m.revision){dialog.close();return;}
     const values=Object.fromEntries(new FormData(form));
-    const op=ref?(/^[\p{L}\p{N}._:+/-]+$/u.test(values.key)?
-      patch(ref.from,ref.to,values.key,target.to+values.key.length-ref.key.length):null):
-      proseCommandEdit(m,name,values);
+    const op=ref?editReference(m,target,controls.map(([key])=>values[key])):proseCommandEdit(m,name,values);
     if(!op){
-      error.textContent=refs.includes(name)?t('Enter one key without spaces.','请输入一个不含空格的键。'):
-        t('Check the text and lengths (e.g. 2pt or 1em).','请检查文字和长度，例如 2pt 或 1em。');
+      if(ref||packaged||refs.includes(name)){
+        error.textContent=(ref?.fields[0].list??keyList(name))?
+          t('Separate keys with commas.','请用逗号分隔各个键。'):t('Enter one key without spaces.','请输入一个不含空格的键。');
+      }else error.textContent=t('Check the text and lengths (e.g. 2pt or 1em).','请检查文字和长度，例如 2pt 或 1em。');
       error.hidden=false;return;
     }
     dialog.close();transact(op);
