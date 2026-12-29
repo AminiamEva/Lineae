@@ -46,6 +46,25 @@ try{
   },{at,insert});
   await page.waitForFunction(()=>folio.layout.phase==='prefix',null,{timeout:30000});
   console.log('First two sheets',Date.now()-start,'ms');
+  // The inserted paragraph must be printed where its new source maps.
+  // Compare the actual backing pixels before and after the sheet-2 edit.
+  const firstInk=()=>page.evaluate(at=>{
+    const {layout:l}=folio,view=l.views[0];
+    const line=l.lines.find(l=>l.from===at);
+    const canvas=document.querySelector('#sheets canvas');
+    const k=canvas.width/view.width;
+    const ctx=canvas.getContext('2d');
+    const rgba=ctx.getImageData((line.x-view.left)*k,(line.y-view.top)*k,
+      Math.ceil(line.width*k),Math.ceil(line.height*k)).data;
+    let dark=0,hash=0;
+    for(let i=0;i<rgba.length;i+=4){
+      if(rgba[i]<180)dark++;
+      hash=(Math.imul(hash,31)+rgba[i])|0;
+    }
+    return {dark,hash,x:line.x,y:line.y};
+  },at);
+  const ink=await firstInk();
+  assert.ok(ink.dark>10);
   const state=await page.evaluate(pos=>{
     const {layout:l}=folio;
     const c=l.lines.flatMap(line=>line.cells).find(c=>c.from===pos);
@@ -74,6 +93,9 @@ try{
   await page.evaluate(()=>releasePass());
   await page.waitForFunction(s=>folio.layout.source===s&&folio.layout.phase==='converged',final,{timeout:90000});
   assert.equal(await page.evaluate(()=>folio.layout.pages),20);
+  await page.evaluate(()=>{document.querySelector('#paper').scrollTop=0;});
+  await page.waitForFunction(()=>document.querySelector('#sheets canvas').width>0);
+  assert.deepEqual(await firstInk(),ink);
   assert.deepEqual(errors,[]);
   console.log('Edited sheet 2 before full delivery and converged on the new source.');
 }finally{await close()}
