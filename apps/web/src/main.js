@@ -2043,7 +2043,8 @@ editor.on('transaction',()=>{
   syncUndoButtons();
 });
 let editingMath = null;
-installFormatControls(editor, tools, {isUnavailable:()=>Boolean(activeMath()),applyStyle:applyTextStyle});
+installFormatControls(editor, tools, {isUnavailable:()=>Boolean(activeMath()),
+  isParked:()=>desktopFolio?.active,applyStyle:applyTextStyle});
 const headingMenu = document.createElement('select');
 headingMenu.setAttribute('aria-label', t('段落样式','Paragraph style'));
 const textStyleOption = new Option(t('正文','Text'), '0');
@@ -9050,7 +9051,7 @@ if (colorControl) homeRibbon.slots.color.append(colorControl);
 // styleSelect 槽已移除：headingMenu 仅由源码模式工具栏使用。
 homeRibbon.refs.find.dataset.shortcut='editor.find';
 function syncHomeToolbar() {
-  if (!sourceView.hidden) return;
+  if (!sourceView.hidden||desktopFolio?.active) return;
   const pressed=(control,value)=>control?.setAttribute('aria-pressed',String(Boolean(value)));
   pressed(homeRibbon.refs.bold,editor.isActive('bold'));
   pressed(homeRibbon.refs.italic,editor.isActive('italic'));
@@ -9498,7 +9499,9 @@ ribbon.append(tabs,...Object.values(groups));header.append(ribbon);tools.remove(
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
 const syncFolioLinks=installFolioLinks(referenceGroup,t);
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu,
-  getFolio:()=>desktopFolio,refs:{...homeRibbon.refs,layoutLocalColumns,insertColumnsButton,breakColumn,balanceColumns}});
+  getFolio:()=>desktopFolio,refs:{...homeRibbon.refs,layoutLocalColumns,insertColumnsButton,breakColumn,balanceColumns,
+    pagePaper,pageOrientation,pageMarginPreset,pageMarginTop,pageMarginRight,pageMarginBottom,pageMarginLeft,
+    layoutColumns,columnLengths}});
 const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,
   room:{open:openCollaboration,close:closeAccountRoom,flush:()=>sharing?.disk?sharing.saveLocal():undefined},
   getAutoHide:()=>sourceView.hidden||desktopFolio?.active?config.value.interface.toolbarAutoHide:config.value.interface.sourceToolbarAutoHide});
