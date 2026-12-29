@@ -1,7 +1,7 @@
 import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {fontGroup,packageText,resetStyle,runStyles} from './package-text.mjs';
 import {declarations} from './declarations.mjs';
-import {groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
+import {documentOpening,groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
 import {mathSpan} from '../latex/math-delimiters.mjs';
 import {textCommands} from '../latex/inline.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
@@ -452,7 +452,7 @@ export function editParagraph(doc,before,source,block,edits){
   const plain=s=>s&&!/^\s|\s$|[\\%{}$&~\[\]\r\n]/u.test(s.replaceAll('\\space{}','x'));
   let runs;
   if(plain(before.slice(block.from,block.to))&&plain(source.slice(block.from,to))){
-    runs=inline(source,scan(source,block.from,to));
+    runs=inline(source,scan(source,block.from,to,doc.inherited));
   }else{
     // In a mixed paragraph a literal edit that stays inside an ordinary
     // token cannot affect a neighbouring formula or rebind a control word.
@@ -524,8 +524,15 @@ function protectedEnvironment(source,env){
   return block;
 }
 
-export function parse(source){
-  const tokens=scan(source);
+// Share only declarations, never the entry's source or its offsets. A
+// document opening in the child still selects its own preamble in scan().
+export function projectProfile(entrySource){
+  const end=documentOpening(entrySource);
+  return end<0?undefined:declarations(entrySource.slice(0,end));
+}
+
+export function parse(source,profile){
+  const tokens=scan(source,0,source.length,profile);
   const document=tokens.find(t=>t.type==='environment'&&t.name==='document');
   const from=document?.bodyFrom??0;
   let to=document?.bodyTo??source.length,body=document?.tokens??tokens;
@@ -573,5 +580,5 @@ export function parse(source){
   }
   flush(body.length);
   if(!blocks.length)blocks.push({type:'paragraph',from:to,to,bodyFrom:to,bodyTo:to,runs:[]});
-  return {from,to,blocks};
+  return {from,to,blocks,...(profile&&{inherited:profile})};
 }

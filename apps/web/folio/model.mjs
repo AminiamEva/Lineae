@@ -29,9 +29,9 @@ export function inside(doc,at){
 // One set of splices per gesture. Store the exact inverses in post-edit
 // coordinates so undo never needs a serializer or a second document model.
 export class Manuscript{
-  constructor(source,doc=parse(source)){
+  constructor(source,doc,profile){
     this.source=source;
-    this.doc=doc;
+    this.doc=doc??parse(source,profile);
     this.eol=source.match(/\r\n|\r|\n/)?.[0]??'\n';
     this.selection=caret(this.doc.blocks[0]?.prose?this.doc.from:fields(this.doc)[0]?.bodyFrom??this.doc.from);
     this.undo=[];this.redo=[];this.revision=0;
@@ -45,7 +45,7 @@ export class Manuscript{
     if(out===null)throw Error('Invalid or overlapping source ranges');
     if(out===source)return;
     const {block}=inside(this.doc,sorted[0].from);
-    const doc=editParagraph(this.doc,source,out,block,sorted)??parse(out);
+    const doc=editParagraph(this.doc,source,out,block,sorted)??parse(out,this.doc.inherited);
     this.change={before:source,edits:sorted};
     this.doc=doc;
     this.source=out;
@@ -163,7 +163,7 @@ export function tableEdit(source,table,cell,action,eol){
     return {edits,at};
   }
 }
-export function moveBlock(source,blocks,index,destination){
+export function moveBlock(source,blocks,index,destination,profile){
   if(index===destination||index<0||destination<0||destination>=blocks.length)return;
   const first=Math.min(index,destination),last=Math.max(index,destination);
   const bodies=blocks.slice(first,last+1).map(b=>source.slice(b.from,b.to));
@@ -182,7 +182,7 @@ export function moveBlock(source,blocks,index,destination){
     else edits[i-first].insert=gap+edits[i-first].insert;
   }
   const text=edits.reduceRight((s,e)=>s.slice(0,e.from)+e.insert+s.slice(e.to),source);
-  const next=parse(text).blocks;
+  const next=parse(text,profile).blocks;
   if(next.length!==order.length||next.some((b,i)=>order[i].type!==b.type||
     text.slice(b.from,b.to)!==source.slice(order[i].from,order[i].to)))return;
   return edits;
