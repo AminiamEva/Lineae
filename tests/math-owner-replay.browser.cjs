@@ -71,6 +71,14 @@ See \ref{bracket}, \ref{inner}, \ref{multi}, \ref{star}, \ref{lemma}.
       await fields.last().evaluate(f=>{f.position=f.lastOffset;});
       await page.keyboard.type('g');
       await page.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror .math-display')].at(-1).dataset.latex.includes('dg'));
+      // End can place the glyph after the aligned atom. Keep its live caret
+      // path through the source update so Backspace deletes that exact glyph.
+      await page.keyboard.press('Backspace');
+      await page.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror .math-display')].at(-1).dataset.latex.endsWith('=d\\end{align*}'));
+      assert.equal(await fields.last().evaluate(f=>f.closest('.math-display').dataset.latex),
+        input.match(/\\begin\{align\*\}.*?\\end\{align\*\}/)[0]);
+      await page.keyboard.type('g');
+      await page.waitForFunction(()=>[...document.querySelectorAll('.ProseMirror .math-display')].at(-1).dataset.latex.includes('dg'));
       await page.locator('[data-source-mode=source]').click();
       assert.equal(await page.locator('.tex-code .cm-content').first().evaluate(e=>e.cmView.view.state.doc.toString()),
         input.replace('label{inner}','label{new}').replace('=d\\end{align*}','=dg\\end{align*}'));

@@ -1090,6 +1090,7 @@ export const MathNode = Node.create({
         let value = editedFieldValue(field, node.attrs.latex);
         // Starred alignments use the same aligned atom. At this point the
         // field owns the source, so its root siblings belong to that atom.
+        const fieldValue=value;
         if(node.isBlock)value=alignmentEditorValue(value,node.attrs.latex,{ownedField:true});
         let alphabetSource = null;
         // Replacing all selected glyphs can drop MathLive's variant.
@@ -1184,7 +1185,9 @@ export const MathNode = Node.create({
             return;
           }
         }
-        fieldSpelling.set(field, {latex, value});
+        // Diff the projected row spelling, but compare the live field with
+        // its unprojected spelling so an edit does not reset its caret paths.
+        fieldSpelling.set(field, {latex, value, fieldValue});
         // Updating the atom's attribute keeps its mapped decorations and focused field.
         const tr=editor.state.tr.setNodeAttribute(position, 'latex', latex);
         if(node.isBlock){
@@ -1660,7 +1663,7 @@ export const MathNode = Node.create({
               // but moving it into the array here would invalidate those paths.
               const latex=historySelections.get(node.attrs.latex)?.value??mathFieldSource(node.attrs.latex,editingOptions());
               const spelling=fieldSpelling.get(field);
-              if (spelling?.latex !== node.attrs.latex || spelling.value !== field.value) {
+              if (spelling?.latex !== node.attrs.latex || spelling.fieldValue !== field.value) {
                 fieldSpelling.delete(field);
                 if (field.value !== latex) assignFieldValue(field,latex);
                 const model=field._mathfield?.model;
