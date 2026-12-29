@@ -191,6 +191,7 @@ function prose(paragraph,pages){
         const absolute=i=>atom?(i===start?run.from:run.to):run.offsets?.[i-start]??run.from+i-start;
         append(line,absolute(a),absolute(b),left+(edge-left)*n/count,left+(edge-left)*(n+1)/count,
           atom?'':atomic?run.text:text.slice(a,b),atom?run:null);
+        if(run.glue)line.cells.at(-1).glue=true;
         if(n+1<count)line.stops.at(-1).estimated=true;
       }
     }

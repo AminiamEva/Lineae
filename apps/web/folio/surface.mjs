@@ -4,7 +4,7 @@ import {measureAt} from './native-layout.mjs';
 import {drawMarks} from './paper-marks.mjs';
 import {damage,nativeDamage} from './damage.mjs';
 import {H,W,PITCH,locate} from './layout.mjs';
-import {ink,rawFont} from './type.mjs';
+import {textInk,rawFont} from './type.mjs';
 import {bounds} from './model.mjs';
 
 const $=id=>document.getElementById(id);
@@ -129,19 +129,9 @@ export function surface(formulas,metrics,embedded=false){
           }
           continue;
         }
-        if(!chosen&&c.background){
-          ctx.fillStyle=c.background;ctx.fillRect(c.x,c.y,c.width+.3,c.height);
-        }
-        ctx.fillStyle=c.color??'#202222';
-        ink(ctx,c,c.x,line.base+(c.shift||0));
-        if(state.preedit&&c.to>state.preedit.from&&c.from<state.preedit.to){
-          ctx.fillStyle='#51634a';
-          ctx.fillRect(c.x,line.base+c.size*.19,c.width,1.4);
-          ctx.fillStyle=c.color??'#202222';
-        }
-        if(c.strike)ctx.fillRect(c.x,line.base+(c.shift||0)-c.size*.3,c.width,1);
+        textInk(ctx,c,line,state.preedit,chosen);
         if(c.box){
-          boxLeft??=c.x-(c.boxStart?3:0);
+          boxLeft??=c.x-(c.boxStart?(c.pad??3):0);
           if(c.boxEnd||c===line.cells.at(-1)){
             ctx.strokeStyle=c.color??'#202222';ctx.lineWidth=.8;
             ctx.strokeRect(boxLeft,line.base-c.size,c.x+c.width-boxLeft,c.size*1.32);

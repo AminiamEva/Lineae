@@ -51,7 +51,19 @@ Second paragraph.
 \end{enumerate}
 \end{document}
 `;
-const fixtures={wave:source,mixed,columns};
+const styled=String.raw`\documentclass{article}
+\usepackage[normalem]{ulem}
+\usepackage{xcolor}
+\begin{document}
+Before\quad After\qquad Test\hspace{13pt}More
+
+Here is a \sout{test} here.
+
+This is a \colorbox{yellow}{word} here.
+
+Left\quad
+\end{document}`;
+const fixtures={wave:source,mixed,columns,styled};
 const {page,close}=await launchFolio({inspect:true,headless:true,trust:r=>Object.values(fixtures).includes(r.source)});
 const ready=()=>page.waitForFunction(()=>window.folio?.layout?.phase==='converged'&&
   folio.layout.revision===folio.model.revision&&!document.querySelector('#pdf').disabled,null,{timeout:45000});
@@ -107,4 +119,31 @@ try{
       assert.equal(result.crossed,false,'an indent stroke crosses the column gutter');
     }
   }
+  const glue=await page.evaluate(()=>folio.layout.lines.flatMap(l=>l.cells).filter(c=>c.glue)
+    .map(c=>folio.model.source.slice(c.from,c.to).trim()));
+  const cdp=await page.context().newCDPSession(page);
+  for(const [needle,color] of [['test}','#202222'],['word}','#ffff00']]){
+    await page.evaluate(at=>{
+      folio.select({anchor:at,head:at});
+      const ctx=document.querySelector('#sheets canvas').getContext('2d');
+      const original=ctx.fillRect;
+      window.rects=[];
+      ctx.fillRect=function(...args){
+        window.rects.push([this.fillStyle,...args]);
+        return original.apply(this,args);
+      };
+      window.stopRecording=()=>{ctx.fillRect=original;};
+    },styled.indexOf(needle)+2);
+    await page.keyboard.insertText('A');
+    const fills=await page.evaluate(()=>window.rects.splice(0));
+    await cdp.send('Input.imeSetComposition',{text:'b',selectionStart:1,selectionEnd:1});
+    const preedit=await page.evaluate(()=>{window.stopRecording();return window.rects;});
+    assert.ok(fills.some(r=>r[0]===color),'lost decoration while typing in '+needle);
+    assert.equal(preedit.filter(r=>r[0]==='#51634a').length,1,'underline only the current candidate');
+    await cdp.send('Input.imeSetComposition',{text:'',selectionStart:0,selectionEnd:0});
+    await page.keyboard.press('Control+z');
+    await ready();
+    assert.equal(await page.evaluate(()=>folio.model.source),styled);
+  }
+  assert.deepEqual(glue,['\\quad','\\qquad','\\hspace{13pt}','\\quad']);
 }finally{await close();}

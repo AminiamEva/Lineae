@@ -1,4 +1,4 @@
-import {ink} from './type.mjs';
+import {textInk} from './type.mjs';
 import {bounds} from './model.mjs';
 import {PITCH} from './layout.mjs';
 
@@ -43,12 +43,7 @@ export function nativeInk(canvas,sheet,sx,sy,state,first,last){
     ctx.fillRect(left,row.y,w+right-left+Math.max(0,shift),row.height);
     if(w)ctx.drawImage(back.bitmap,(right-view.left)*sx,(row.y-offset)*sy,w*sx,row.height*sy,
       right+shift,row.y,w,row.height);
-    for(const c of insert){
-      if(c.atom)continue;
-      ctx.fillStyle=c.color??'#202222';
-      ink(ctx,c,c.x,row.base+(c.shift||0));
-      if(state.preedit)ctx.fillRect(c.x,row.base+2,c.width,1);
-    }
+    for(const c of insert)if(!c.atom)textInk(ctx,c,row,state.preedit);
   }
   const field=layout.field;
   if(field?.row.page===sheet+1){

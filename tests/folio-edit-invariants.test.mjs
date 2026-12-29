@@ -151,7 +151,7 @@ test('Ctrl+J can type just outside an inner group when no neighboring glyph has 
 });
 
 test('clearing formatting cannot turn a leading bracket into a list label or a line height',()=>{
-  for(const source of [list(R`\item \textbf{|[abc]|}`),R`A\\\textbf{|[abc]|}`]){
+  for(const source of [list(R`\item \textbf{|[abc]|}`),R`A\\\textbf{|[abc]|}`,R`A\\*\textbf{|[abc]|}`]){
     for(const action of [m=>clearStyle(m),m=>format(m,'bold')]){
       const m=setup(source);
       edit(m,action(m),m.source.replace(R`\textbf{[abc]}`,R`\lbrack{}abc]`));
@@ -185,6 +185,15 @@ test('removing the first line text still gives the retained hard break horizonta
   edit(padded,remove(padded,layout(padded),true),R` \strut{}\\B`);
   const separated=setup(R`A|\\B`);
   edit(separated,split(separated),'A\n\n'+R`\strut{}\\B`);
+});
+
+test('an unbreakable line still accepts an optional skip until a length has been given',()=>{
+  const m=setup(R`A\\*|B`);
+  type(m,'[item]',R`A\\*\lbrack{}item]B`);
+  const n=setup(R`A\\*|x|[a]B`);
+  edit(n,remove(n,layout(n),true),R`A\\*\lbrack{}a]B`);
+  type(setup(R`A\\*|B`),'*',R`A\\**B`);
+  type(setup(R`A\\*[3pt]|B`),'[a]',R`A\\*[3pt][a]B`);
 });
 
 test('a literal star after a break does not become the unbreakable-line modifier',()=>{

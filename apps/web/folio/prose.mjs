@@ -28,7 +28,8 @@ export function scopesAt(part,at){
 }
 export const afterBreak=(s,part,at)=>s.endsWith('\\\\',at)&&part.runs.some(r=>r.to===at&&r.text==='\n');
 export const optionalBoundary=(s,block,part,at)=>at===part.bodyFrom&&
-  (block.type==='list'||block.type==='table')||afterBreak(s,part,at);
+  (block.type==='list'||block.type==='table')||afterBreak(s,part,at)||
+  s.endsWith('\\\\*',at)&&part.runs.some(r=>r.to===at&&r.text==='\n');
 export function exposedBracket(s,block,part,from,start,end){
   if(!optionalBoundary(s,block,part,from))return;
   const at=skipTrivia(s,start);

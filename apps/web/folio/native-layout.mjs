@@ -46,7 +46,7 @@ function trailingStops(lines,views,fontSize){
       const x=stops.at(-1).x;
       const width=Math.max(0,run.glue?texDimension(run.glue,fontSize):fontSize/3)*scale;
       if(stops.at(-1).pos!==run.from)stops.push({pos:run.from,x,estimated:true});
-      cells.push({from:run.from,to:run.to,text:' ',x,y:line.y,width,height:line.height,ascent:line.ascent,estimated:true});
+      cells.push({from:run.from,to:run.to,text:' ',glue:!!run.glue,x,y:line.y,width,height:line.height,ascent:line.ascent,estimated:true});
       stops.push({pos:run.to,x:x+width,estimated:true});
       line.to=run.to;line.width=x+width-line.x;
     }
