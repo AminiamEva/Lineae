@@ -26,7 +26,41 @@ Before \mbox{Island} After.
 Tail here.
 \end{document}
 `;
-const {page,close}=await launchFolio({inspect:true,headless:true,trust:({source:s})=>[source,mixed].includes(s)});
+const wrappers=String.raw`\documentclass[fontset=fandol]{ctexart}
+\usepackage{amsmath,xcolor,multicol}
+\newenvironment{myblock}[1]{\par\noindent\textbf{#1}\par\begingroup\color{blue}}{\par\endgroup}
+\newenvironment{nested}{\begin{quote}}{\end{quote}}
+\newtheorem{result}{结论}
+\begin{document}
+\begin{myblock}{编者按}
+需要编辑的正文。 Text with $x^2$ near it.
+
+Another paragraph inside.
+\begin{nested}
+Inside nested block.
+\end{nested}
+Final prose.
+\end{myblock}
+
+\begin{result}[Cauchy]
+自定义定理的内容。 A second test.
+\end{result}
+
+\begin{minipage}{0.6\linewidth}
+A short minipage with $x$ and $y+1$. Some text in this narrow area wraps across several lines.
+\end{minipage}
+
+\begin{multicols}{2}
+First column text.
+
+Second column text.
+
+Third column text.
+\end{multicols}
+
+Last normal text.
+\end{document}`;
+const {page,close}=await launchFolio({inspect:true,headless:true,trust:({source:s})=>[source,mixed,wrappers].includes(s)});
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 const current=()=>page.evaluate(()=>folio.model.source);
@@ -292,4 +326,25 @@ try{
   assert.deepEqual(await page.evaluate(()=>rawLabels),[],'even structural edits must not paint opaque source');
   assert.deepEqual(errors,[]);
   console.log('Unmapped native ink disarms old input and opens only the corresponding source');
+  await page.evaluate(source=>folio.open({name:'nested.tex',source,assets:new Map()}),wrappers);
+  await ready();
+  for(const phrase of ['需要编辑','Another','Inside nested','Final prose','自定义定理','A second',
+    'A short','narrow area','First column','Second column','Third column']){
+    await hit(phrase,1);
+  }
+  await hit('需要编辑',2);
+  await page.keyboard.insertText('继续');
+  const changed=wrappers.replace('需要编辑','需要继续编辑');
+  assert.equal(await current(),changed);
+  await ready();
+  await replay(wrappers,changed);
+  await hit('Another paragraph',7);
+  await press('Enter');
+  await page.keyboard.type('New');
+  assert.equal(await current(),changed.replace('Another paragraph','Another\n\nNewparagraph'));
+  await ready();
+  await press('Control+z');
+  await history('Control+z',changed);
+  assert.deepEqual(errors,[]);
+  console.log('Nested prose, generated theorem label, compressed CJK glue, minipage math and two columns');
 }finally{await close();}

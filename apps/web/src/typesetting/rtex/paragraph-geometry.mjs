@@ -166,6 +166,8 @@ function matchListParagraph(entry,rows,next,limit){
   for(let skip=0;skip<=first.glyphs.length;skip++){
     if(skip)prefix+=first.glyphs[skip-1].char;
     if(skip && !entry.hasLabel)break;
+    // An environment that repeats its body has no unique editable copy.
+    if(skip && entry.generatedPrefix && prefix.normalize('NFD').includes(body))return null;
     if(!skip && entry.hasLabel && !body)continue;
     if(skip && !entry.customLabel && !/^(?:[•◦▪–—·∗*①-⑳]|[(（]?[\p{L}\p{N}]+[.)、）]?)$/u.test(prefix))continue;
     const glyphs=first.glyphs.slice(skip);

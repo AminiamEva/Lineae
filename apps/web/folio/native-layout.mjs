@@ -371,9 +371,9 @@ export function echo(base,m,compose){
   if(!owner||owner.type!==row.block.type)return;
   const view=base.views[row.page-1];
   const measure=row.block.type==='paragraph'?measureAt(view,row):undefined;
-  const local=compose(owner,measure??{scale:view.scale});
+  const local=compose(owner.prose?part:owner,measure??{scale:view.scale});
   const candidates=local.lines.filter(l=>l.part===part);
-  const block=candidates[0]?.block;
+  const block=owner.prose?owner:candidates[0]?.block;
   if(!block)return;
   const add=candidates.flatMap(l=>l.cells).filter(c=>c.from>=start&&c.to<=after);
   if((after!==start&&(add[0]?.from!==start||add.at(-1)?.to!==after))||add.some(c=>c.atom&&c.atom.type!=='math'||c.hard))return;
@@ -417,6 +417,29 @@ export function echo(base,m,compose){
   result.parent=base;
   return result;
 }
+// Split or join inside one verified environment. The provisional layout
+// may expose only the replacement for a previously mapped body. Do not
+// carry that permission through an edit to the heading, options or end tag.
+export function bodyDraft(base,m,compositor,fallback){
+  const index=m.doc.blocks.findIndex(b=>b.prose&&b.from<m.selection.head&&m.selection.head<b.to);
+  const owner=m.doc.blocks[index],prior=base.doc.blocks[index];
+  if(!prior?.prose||owner.from!==prior.from)return;
+  const a=prior.prose,b=owner.prose;
+  if(base.source.slice(0,a[0].from)!==m.source.slice(0,b[0].from)||
+     base.source.slice(a.at(-1).to)!==m.source.slice(b.at(-1).to))return;
+  const visible=new Set(base.lines.filter(l=>l.block===prior).map(l=>l.part));
+  if(a.some(part=>!visible.has(part)))return;
+  const expand=(doc,parts)=>({...doc,blocks:doc.blocks.slice(0,index).concat(parts,doc.blocks.slice(index+1))});
+  const lines=base.lines.map(l=>l.block===prior?{...l,block:l.part}:l);
+  const doc=expand(m.doc,b);
+  const view=blockDraft({...base,doc:expand(base.doc,a),lines},{...m,doc},compositor)??
+    fallback.layout(m.source,doc);
+  for(const line of view.lines)if(b.includes(line.part))line.block=owner;
+  view.frames=[];
+  if(view.views){view.doc=m.doc;view.parent=base;}
+  return view;
+}
+
 // For a split, promotion to display math or list insertion, retain the
 // surrounding native ink. The temporary band and all hit targets move by
 // the same amount. Only horizontal, single-page bands with room are safe.

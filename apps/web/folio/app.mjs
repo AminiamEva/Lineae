@@ -1,5 +1,5 @@
 import {createNativeSession} from './native-session.mjs';
-import {createNativeLayout,echo,blockDraft,reserveField} from './native-layout.mjs';
+import {createNativeLayout,echo,blockDraft,bodyDraft,reserveField} from './native-layout.mjs';
 import {Manuscript,bounds,caret,inside,moveBlock,fields} from './model.mjs';
 import {Compositor,PITCH,nativeHit,locate} from './layout.mjs';
 import {textChange,split,remove,format,blockStyle,cellMove,tableAction,insertObject,resizeImage,navigate,patch} from './operations.mjs';
@@ -174,7 +174,8 @@ function connect(){
       // Empty placeholders can emit no native ink. Keep their provisional
       // edit targets until TeX supplies an unambiguous replacement.
       const mapped=new Set(next.lines.map(line=>line.part));
-      const missing=!next.pdfBacked&&fields(m.doc).some(part=>!mapped.has(part)&&(
+      const activeBlock=inside(m.doc,m.selection.head).block;
+      const missing=!next.pdfBacked&&!project.entry&&activeBlock&&fields({blocks:[activeBlock]}).some(part=>!mapped.has(part)&&(
         part.stacked||part.emptyTo!=null||part.runs?.length===0||
         part.runs?.some(r=>r.type==='math'&&!m.source.slice(r.bodyFrom,r.bodyTo).trim())||
         part.type==='math'&&!m.source.slice(part.bodyFrom,part.bodyTo).trim()));
@@ -185,7 +186,7 @@ function connect(){
       if(!composition&&!math&&!document.querySelector('dialog[open]'))render();
     }catch(error){if(frame.isCurrent())failed(error);}
   }
-  own.session=createNativeSession({...runtime,attachedSnapshot:project.attachedSnapshot,language:zh?'zh':'en',onFrame:received,onWarm:received,
+  own.session=createNativeSession({...runtime,entry:project.entry,attachedSnapshot:project.attachedSnapshot,language:zh?'zh':'en',onFrame:received,onWarm:received,
     onError:failed,onStatus:status=>{
       if(native===own&&status==='declined'){requested=false;disconnect();render();}
     }});
@@ -219,11 +220,15 @@ function compose(model){
   if(pin&&layout?.views&&!layout.parent)return layout.host??layout;
   const base=pin?layout?.parent:native?.projected;
   if(base?.doc===model.doc&&base.revision===model.revision)return base;
-  if(base){
+  if(base&&base.source.slice(0,base.doc.from)===model.source.slice(0,model.doc.from)){
     const anchor=base.anchor??base;
     const inline=echo(anchor,model,(block,measure)=>
       editingBlock.layout(model.source,{...model.doc,blocks:[block]},measure));
     if(inline)return inline;
+    if(inside(model.doc,model.selection.head).block?.prose){
+      const body=bodyDraft(anchor,model,editingBlock,engine);
+      if(body)return body;
+    }
     const provisional=blockDraft(anchor,model,editingBlock);
     if(provisional&&!provisional.objects.some(c=>c.local&&c.atom.type==='raw'&&!c.code))return provisional;
   }
@@ -262,14 +267,19 @@ function paint(reveal=false){
   // A complete PDF can replace editable ink without providing a caret at
   // the old selection. Leave CodeMirror and history intact, and require a
   // new paper hit before the hidden textarea or ribbon can write there.
-  input.disabled=!!layout.pdfBacked&&!math&&pos?.pos!==head;
+  const unmapped=(at,owner,target,stop)=>owner?.prose&&owner!==target&&
+    !(at===stop?.pos&&target===stop.line.part);
+  const {anchor}=m.selection;
+  const start=anchor!==head&&inside(m.doc,anchor);
+  input.disabled=!math&&((layout.pdfBacked||project.entry&&layout.views)&&pos?.pos!==head||
+    unmapped(head,block,part,pos)||start?.block?.prose&&unmapped(anchor,start.block,start.part,locate(layout,anchor)));
   if(input.disabled){
     sourceOnly=true;active=null;wordArmed=false;pending=[];
   }
   refresh?.({m,block,active,marks,pending,run,math,inArray:formulas.inArray,linked:linked.enabled,cjk:metrics.cjkStyle});
   const page=1+Math.floor((pos?.line.y??0)/PITCH);
   const [a,b]=bounds(m.selection);
-  const kind=active?.type??(part?.type==='caption'?'caption':block?.type)??'source';
+  const kind=active?.type??(part?.type==='caption'||block?.prose&&part?.runs?part.type:block?.type)??'source';
   if(embedded){
     const table=block?.type==='table'&&part!==block.caption;
     // The head of a forward selection is exclusive. It can already point
@@ -324,7 +334,8 @@ function transact(change,group='',focus=true){
   render(true);
   if(m.selection.head===m.selection.anchor){
     const snapped=locate(layout,m.selection.head);
-    if(snapped&&!layout.views&&snapped.pos!==m.selection.head)m.selection=caret(snapped.pos);
+    if(snapped&&!layout.views&&snapped.pos!==m.selection.head&&!inside(m.doc,m.selection.head).block?.prose)
+      m.selection=caret(snapped.pos);
   }
   cm.sync(m.source,m.selection);
 }
@@ -413,12 +424,15 @@ async function open(files){
 $('open').onchange=e=>{const files=[...e.target.files];e.target.value='';if(files.length)open(files);};
 let replacing=false;
 async function addPicture(file){
+  const replacement=replacing&&active?.type==='image'?active:null;
+  replacing=false;
+  if(sourceOnly||math||isComposing())return;
   try{
-    const state=m,revision=m.revision;
+    const state=m,{revision,selection}=m;
     const path=desktop&&project.project?await desktop.asset(file):addImage(project,file,m.source);
-    if(!path||m!==state||revision!==m.revision)return;
+    if(!path||m!==state||revision!==m.revision||selection!==m.selection||sourceOnly||math||isComposing())return;
     if(desktop&&project.project)project.assets.set(path,file);
-    if(replacing&&active?.type==='image')transact(patch(active.bodyFrom,active.bodyTo,path,active.from));
+    if(replacement)transact(patch(replacement.bodyFrom,replacement.bodyTo,path,replacement.from));
     else{
       const cmd='\\includegraphics[width=0.6\\linewidth]{'+path+'}';
       const change=insertObject(m,cmd);
@@ -432,11 +446,14 @@ async function addPicture(file){
       }
       transact(change);
     }
-    if(desktop&&!project.project&&m.revision!==revision)await desktop.asset(file,path);
+    if(desktop&&!project.project&&m.revision!==revision){
+      const after=m.selection;
+      await desktop.asset(file,path);
+      if(m!==state||m.selection!==after||sourceOnly||math||isComposing())return;
+    }
     const image=layout.objects.find(c=>c.atom.path===path);
     if(image)select({anchor:image.from,head:image.to});
   }catch(err){message(err.message);}
-  replacing=false;
 }
 $('upload').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)addPicture(file);};
 function mode(name){
@@ -477,7 +494,7 @@ function openCommands(){
   const actions={textsc:'smallcaps',texttt:'mono',sout:'strike',hrule:'rule',quote:'quote',href:'link',verbatim:'codeBlock',textbf:'bold',textit:'italic',underline:'underline',section:'section',
     subsection:'subsection',subsubsection:'subsubsection',itemize:'itemize',enumerate:'enumerate',
     tabular:'table',includegraphics:'image',equation:'numbered',displaymath:'display',math:'inline'};
-  const {macros}=declarations(m.source.slice(0,m.doc.from).split('\\begin{document}')[0]);
+  const {macros}=declarations((project.entry?.source??m.source.slice(0,m.doc.from)).split('\\begin{document}')[0]);
   const revision=m.revision;
   formulas.openPalette({
     rect:()=>input.getBoundingClientRect(),macros,extra:[...Object.keys(actions),...proseCommands],
@@ -1174,7 +1191,9 @@ document.ondrop=e=>{
   if(!files.length)return;
   e.preventDefault();
   if(files.length===1&&files[0].type.startsWith('image/')){
-    const at=pick(e);if(at)select(caret(at.pos));
+    const at=stack.contains(e.target)&&pick(e);
+    if(!at)return protectedText();
+    select(caret(at.pos));
     replacing=false;addPicture(files[0]);
   }else if(desktop)message(t('Use Open to change documents.','请通过“打开”切换文档。'));
   else open(files);

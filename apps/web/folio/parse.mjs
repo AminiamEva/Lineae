@@ -473,6 +473,48 @@ export function editParagraph(doc,before,source,block,edits){
   return {...doc,to:doc.to+delta,blocks};
 }
 
+// A wrapper we cannot lay out is still a single protected source object.
+// Keep literal paragraph candidates separate from its arguments and markup.
+// Only a matching TeX placement can supply the hit targets for these runs.
+function protectedEnvironment(source,env){
+  const block=raw(env.from,env.to),prose=[];
+  function visit(group,depth){
+    if(group.profile?.captured?.has(group.name))return false;
+    if(!group.closed||depth>12||/^(?:align(?:at)?|array|cases|displaymath|eqnarray|equation|gather|math|multline|split|[bBpvV]?matrix|tabularx?|longtable|tikzpicture|picture|verbatim|lstlisting|minted|filecontents|comment)\*?$/.test(group.name))return false;
+    let paragraph=[],leading=true;
+    function flush(){
+      if(!paragraph.length)return;
+      const content=editable(source,paragraph,paragraph[0].from);
+      if(content.runs.length||content.emptyTo!=null)prose.push({type:'paragraph',
+        from:content.bodyFrom,to:content.emptyTo??content.bodyTo,...content});
+      paragraph=[];
+    }
+    for(const t of group.tokens){
+      if(leading&&(trivia(t)||t.type==='group'))continue;
+      if(leading&&t.type==='plain'&&source[t.from]==='['){
+        const option=argument(source,t.from,'[');
+        if(option?.to+1===t.to)continue;
+        return false;
+      }
+      leading=false;
+      if(t.type==='environment'){
+        flush();
+        if(!visit(t,depth+1))return false;
+      }else if(t.type==='blank'||t.type==='command'&&t.name==='par')flush();
+      else if(!paragraph.length&&(trivia(t)||t.type==='prefix'||t.type==='raw'&&referenceAt(source,t)?.name==='label'))continue;
+      else if(t.type==='opaque'||t.type==='amp'||t.type==='group'||t.display)return false;
+      else paragraph.push(t);
+    }
+    flush();
+    return true;
+  }
+  if(visit(env,0)&&prose.length){
+    block.prose=prose;
+    if(env.name==='minipage')block.boxed=true;
+  }
+  return block;
+}
+
 export function parse(source){
   const tokens=scan(source);
   const document=tokens.find(t=>t.type==='environment'&&t.name==='document');
@@ -511,7 +553,7 @@ export function parse(source){
     if(t.type==='environment'||t.type==='opaque'||t.type==='heading'||t.type==='math'&&t.display||
        t.type==='blank'||t.type==='command'&&['par','hrule'].includes(t.name)){
       flush(i);
-      if(t.type==='environment')blocks.push(environment(source,t)??raw(t.from,t.to));
+      if(t.type==='environment')blocks.push(environment(source,t)??protectedEnvironment(source,t));
       else if(t.type==='opaque')blocks.push(raw(t.from,t.to));
       else if(t.type==='heading'){
         const items=scan(source,t.bodyFrom,t.bodyTo,t.profile);

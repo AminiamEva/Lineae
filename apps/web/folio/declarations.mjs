@@ -40,5 +40,10 @@ export function declarations(preamble){
   // Plain metadata (a title, a margin or a comment) cannot change how
   // existing math is read. Preserve the dictionary identity in that case.
   const same=profile&&JSON.stringify(macros)===JSON.stringify(profile.macros);
-  return profile={styles,macros:same?profile.macros:macros};
+  // A body captured as an argument can be discarded, duplicated or
+  // replaced by the expansion of another argument with identical text.
+  const captured=new Set();
+  for(const [name,def] of parsed.definitions)if(def.spec?.includes('b'))captured.add(name);
+  for(const [,name] of preamble.matchAll(/\\(?:New|Renew)Environ\s*\{([^{}]+)\}/g))captured.add(name);
+  return profile={styles,captured,macros:same?profile.macros:macros};
 }
