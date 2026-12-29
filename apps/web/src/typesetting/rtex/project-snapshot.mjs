@@ -46,6 +46,13 @@ const endDocument='\\end{document}';
 const defaultEmptyBody=DEFAULT_DOCUMENT_SOURCE.slice(0,DEFAULT_DOCUMENT_SOURCE.indexOf(endDocument)).trimEnd();
 const defaultWritingPaper=DEFAULT_DOCUMENT_SOURCE.replace(endDocument,'\\thispagestyle{empty}\\null\n'+endDocument);
 
+// New documents can contain one extra paragraph separator after a view
+// change. Only the built-in preamble with an empty body owns this sheet.
+export function defaultPaperFor(source) {
+  return source.startsWith(defaultEmptyBody)&&source.slice(defaultEmptyBody.length).trim()===endDocument
+    ?defaultWritingPaper:source;
+}
+
 // An empty body can produce no TeX shipout. Supply writing paper only to
 // the renderer. Keep the signature, source bindings and saved bytes keyed
 // to the authored document, including when a project stages its main file.
@@ -61,8 +68,8 @@ export function withEmptyWritingPaper(snapshot) {
   }))return snapshot;
   // The native host recognises its built-in writing sheet byte for byte.
   // Custom preambles can ship pages themselves and need the guarded form.
-  const isDefault=source.slice(0,end).trimEnd()===defaultEmptyBody&&source.slice(end).trimEnd()===endDocument;
-  const paper=isDefault?defaultWritingPaper:source.slice(0,end)+'\\ifnum\\ReadonlyShipoutCounter=0\\relax\\ifdim\\pagetotal=0pt\\relax'+
+  const staged=defaultPaperFor(source);
+  const paper=staged!==source?staged:source.slice(0,end)+'\\ifnum\\ReadonlyShipoutCounter=0\\relax\\ifdim\\pagetotal=0pt\\relax'+
     '\\ifvmode\\thispagestyle{empty}\\null\\fi\\fi\\fi'+document.eol+source.slice(end);
   const files=snapshot.files?.some(file=>file.path===snapshot.mainFile)
     ?snapshot.files.map(file=>file.path===snapshot.mainFile?{...file,bytes:Array.from(encoder.encode(paper))}:file)

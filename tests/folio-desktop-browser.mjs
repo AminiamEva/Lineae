@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {chromium} from 'playwright';
@@ -82,12 +83,13 @@ try{
   const page=await browser.newPage({viewport:{width:1350,height:870},locale:'en-US'});
   page.setDefaultTimeout(15000);
   const errors=[];
-  let opened=false;
+  let opened=false,firstSource;
   page.on('pageerror',e=>{errors.push(String(e));console.error(e);});
   await page.exposeFunction('nativeInvoke',async(cmd,args)=>{
     if(cmd==='native_tex_open'){
       assert.equal(args.windowOwner,'example');
       assert.equal(args.xeLayout,false);
+      firstSource??=args.source;
       opened=true;
       if(!native)return null;
       host=await startRtex({source:args.source,mainFile:args.mainFile,files:args.files});
@@ -149,6 +151,7 @@ try{
   const surface=page.frameLocator('#folio-workspace');
   const input=surface.locator('#input');
   await surface.locator('canvas').first().waitFor();
+  assert.doesNotMatch(await surface.locator('#source .cm-content').evaluate(el=>el.cmView.view.state.doc.toString()),/\\thispagestyle/);
   assert.equal(await button.getAttribute('aria-checked'),'true');
   await engineOrder();
   assert.equal(await surface.locator('header:visible,#bar:visible,footer:visible').count(),0);
@@ -215,6 +218,7 @@ try{
   assert.match(await typeset.getAttribute('aria-label'),native?/LuaLaTeX/:/Draft/);
   await engineOrder();
   assert.ok(opened);
+  assert.equal(firstSource,readFileSync(new URL('../apps/desktop/src-tauri/src/default-writing-paper.tex',import.meta.url),'utf8'));
   await input.focus();
   await page.keyboard.press('Control+s');
   await page.waitForFunction(()=>window.saved?.includes('中文'));

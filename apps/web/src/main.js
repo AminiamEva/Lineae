@@ -63,7 +63,7 @@ import {analyzeCtexSource,hasHanDocumentText,setCtexEnabled} from '../latex/ctex
 import {resolveChineseProfile} from '../latex/chinese-profile.mjs';
 import {matchesRichFormula,richSlotPosition} from './editor/native-math/rich-slot.mjs';
 import {richSourceMap} from './typesetting/rtex/rich-source-map.mjs';
-import {nativeAttachedSnapshot,nativeProjectSnapshot} from './typesetting/rtex/project-snapshot.mjs';
+import {defaultPaperFor,nativeAttachedSnapshot,nativeProjectSnapshot} from './typesetting/rtex/project-snapshot.mjs';
 import {stagedRasterPath} from './typesetting/rtex/raster-assets.mjs';
 import {installSettingsPanel} from './ui/settings-panel.js';
 import { buildHomeRibbon } from './ui/home-ribbon.js';
@@ -9541,7 +9541,8 @@ if(desktopEngineToggle()){
       // Standalone folders are lookup catalogs. Select dependencies from
       // the actual edit being sent to rtex or exported, including new references.
       if(!project)return {...data,path:'main.tex',assets:new Map(projectAssets()),bom:standaloneHadBom,
-        attachedSnapshot:(text,assets)=>nativeAttachedSnapshot(text,[...assets],{filename:documentName(),engine:'lualatex'})};
+        attachedSnapshot:(text,assets)=>nativeAttachedSnapshot(assets.size?text:defaultPaperFor(text),
+          [...assets],{filename:documentName(),engine:'lualatex'})};
       // The project entry owns the preamble and shipout, even when the
       // editor is on an included chapter. Let TeX resolve the include graph.
       const {path,kind}=project.file(id);

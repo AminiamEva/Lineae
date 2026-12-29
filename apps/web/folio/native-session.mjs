@@ -95,6 +95,9 @@ async function projectFiles(job,previous,attachedSnapshot){
   if(attachedSnapshot){
     const snapshot=await attachedSnapshot(source,assets);
     if(snapshot.mainFile!==mainFile)throw problem('project_main','Invalid main TeX path.');
+    // The standalone host can stage its built-in blank sheet. Keep source,
+    // revision and editor bindings keyed to the unmodified manuscript.
+    job.entrySource=snapshot.source;
     job.dependencySignature=snapshot.dependencySignature;
     if(previous&&previous.dependencySignature===job.dependencySignature)return;
     return snapshot.files;
