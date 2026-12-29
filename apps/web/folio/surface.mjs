@@ -1,7 +1,7 @@
 import {nativeInk} from './native-ink.mjs';
 import {measureAt} from './native-layout.mjs';
 import {drawMarks} from './paper-marks.mjs';
-import {damage} from './damage.mjs';
+import {damage,nativeDamage} from './damage.mjs';
 import {H,W,PITCH,locate} from './layout.mjs';
 import {ink,rawFont} from './type.mjs';
 import {bounds} from './model.mjs';
@@ -12,9 +12,11 @@ const box=(el,x,y,w,h)=>{
 };
 export function surface(formulas,metrics,embedded=false){
   const paper=$('paper'),sheets=$('sheets'),stack=$('stack'),cursor=$('cursor'),input=$('input');
-  let scale=1,last,zoom=0;
+  let scale=1,last,zoom=0,blink,sizedPages=0;
   function size(pages){
-    scale=zoom||Math.min(1.1,Math.max(.45,(paper.clientWidth-44)/W));
+    const next=zoom||Math.min(1.1,Math.max(.45,(paper.clientWidth-44)/W));
+    if(scale===next&&sizedPages===pages)return;
+    scale=next;sizedPages=pages;
     const height=pages*PITCH-(PITCH-H);
     box(stack,0,0,W,height);
     stack.style.transform='scale('+scale+')';
@@ -35,20 +37,21 @@ export function surface(formulas,metrics,embedded=false){
     const width=Math.ceil(w*ratio),height=Math.ceil(h*ratio);
     if(page!==prior?.layout.views?.[sheet]||!prior)box(canvas,page?.left??0,y,w,h);
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;prior=null;}
-    if(page){
-      if(nativeInk(canvas,sheet,ratio,state,prior)===false)return;
-      if(!marks&&layout.band?.page!==sheet+1)return;
-    }else if(canvas.native){canvas.native=null;prior=null;}
-    const interval=page?[y,y+H]:damage(sheet,prior,state);
+    if(!page&&canvas.native){canvas.native=null;prior=null;}
+    const interval=page?nativeDamage(sheet,prior,state):damage(sheet,prior,state);
     if(!interval)return;
     const [low,high]=interval;
     const ctx=canvas.getContext('2d');
     // Publish a complete band within this paint task. Use device-aligned
     // edges so the clip does not accumulate partially erased pixel rows.
     ctx.save();
-    const first=Math.floor((low-y)*ratio),last=Math.ceil((high-y)*ratio);
+    const first=Math.floor((low-y)*ratio),last=Math.min(height,Math.ceil((high-y)*ratio));
     ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();
     ctx.rect(0,first,width,last-first);ctx.clip();
+    if(page){
+      nativeInk(canvas,sheet,ratio,state,first,last);
+      if(!marks&&layout.band?.page!==sheet+1){ctx.restore();return;}
+    }
     ctx.setTransform(ratio,0,0,ratio,-ratio*(page?.left??0),-ratio*y);
     if(!page)ctx.clearRect(0,low-1,W,high-low+2);
     ctx.fillStyle='#929695';
@@ -150,10 +153,10 @@ export function surface(formulas,metrics,embedded=false){
     }
     ctx.restore();
   }
-  function viewport(){
+  function viewport(scrollTop=paper.scrollTop,height=paper.clientHeight){
     if(!last)return;
-    const start=Math.max(0,Math.floor((paper.scrollTop-24)/scale/PITCH)-1);
-    const end=Math.min(last.layout.pages-1,Math.floor((paper.scrollTop+paper.clientHeight)/scale/PITCH));
+    const start=Math.max(0,Math.floor((scrollTop-24)/scale/PITCH)-1);
+    const end=Math.min(last.layout.pages-1,Math.floor((scrollTop+height)/scale/PITCH));
     for(const canvas of sheets.children){
       const i=+canvas.dataset.page;
       if(i<start||i>end){
@@ -165,7 +168,7 @@ export function surface(formulas,metrics,embedded=false){
       }
     }
   }
-  paper.addEventListener('scroll',viewport,{passive:true});
+  paper.addEventListener('scroll',()=>viewport(),{passive:true});
   function paint(state,reveal=false){
     const previous=last;
     last=state;
@@ -188,20 +191,25 @@ export function surface(formulas,metrics,embedded=false){
     }
     // TeX reports ink height, drafts include leading. Use the font em on
     // the same baseline in both so a candidate never jumps as ink changes.
+    // Read the viewport together before positioning the input and math
+    // fields. Only a real scroll needs the browser's clamped result.
+    const {scrollTop,scrollLeft,clientWidth,clientHeight}=paper;
+    let scroll=false;
+    if(input.scrollTop)input.scrollTop=0;
     const page=layout.views?.[line.page-1];
     const em=layout.fontSize*(page?.scale??1);
     const caretSize=page?em:line.cells.find(c=>c.from<=at.pos&&at.pos<=c.to)?.size??em;
     const h=caretSize*1.18;
     input.style.fontSize=caretSize+'px';
     box(input,at.x,line.base-h*.76,1,h);
-    if(input.scrollTop)input.scrollTop=0;
     const onPaper=document.activeElement===input;
     const inSource=document.activeElement?.classList.contains('cm-content');
     cursor.hidden=!!layout.views&&(selection.head<line.from||selection.head>line.to)||a!==b||!onPaper&&!inSource||!!active;
     cursor.classList.toggle('linked',inSource);
     if(!cursor.hidden){
       box(cursor,at.x,line.base-h*.76,1.5,h*.94);
-      cursor.getAnimations().forEach(anim=>anim.currentTime=0);
+      if(!blink||blink.playState==='idle')blink=cursor.getAnimations()[0];
+      if(blink)blink.currentTime=0;
     }
     const frame=layout.frames.find(f=>f.block===line.block);
     const grip=$('grip');
@@ -225,18 +233,22 @@ export function surface(formulas,metrics,embedded=false){
     if(active?.type==='math'&&previous?.active===active&&previous.layout!==layout){
       const old=previous.layout.objects.find(c=>c.atom===active);
       const now=layout.objects.find(c=>c.atom===active);
-      if(old&&now&&Math.floor(old.y/PITCH)!==Math.floor(now.y/PITCH))
-        paper.scrollTop+=(now.y-old.y)*scale;
+      if(old&&now&&Math.floor(old.y/PITCH)!==Math.floor(now.y/PITCH)){
+        paper.scrollTop=scrollTop+(now.y-old.y)*scale;
+        scroll=true;
+      }
     }
     if(reveal){
-      const visible=paper.scrollTop;
-      const start=24+line.y*scale,finish=start+Math.min(line.height*scale,paper.clientHeight/2);
-      if(start<visible+8||finish>visible+paper.clientHeight-10)
-        paper.scrollTop=Math.max(0,start-paper.clientHeight*.35);
-      if(at.x*scale<paper.scrollLeft||at.x*scale>paper.scrollLeft+paper.clientWidth-8)
-        paper.scrollLeft=Math.max(0,at.x*scale-paper.clientWidth/2);
+      const visible=scroll?paper.scrollTop:scrollTop;
+      const start=24+line.y*scale,finish=start+Math.min(line.height*scale,clientHeight/2);
+      if(start<visible+8||finish>visible+clientHeight-10){
+        paper.scrollTop=Math.max(0,start-clientHeight*.35);
+        scroll=true;
+      }
+      if(at.x*scale<scrollLeft||at.x*scale>scrollLeft+clientWidth-8)
+        paper.scrollLeft=Math.max(0,at.x*scale-clientWidth/2);
     }
-    viewport();
+    viewport(scroll?paper.scrollTop:scrollTop,clientHeight);
   }
   return {paint,point(event){
     const r=stack.getBoundingClientRect();

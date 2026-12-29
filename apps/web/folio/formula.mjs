@@ -613,7 +613,10 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       field.toggleAttribute('data-native',native);
       // MathLive's shadow glyphs override pointer-events on their host.
       // Only the paper may receive gestures on a hidden native field.
-      field.inert=native&&entry!==active;
+      // Reassigning a reflected boolean mutates every inactive math field
+      // on every keystroke, even when it stays hidden behind native ink.
+      const inert=native&&entry!==active;
+      if(field.inert!==inert)field.inert=inert;
       field.toggleAttribute('data-selected',Boolean(selected));
     },
     end(){for(const entry of entries.values())if(!entry.placed)remove(entry);},

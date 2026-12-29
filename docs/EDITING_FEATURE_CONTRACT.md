@@ -1887,6 +1887,14 @@ separate. Declining native compilation leaves supported content editable.
 An unsupported object can occupy a neutral placeholder in Draft. It must
 not disable typing elsewhere in the document.
 
+For a new standalone blank document, use the same built-in writing sheet
+as the regular desktop editor. The temporary shipout commands belong only
+to the compilation request. They must never enter Source, history or the
+saved file. Custom preambles and projects retain the native trust checks.
+When typing or extending a selection on a stable native sheet, restore the
+old selection and changed lines together, including any displaced content.
+An unchanged neighbouring page keeps its ink.
+
 - Paper, Source and MathLive commit ranges in the original TeX buffer.
   Grouped undo and redo apply once per group, preserving mixed line endings.
   Literal paragraph edits can reuse the parse outside the touched paragraph.

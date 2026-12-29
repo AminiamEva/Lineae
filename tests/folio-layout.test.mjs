@@ -2,6 +2,24 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Manuscript} from '../apps/web/folio/model.mjs';
 import {Compositor,hit,locate,PITCH,H} from '../apps/web/folio/layout.mjs';
+import {nativeDamage} from '../apps/web/folio/damage.mjs';
+
+test('an edit restores the previous selection and only shifts lower ink on the edited sheet',()=>{
+  const views=[1,2].map(()=>({height:H,scale:1}));
+  const layout={views,fontSize:16,rules:[],lines:[{page:1,y:100,height:20,from:1,to:15}]};
+  const selection={anchor:8,head:8};
+  const prior={layout,selection:{anchor:1,head:8}};
+  const caret={layout,selection};
+  const band={page:1,top:150,bottom:175,end:175,shift:0};
+  const local={layout:{...layout,band},selection};
+  assert.deepEqual(nativeDamage(0,prior,local),[84,191]);
+  assert.equal(nativeDamage(1,prior,local),null);
+  assert.equal(nativeDamage(0,local,{...local,selection:{anchor:9,head:9}}),null);
+  const wrapped={layout:{...layout,band:{...band,shift:25,end:200}},selection};
+  assert.deepEqual(nativeDamage(0,local,wrapped),[134,H]);
+  assert.deepEqual(nativeDamage(0,wrapped,caret),[134,H]);
+  assert.deepEqual(nativeDamage(0,wrapped,{layout:{...layout,views:[...views]},selection}),[0,H]);
+});
 
 const metrics={
   glyph:(text,size)=>({text,size,width:10,ascent:15,height:20}),
