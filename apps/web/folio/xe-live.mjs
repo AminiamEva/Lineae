@@ -121,10 +121,10 @@ function pageView({clean,probe},dl,number,fonts,proof){
   }
   check(!text);
   const strips=proof&&changedInk(proof.ink,clean.ink,fonts);
-  return {...position,dl,draw(ctx,ratio){
-    const k=CSS_PER_SP*position.scale*ratio;
+  return {...position,dl,draw(ctx,sx,sy=sx){
+    const k=CSS_PER_SP*position.scale,kx=k*sx,ky=k*sy;
     if(strips){
-      proof.view.draw(ctx,ratio);
+      proof.view.draw(ctx,sx,sy);
       if(!strips.length)return;
     }
     ctx.save();
@@ -132,16 +132,15 @@ function pageView({clean,probe},dl,number,fonts,proof){
       // Round out to device pixels and include the antialiasing fringe.
       ctx.beginPath();
       for(const {top,bottom} of strips){
-        const y=Math.floor(top*k)-2;
-        ctx.rect(0,y,ctx.canvas.width,Math.ceil(bottom*k)+2-y);
+        const y=Math.floor(top*ky)-2;
+        ctx.rect(0,y,ctx.canvas.width,Math.ceil(bottom*ky)+2-y);
       }
       ctx.clip();
       ctx.fillStyle='white';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
     }
     ctx.fillStyle='black';
     for(const g of clean.ink){
-      const size=g.scale*k;
-      ctx.setTransform(size,0,0,-size,g.xSp*k,g.ySp*k);
+      ctx.setTransform(g.scale*kx,0,0,-g.scale*ky,g.xSp*kx,g.ySp*ky);
       ctx.fill(g.path);
     }
     ctx.restore();

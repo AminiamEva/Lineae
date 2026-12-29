@@ -58,7 +58,8 @@ function trailingStops(lines,views,fontSize){
 export function measureAt(view,row){
   const k=view.scale*CSS_PER_SP;
   const line=view.dl.lines.find(l=>Math.abs(l.y*k+view.top-row.base)<.01&&
-    l.w>0&&l.w*k<=view.width&&l.x*k+view.left<=row.x+.01);
+    l.w>0&&l.w*k<=view.width&&l.x*k+view.left<=row.x+.01&&
+    (l.x+l.w)*k+view.left>=row.x-.01);
   if(line)return {x:view.left+line.x*k,width:line.w*k,scale:view.scale};
 }
 
@@ -249,9 +250,8 @@ function placeBox(frame,doc,full,resources){
     'paragraph',revision,full.fontSize);
   result.anchor=full;
   retainTargets(result,full,top,previous.from);
-  result.band={page:f.page,top,bottom,shift,draw(ctx,ratio){
-    const scale=k*ratio;
-    const painter=new Painter(ctx,[scale,0,0,scale,0,0],resources.fonts,resources.images);
+  result.band={page:f.page,top,bottom,shift,draw(ctx,sx,sy=sx){
+    const painter=new Painter(ctx,[k*sx,0,0,k*sy,0,0],resources.fonts,resources.images);
     for(const l of dl.lines)painter.draw(dl,l.items,dx,dy);
   }};
   return result;
@@ -308,9 +308,9 @@ export function createNativeLayout(project){
       const dl=pages.get(index+1).dl,rows=changes&&changes.get(index+1);
       if(!rows&&full?.store===resources&&!full.pdfBacked&&full.views[index]?.dl===dl)return full.views[index];
       const position=dimensions(dl,index);
-      return {...position,dl,draw(ctx,ratio){
-        const k=CSS_PER_SP*position.scale*ratio;
-        const painter=new Painter(ctx,[k,0,0,k,0,0],resources.fonts,resources.images);
+      return {...position,dl,draw(ctx,sx,sy=sx){
+        const k=CSS_PER_SP*position.scale;
+        const painter=new Painter(ctx,[k*sx,0,0,k*sy,0,0],resources.fonts,resources.images);
         painter.draw(dl,dl.other??[]);
         for(const [i,line] of dl.lines.entries()){
           const replacement=rows?.get(i);

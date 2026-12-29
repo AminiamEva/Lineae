@@ -34,9 +34,12 @@ export function surface(formulas,metrics,embedded=false){
     const [a,b]=bounds(selection);
     const y=sheet*PITCH;
     const canvas=sheets.children[sheet];
-    const ratio=Math.min(3,Math.max(1.5,scale*devicePixelRatio));
+    const density=Math.min(3,Math.max(1.5,scale*devicePixelRatio));
     const page=layout.views?.[sheet],w=page?.width??W,h=page?.height??H;
-    const width=Math.ceil(w*ratio),height=Math.ceil(h*ratio);
+    const width=Math.ceil(w*density),height=Math.ceil(h*density);
+    // The browser scales the whole integer bitmap back into the fractional
+    // page box. Invert that mapping on each axis, including partial paints.
+    const sx=width/w,sy=height/h;
     if(page!==prior?.layout.views?.[sheet]||!prior)box(canvas,page?.left??0,y,w,h);
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;prior=null;}
     if(!page&&canvas.native){canvas.native=null;prior=null;}
@@ -47,14 +50,14 @@ export function surface(formulas,metrics,embedded=false){
     // Publish a complete band within this paint task. Use device-aligned
     // edges so the clip does not accumulate partially erased pixel rows.
     ctx.save();
-    const first=Math.floor((low-y)*ratio),last=Math.min(height,Math.ceil((high-y)*ratio));
+    const first=Math.floor((low-y)*sy),last=Math.min(height,Math.ceil((high-y)*sy));
     ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();
     ctx.rect(0,first,width,last-first);ctx.clip();
     if(page){
-      nativeInk(canvas,sheet,ratio,state,first,last);
+      nativeInk(canvas,sheet,sx,sy,state,first,last);
       if(!marks&&layout.band?.page!==sheet+1){ctx.restore();return;}
     }
-    ctx.setTransform(ratio,0,0,ratio,-ratio*(page?.left??0),-ratio*y);
+    ctx.setTransform(sx,0,0,sy,-sx*(page?.left??0),-sy*y);
     if(!page)ctx.clearRect(0,low-1,W,high-low+2);
     ctx.fillStyle='#929695';
     const digits=layout.fontSize+'px "Lineae Roman '+(layout.fontSize>=15.5?12:10)+'", "KaTeX_Main"';
