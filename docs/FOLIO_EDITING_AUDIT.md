@@ -36,6 +36,8 @@
 node --test tests/folio*.test.mjs
 node tests/folio-browser.mjs
 node tests/folio-basics-browser.mjs
+node tests/folio-ime-browser.mjs
+node tests/folio-ime-browser.mjs --native
 node tests/folio-flow-browser.mjs
 node tests/folio-math-browser.mjs
 node tests/folio-native-prose.mjs
@@ -44,6 +46,8 @@ node tests/folio-native-structure.mjs
 node tests/folio-desktop-browser.mjs --ribbon --inventory
 node tests/folio-desktop-browser.mjs --ribbon --inventory --native
 ```
+
+原生输入法测试检查交互层的格式标记，并验证底图像素没有变化。组合期间检查浏览器输入框中的候选光标偏移和活动焦点。临时排版模式仍检查画布上的光标移动。两种模式都检查提交、取消、撤销与撤销后的源码。
 
 有 PyMuPDF 时，可用 `python scripts/folio-compare-pdf.py standard.pdf folio.pdf > comparison.csv` 复查两份最终 PDF。退出码 0 表示所有页一致，1 表示存在差异或运行失败。
 
