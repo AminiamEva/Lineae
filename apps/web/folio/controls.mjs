@@ -2,9 +2,15 @@ import {fontSizes} from './prose.mjs';
 
 // The standalone controls and the desktop ribbon describe the same selection.
 export function selectionStyle(block,run,pending){
-  const size=[...(run?.marks??[]),...pending].findLast(mark=>mark.startsWith('size:'));
+  const marks=[...(run?.marks??[]),...pending];
+  const size=marks.findLast(mark=>mark.startsWith('size:'));
+  const color=marks.findLast(mark=>mark.startsWith('color:'));
+  const highlight=marks.findLast(mark=>mark.startsWith('highlight:'));
   const state={
     size:size?Number(size.slice(5)):null,
+    fontFamily:marks.findLast(mark=>['roman','sans','mono'].includes(mark))??null,
+    color:color?color.slice(6):null,
+    highlight:highlight?highlight.slice(10):null,
     style:block?.type==='heading'?['chapter','section','subsection','subsubsection','heading4'][block.level]:'paragraph',
     itemize:block?.type==='list'&&!block.ordered,
     enumerate:block?.type==='list'&&!!block.ordered,

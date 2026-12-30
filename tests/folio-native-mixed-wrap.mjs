@@ -61,23 +61,29 @@ async function check(source){
   assert.equal(await page.evaluate(()=>folio.model.selection.head),pos);
   const text='ordinary inserted words '.repeat(6);
   await page.keyboard.insertText(text);
-  await page.waitForFunction(()=>folio.layout.lockedFrom);
-  const state=await page.evaluate(()=>({locked:document.querySelector('#input').readOnly,
-    preview:!!folio.layout.preview,typing:!!folio.layout.typing}));
-  console.log(state,errors);
-  assert.equal(state.locked,false);
-  const draft=page.locator('.typing-context');
-  assert.ok(await draft.isVisible());
-  assert.ok((await draft.textContent()).includes('inserted words'));
+  const checkLive=async word=>{
+    const state=await page.evaluate(()=>({
+      draft:!!folio.layout.paragraph,
+      text:folio.layout.lines.filter(l=>l.local).flatMap(l=>l.cells.map(c=>c.text)).join(''),
+      caret:folio.layout.lines.some(l=>l.local&&l.stops.some(s=>s.pos===folio.model.selection.head)),
+      locked:document.querySelector('#input').readOnly,
+      covers:document.querySelectorAll('.rendering-sheet:not([hidden])').length
+    }));
+    assert.ok(state.draft&&state.caret&&!state.locked&&state.covers===0,JSON.stringify(state).slice(0,180));
+    assert.ok(state.text.includes(word));
+  };
+  await checkLive('inserted');
+  await page.waitForTimeout(850);
+  await checkLive('inserted');
   await page.keyboard.type('AB');
   await page.keyboard.press('Backspace');
   await page.keyboard.type('C');
   const final=source.slice(0,pos)+text+'AC'+source.slice(pos);
   assert.equal(await page.evaluate(()=>folio.model.source),final);
-  assert.ok((await draft.textContent()).includes('AChere'));
+  await checkLive('AChere');
   await page.evaluate(()=>release());
   await page.waitForFunction(s=>folio.layout.phase==='converged'&&folio.layout.source===s,final,{timeout:90000});
-  assert.equal(await draft.isVisible(),false);
+  assert.ok(!await page.evaluate(()=>!!folio.layout.paragraph));
   assert.deepEqual(errors,[]);
 }
 try{

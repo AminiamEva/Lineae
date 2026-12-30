@@ -50,9 +50,9 @@ main{min-height:0;display:flex}
 #cursor{background:#232724;width:1.5px;animation:blink 1s steps(2,jump-none) infinite}
 @keyframes blink{0%,50%{opacity:1}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){#cursor{animation:none}}
-#grip,#handle,#drop{display:none;position:absolute}
+#grip,.resize-handle,#drop{display:none;position:absolute}
 #grip{font-size:22px;cursor:grab;color:#89918c;height:28px;touch-action:none}
-#handle{height:13px;width:13px;min-width:0;border:2px solid white;padding:0;background:var(--focus);box-shadow:0 0 0 1px var(--focus);cursor:nwse-resize;touch-action:none}
+.resize-handle{height:13px;width:13px;min-width:0;border:2px solid white;padding:0;background:var(--focus);box-shadow:0 0 0 1px var(--focus);cursor:nwse-resize;touch-action:none}
 #drop{height:2px;background:var(--focus);pointer-events:none}
 aside{display:flex;flex-direction:column;min-width:0;width:var(--side)}
 #divider{width:5px;margin-right:-2px;margin-left:-2px;z-index:3;cursor:col-resize;position:relative;touch-action:none}
@@ -192,7 +192,7 @@ body.desktop.embedded #message{bottom:12px}
 
 .resize-mask,.resize-preview{position:absolute;pointer-events:none;background:var(--paper);z-index:5}
 .resize-preview{outline:1px solid #427d66}
-#stack:has(.resize-preview) #handle{z-index:6}
+#stack:has(.resize-preview) .resize-handle{z-index:6}
 
 #input.preedit{opacity:1;background:var(--paper);color:#202222;z-index:8;width:auto!important;
   field-sizing:content;min-width:1em;max-width:18em;text-decoration:underline}

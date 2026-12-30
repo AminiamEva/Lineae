@@ -881,7 +881,10 @@ function insertMath(display = false, latex = '') {
   if (display) {
     if (!latex) return insertFormula(editor, true, '');
     if (displayEnvironment(latex)) {
-      return insertFormula(editor,true,latex,undefined,field=>field.executeCommand('moveToNextPlaceholder'));
+      return insertFormula(editor,true,latex,undefined,field=>{
+        field.position=0;
+        if(field.value.includes('\\placeholder'))field.executeCommand('moveToNextPlaceholder');
+      });
     }
     return insertFormula(editor, true, '', undefined, field => insertLiveMath(field, latex));
   }
@@ -7968,6 +7971,8 @@ function tableSection(id,zh,en,iconName){
 const tableCaptionSection=tableSection('table-caption','题注','Caption','label');
 const tableCaptionEnabled=document.createElement('input');tableCaptionEnabled.type='checkbox';
 const tableCaptionInput=document.createElement('input');tableCaptionInput.type='text';tableCaptionInput.placeholder='Caption';
+tableCaptionEnabled.dataset.folioAction='tableCaptionEnabled';
+tableCaptionInput.dataset.folioAction='tableCaption';
 tableCaptionEnabled.setAttribute('aria-label',t('启用表格题注','Enable table caption'));
 tableCaptionInput.setAttribute('aria-label',t('表格题注','Table caption'));
 const tableCaptionToggleField=document.createElement('label');tableCaptionToggleField.className='table-option';
@@ -7980,6 +7985,7 @@ const tableLeftRule=document.createElement('input');tableLeftRule.type='checkbox
 const tableRightRule=document.createElement('input');tableRightRule.type='checkbox';
 const tableMiddleVerticalRule=document.createElement('input');tableMiddleVerticalRule.type='checkbox';
 const tableVerticalFirstRow=document.createElement('input');tableVerticalFirstRow.type='checkbox';
+tableVerticalFirstRow.dataset.folioAction='verticalFirstRow';
 const tableTopRule=document.createElement('input');tableTopRule.type='checkbox';
 const tableBottomRule=document.createElement('input');tableBottomRule.type='checkbox';
 const tableRuleWidth=document.createElement('select');
@@ -8004,6 +8010,7 @@ const tableFontSize=document.createElement('select');
 for(const [value,label] of [['','默认'],['small','small'],['footnotesize','footnotesize'],['scriptsize','scriptsize'],['10pt','10pt'],['9pt','9pt']])tableFontSize.append(new Option(t(label,value),value));
 const tableScale=document.createElement('input');tableScale.type='number';tableScale.min='0.3';tableScale.max='1.5';tableScale.step='0.05';tableScale.value='1';
 const tableFitPage=document.createElement('input');tableFitPage.type='checkbox';
+tableFitPage.dataset.folioAction='fitPage';
 const tableStretchGrid=document.createElement('div');tableStretchGrid.className='table-options-grid';
 tableStretchGrid.append(
   tableOption(t('行距','Row stretch'),tableArrayStretch),
@@ -8188,9 +8195,9 @@ function syncTableControls(){
   tableFitPage.disabled=disabled;
 }
 tableCaptionEnabled.addEventListener('change',()=>updateTableAttributes({captionEnabled:tableCaptionEnabled.checked,caption:tableCaptionEnabled.checked?(editor.getAttributes('table').caption??''):null,centered:true,placement:editor.getAttributes('table').placement??'htbp'}));
-tableCaptionInput.addEventListener('input',()=>{if(editor.isActive('table'))updateTableAttributes({caption:tableCaptionInput.value,captionEnabled:true,centered:true},false);});
-tableCaptionInput.addEventListener('focus',()=>editor.view.dispatch(closeHistory(editor.state.tr)));
-tableCaptionInput.addEventListener('blur',()=>editor.view.dispatch(closeHistory(editor.state.tr)));
+tableCaptionInput.addEventListener('input',()=>{if(!desktopFolio?.active&&editor.isActive('table'))updateTableAttributes({caption:tableCaptionInput.value,captionEnabled:true,centered:true},false);});
+tableCaptionInput.addEventListener('focus',()=>!desktopFolio?.active&&editor.view.dispatch(closeHistory(editor.state.tr)));
+tableCaptionInput.addEventListener('blur',()=>!desktopFolio?.active&&editor.view.dispatch(closeHistory(editor.state.tr)));
 for(const [control,key] of [[tableLeftRule,'leftRule'],[tableRightRule,'rightRule'],[tableMiddleVerticalRule,'middleVerticalRule'],[tableVerticalFirstRow,'verticalFirstRow'],[tableTopRule,'topRule'],[tableBottomRule,'bottomRule']])control.addEventListener('change',()=>updateTableAttributes({[key]:control.checked}));
 tableMidRule.addEventListener('change',()=>updateTableAttributes({midRuleMode:tableMidRule.value}));
 tableRuleWidth.addEventListener('change',()=>updateTableAttributes({borderWidth:tableRuleWidth.value}));
@@ -9526,17 +9533,22 @@ if(desktopEngineToggle()){
       }
       if(previous?.view!==state.view)showViewMode(state.view);
       if(state.zoom&&previous?.zoom!==state.zoom)showZoom(state.zoom);
-      if(state.graphic!==previous?.graphic||!previous){
+      if(state.graphic!==previous?.graphic||state.graphicNaturalWidth!==previous?.graphicNaturalWidth||
+          state.graphicNaturalHeight!==previous?.graphicNaturalHeight||state.graphicTextWidth!==previous?.graphicTextWidth||!previous){
         imageTab.hidden=!state.graphic;
         subfigureTab.hidden=true;
         if(state.graphic){
-          imagePanel.setGroupMode(false);
-          imagePanel.setMultiSelection(0);
-          imagePanel.setGroupState('none');
-          imagePanel.setValues(state.graphic,{naturalWidth:0,naturalHeight:0,textWidth:0});
+          if(state.graphic!==previous?.graphic||!previous){
+            imagePanel.setGroupMode(false);
+            imagePanel.setMultiSelection(0);
+            imagePanel.setGroupState('none');
+          }
+          imagePanel.setValues(state.graphic,{naturalWidth:state.graphicNaturalWidth,
+            naturalHeight:state.graphicNaturalHeight,textWidth:state.graphicTextWidth});
           if(!previous?.graphic)selectGroup('image');
         }else if(['image','subfigure'].includes(ribbon.dataset.ribbonPage))selectGroup('home');
       }
+      if(previous&&state.tableCreations!==previous.tableCreations)selectGroup('table');
       if(state.table!==previous?.table){
         tableTab.hidden=!state.table;
         if(state.table&&ribbon.dataset.ribbonPage==='insert')selectGroup('table');

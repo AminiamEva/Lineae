@@ -27,6 +27,14 @@ const point=at=>page.evaluate(at=>{
 try{
   await page.goto(url.href,{timeout:25000});
   await page.waitForFunction(()=>window.folio?.layout);
+  await open('ab',1);
+  await key('Control+e');await page.waitForTimeout(1550);await key('b');await check('abb');
+  await open('ab',1);
+  await key('Control+e');
+  assert.equal(await page.evaluate(()=>document.activeElement.dispatchEvent(
+    new KeyboardEvent('keydown',{key:'b',code:'KeyB',repeat:true,cancelable:true,bubbles:true}))),false);
+  await check('ab');
+  await key('Escape');
   await open('one two three',5);
   await page.mouse.move(...await point(9));await frame();
   await key('Delete');await check('one  three');

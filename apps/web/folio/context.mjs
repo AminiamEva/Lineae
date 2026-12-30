@@ -176,15 +176,15 @@ export function installContext({stack,paper,pages,pick,resizeColumn,select,read,
         }else if(block?.type==='table'&&part!==block.caption){
           separator();
           const cells=block.rows.find(row=>row.includes(part));
-          const spec=block.columnRanges?.[cells?.indexOf(part)];
-          const current=spec&&m.source.slice(spec.from,spec.to);
-          if(['l','c','r'].includes(current)){
+          const column=cells?.indexOf(part),spec=block.columnRanges?.[column];
+          const current=spec&&m.source.slice(spec.from,spec.to),align=block.align?.[column];
+          if(spec&&['l','c','r'].includes(align)&&(['l','c','r'].includes(current)||/^p\{[^{}]+\}$/.test(current))){
             const group=document.createElement('div');
             group.setAttribute('role','group');
             group.setAttribute('aria-label',t('Column alignment','列对齐'));
             menu.append(group);
             for(const [key,en,zh] of [['leftCell','Left','左对齐'],['centerCell','Center','居中'],['rightCell','Right','右对齐']])
-              item(key,en,zh,undefined,key[0]===current,group);
+              item(key,en,zh,undefined,key[0]===align,group);
           }
           item('rowAbove','Insert row above','上方插入行');item('row','Insert row below','下方插入行');
           item('columnLeft','Insert column left','左侧插入列');item('column','Insert column right','右侧插入列');

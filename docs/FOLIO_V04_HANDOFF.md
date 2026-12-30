@@ -17,13 +17,15 @@
 
 ## 工作顺序
 
+最新分项结果见[契约核查](FOLIO_EDITING_AUDIT.md)。
+
 |契约|已有样例覆盖|下一批验收|
 |---|---|---|
 |1、2、13|混合段落输入、剪贴板回调失效、精确撤销|中英标点、空格、CRLF、重复目标、跨页、粘贴和源码往返|
-|3、4、10|字号、部分段落和功能区路由|先逐项验证现有命令、按下态、禁用态，再接字体、颜色、清除格式、列表及缩进。无等价能力的单列|
-|5|插入 2×3、加列、撤销、空网格与输入后定位|默认 2×2、Tab、行列菜单、对齐与删除。首行竖线、适应页宽和拖线需单独验收|
-|6|插入、宽度、替换、左右环绕单图与正文、拖拽底图不动|同名图、单位、比例、取消、快捷键。图注、裁剪、子图、多图和改变环绕方式仍有缺口|
-|7、8、9|部分公式模板、引用对话框|分别核对公式和矩阵、引用与脚注、代码块及 listings，不混用表格与矩阵操作|
+|3、4、10|字号、部分段落和功能区路由|已接入字体族、颜色、高亮、列表、缩进和清除格式。仍需核对所有控件的中英文状态及复杂嵌套|
+|5|插入 2×2、加列、撤销、空网格与输入后定位|已补默认 2×2 booktabs、Tab、行列增删、对齐、首行竖线、适应页宽、CRLF。仍需实测拖线与复杂跨格|
+|6|插入、宽度、替换、左右环绕单图与正文、拖拽底图不动|Draft 已补同名图隔离、尺寸单位、真实图片度量比例联动、替换与取消、过期选择器、键盘历史、Source 往返和 CRLF 验收；原生已测八向缩放。已接入简单图注和环绕参数，仍需补裁剪、子图和多图|
+|7、8、9|align、align*、gather、multline 首个占位符和撤销，部分公式模板、引用对话框|分别核对公式和矩阵、引用与脚注、代码块及 listings，不混用表格与矩阵操作|
 |11、12|已有部分右键和键盘路径|逐项检查右键、悬浮条、键盘、菜单与功能区执行同一操作，检查焦点归还|
 |14、15|自动测试仅覆盖列出的样例|按清单报告通过、失败、阻塞、未测和已知限制，给出测试名和证据|
 
@@ -39,6 +41,8 @@ node tests/folio-desktop-browser.mjs --ribbon --inventory
 node tests/folio-desktop-browser.mjs --ribbon --inventory --native
 node tests/folio-desktop-browser.mjs
 node tests/folio-desktop-browser.mjs --native
+node tests/folio-desktop-browser.mjs --environments
+node tests/folio-desktop-browser.mjs --environments --native
 node apps/web/folio/embedded-browser.mjs --native
 node tests/folio-native-structure.mjs
 node tests/folio-native-wrap-image.mjs

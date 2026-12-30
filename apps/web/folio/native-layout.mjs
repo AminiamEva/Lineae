@@ -73,7 +73,7 @@ function assemble(source,doc,lines,views,phase,revision,fontSize){
       frame={block:line.block,x:line.x,width:line.width,y:line.y,bottom:line.y+line.height,first:line};
       groups.set(line.block,frame);frames.push(frame);
     }else frame.bottom=Math.max(frame.bottom,line.y+line.height);
-    if(line.block.type==='table')areas.push({...line});
+    if(line.block.type==='table'&&line.part!==line.block.caption)areas.push({...line});
   }
   // Drag/drop requires every original block to have a visible drop target.
   if(frames.length!==doc.blocks.length)frames.length=0;
@@ -578,6 +578,92 @@ export function echo(base,m,compose){
   result.parent=base;
   return result;
 }
+// Freeze the last native page geometry throughout a typing burst. The
+// compositor measures just the edited paragraph (or its split pieces).
+// No following source addresses are exposed until pagination converges.
+export function paragraphDraft(base,m,compositor){
+  const {doc,source,selection,revision}=m;
+  const {block}=inside(doc,selection.head);
+  if(block?.type!=='paragraph'||!base?.views)return;
+  const old=base.doc.blocks,next=doc.blocks;
+  let index=next.indexOf(block);
+  const extra=next.length-old.length;
+  if(extra<0)return;
+  if(extra){
+    while(index>0&&(!old[index]||old[index].from!==next[index].from||
+          base.source.slice(0,old[index].from)!==source.slice(0,next[index].from)))index--;
+  }
+  const original=old[index],parts=next.slice(index,index+extra+1);
+  if(original?.type!=='paragraph'||!parts.includes(block)||parts.some(b=>b.type!=='paragraph')||
+      original.from!==parts[0].from||base.source.slice(0,original.from)!==source.slice(0,original.from)||
+      base.source.slice(original.to)!==source.slice(parts.at(-1).to))return;
+  const before=base.lines.filter(l=>l.block===original),first=before[0];
+  if(!first)return;
+  const view=base.views[first.page-1];
+  if(!view?.dl?.lines)return;
+  const measure=measureAt(view,first)??{x:first.x,width:Math.max(...before.map(l=>l.width)),scale:view.scale};
+  if(!(measure.width>0))return;
+  const profile=paragraphMetrics(source,doc);
+  const indents=new Map(parts.map((b,i)=>[b,i?paragraphInset(source,doc,index+i,profile)*view.scale:
+    Math.max(0,first.x-measure.x)]));
+  // Copy a reference or other opaque inline from the clean native bitmap.
+  // Pair by ordinal and exact spelling, never search for repeated labels.
+  const boxes=new Map(),raw=original.runs.filter(r=>r.type==='raw');
+  let ordinal=0;
+  for(const part of parts)for(const run of part.runs){
+    if(run.type!=='raw')continue;
+    const oldRun=raw[ordinal++],literal=source.slice(run.from,run.to);
+    if(!oldRun||literal!==base.source.slice(oldRun.from,oldRun.to))return;
+    const row=before.find(l=>l.from<=oldRun.from&&l.to>=oldRun.to);
+    const cell=row?.cells.find(c=>c.from===oldRun.from&&c.to===oldRun.to);
+    if(cell)boxes.set(run,{page:row.page,x:cell.x,y:cell.y,width:cell.width,height:cell.height,ascent:cell.ascent});
+    else if(/^\\(?:clearpage|newpage|noindent|pagebreak|label\{[^{}]*\})$/.test(literal))
+      boxes.set(run,{width:0,height:0,ascent:0});
+    else return;
+  }
+  if(ordinal!==raw.length)return;
+  const local=compositor.layout(source,{...doc,blocks:parts},{...measure,indents,boxes});
+  if(!local.lines.length)return;
+  const views=base.views.slice(),lines=[],mask=new Map(),dirtyPages=new Set();
+  for(const row of base.lines){
+    if(row.block.from<original.from){
+      lines.push(row);
+      continue;
+    }
+    if(!mask.has(row.page))mask.set(row.page,[]);
+    mask.get(row.page).push({x:row.x,y:row.y,width:row.width,height:row.height,erase:row.block===original});
+  }
+  let page=first.page,baseline=first.base,previous;
+  const leading=profile.leading*view.scale;
+  for(const [i,row] of local.lines.entries()){
+    const slot=before[i];
+    if(slot&&slot.page!==page){
+      page=slot.page;baseline=slot.base;
+    }else if(previous){
+      baseline+=Math.max(leading,previous.height-previous.ascent+row.ascent);
+    }
+    const sheet=views[page-1];
+    if(!slot&&baseline+row.height-row.ascent>sheet.top+sheet.height-48){
+      page++;
+      if(!views[page-1])views.push({width:view.width,height:view.height,scale:view.scale,
+        left:view.left,top:(page-1)*PITCH,draw(){}});
+      baseline=views[page-1].top+Math.max(48,first.base-view.top>view.height/2?72:first.base-view.top);
+    }
+    dirtyPages.add(page);
+    const dy=baseline-row.base;
+    const line={...row,page,base:baseline,y:row.y+dy,local:true,stops:row.stops,
+      cells:row.cells.map(c=>({...c,y:c.y+dy,local:true}))};
+    lines.push(line);
+    previous=line;
+  }
+  if(!lines.some(l=>l.local&&l.stops.some(s=>s.pos===selection.head)))return;
+  const result=assemble(source,doc,lines,views,'draft',revision,local.fontSize);
+  result.paragraph={mask,boxes,base,dirtyPages,first,from:parts[0].from,to:parts.at(-1).to};
+  result.frames=[];
+  result.left=measure.x;result.width=measure.width;
+  return result;
+}
+
 // For a split, promotion to display math or list insertion, retain the
 // surrounding native ink. The temporary band and all hit targets move by
 // the same amount. Only horizontal, single-page bands with room are safe.

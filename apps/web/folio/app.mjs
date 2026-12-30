@@ -1,11 +1,12 @@
-import {graphicEdit,selectedGraphic,graphicValues} from './graphic-edit.mjs';
+import {prepareViewport} from './native-pdf.mjs';
+import {graphicEdit,graphicReplace,selectedGraphic,graphicValues} from './graphic-edit.mjs';
 import {pendingInk,withPrefix,withPreview,renderingDeadline} from './pending-ink.mjs';
 import {dragPreview} from './image-drag.mjs';
 import {createNativeSession} from './native-session.mjs';
-import {createNativeLayout,isolatedText,echo,blockDraft,reserveField} from './native-layout.mjs';
+import {createNativeLayout,paragraphDraft,measureAt,isolatedText,echo,blockDraft,reserveField} from './native-layout.mjs';
 import {Manuscript,bounds,caret,inside,moveBlock,fields} from './model.mjs';
 import {Compositor,PITCH,nativeHit,locate} from './layout.mjs';
-import {textChange,split,remove,format,blockStyle,cellMove,tableAction,insertObject,resizeImage,navigate,patch} from './operations.mjs';
+import {textChange,split,remove,format,blockStyle,cellMove,tableAction,tableFirstRow,tableFit,tableOptions,tableCaption,insertObject,resizeImage,navigate,patch} from './operations.mjs';
 import {surface} from './surface.mjs';
 import {typography} from './type.mjs';
 import {createFormulas} from './formula.mjs';
@@ -22,7 +23,7 @@ import {declarations} from './declarations.mjs';
 
 import {autoList,changeLevel} from './lists.mjs';
 import {referenceAt} from './parse.mjs';
-import {markOpen,clearStyle,withPackages,paragraphStyle,horizontalRule} from './prose.mjs';
+import {markOpen,clearStyle,withPackages,paragraphStyle,horizontalRule,theoremWrap} from './prose.mjs';
 import {createFind} from './find.mjs';
 import {insertDialog,isVerbatim} from './insert-dialog.mjs';
 import {proseCommands,runProseCommand} from './commands.mjs';
@@ -38,7 +39,7 @@ let cancelResize,formulaRevision,insertingFormula=false;
 let zh=false,project,m,layout,cm,refresh,active,marks=false,pending=[],math=false,affinity=1,goal=null;
 let linked,freshInline,composition,editPrefix=false,wordArmed=false;
 let sourceOnly=false;
-let dirty=false,scheduled=0,toastTimer,composing=false;
+let dirty=false,scheduled=0,toastTimer,composing=false,tableCreations=0;
 const t=(en,cn)=>zh?cn:en;
 function message(text){
   clearTimeout(toastTimer);$('message').textContent=text;$('message').hidden=false;
@@ -119,10 +120,26 @@ let checkedCtex,themeObserver,mathComposing=false;
 const isComposing=()=>!!(composing||cm?.composing||mathComposing);
 let readyForHost=false,queued=false,lastState,selectionState;
 let graphicNode,graphicState;
+// Native layout.width includes the sheet margins. Image and table
+// controls need the physical typesetting measure in unscaled CSS pixels.
+function columnWidth(block){
+  if(!layout.views)return layout.width;
+  const row=layout.lines.find(line=>line.block===block);
+  const view=row&&layout.views[row.page-1];
+  if(!view?.dl)return layout.width;
+  const measure=measureAt(view,row);
+  if(measure?.width>0)return measure.width/view.scale;
+  const text=layout.lines.find(line=>line.page===row.page&&line.block.type==='paragraph');
+  const fallback=text&&measureAt(view,text);
+  return fallback?.width>0?fallback.width/view.scale:layout.width;
+}
 function selectedImageState(){
   const node=selectedGraphic(m,inside(m.doc,Math.min(m.selection.anchor,m.selection.head)).block);
   if(graphicNode!==node){
     graphicNode=node;
+    // Native pages bypass the draft compositor, which normally starts
+    // the bitmap decode. The v0.4 panel still needs intrinsic dimensions.
+    if(node)metrics.image(node.path);
     graphicState=node?{...graphicValues(m.source,node),from:node.from,to:node.to}:null;
   }
   return graphicState;
@@ -142,7 +159,7 @@ function publishState(){
       canUndo:!ime&&(math?formulas.canUndo:!!m.undo.length),
       canRedo:!ime&&(math?formulas.canRedo:!!m.redo.length),
       linked:linked.enabled,cjk:metrics.cjkStyle,sourceFocused:cm.view.hasFocus,
-      canExport:!pdf.disabled,native:!!native,
+      canExport:!pdf.disabled,native:!!native,tableCreations,
       phase:native?.error?'error':native?.incomplete?'draft':layout.phase??'draft',
       status:typesetter.textContent,canEnableCtex:!ctex.disabled&&ctex.style.display!=='none'};
     if(lastState&&Object.keys(state).every(key=>state[key]===lastState[key]))return;
@@ -223,6 +240,7 @@ function disconnect(){
   input.readOnly=false;
   if(!native)return;
   const old=native;native=null;
+  clearTimeout(old.correction);
   old.ink.close();return old.session.close().catch(()=>{});
 }
 function connect(){
@@ -252,7 +270,12 @@ function connect(){
     }
   }
   async function received(frame){
-    if(own!==native)return;
+    if(own!==native||!frame.isCurrent())return;
+    if(layout?.paragraph&&layout.revision===frame.revision){
+      // Keep the same local shaping and caret coordinates even when a warm
+      // packet or the first page comes back during continuous input.
+      if(frame.intermediate||frame.event.event!=='LayoutUpdate')return;
+    }
     try{
       const next=await own.ink.accept(frame,m,layout.fontSize);
       if(!next||native!==own||!frame.isCurrent())return;
@@ -275,9 +298,30 @@ function connect(){
         if(frame.intermediate)return;
         own.incomplete=true;reportLayout();return;
       }
-      frame.displayed();
-      own.incomplete=false;own.projected=next;
-      if(!cancelResize&&!composing&&!composition&&!math&&!document.querySelector('dialog[open]'))render();
+      const current=()=>native===own&&frame.isCurrent()&&frame.revision===m.revision&&frame.source===m.source;
+      const publish=async()=>{
+        if(!current())return;
+        if(layout?.paragraph){
+          own.resume=publish;
+          clearTimeout(own.correction);
+          if(composing||composition)return;
+          const remaining=own.correctAfter-performance.now();
+          if(remaining>0){
+            own.correction=setTimeout(publish,remaining);
+            return;
+          }
+          try{
+            if(next.pdfBacked&&!await prepareViewport(next.views,pages.windowRange,current))return;
+          }catch(error){if(current())failed(error);return;}
+          if(!current()||composing||composition)return;
+          if(performance.now()<own.correctAfter)return publish();
+        }
+        own.resume=null;
+        frame.displayed();
+        own.incomplete=false;own.projected=next;
+        if(!cancelResize&&!composing&&!composition&&!math&&!document.querySelector('dialog[open]'))render();
+      };
+      await publish();
     }catch(error){if(!frame.intermediate&&frame.isCurrent())failed(error);}
   }
   own.session=createNativeSession({...runtime,attachedSnapshot:project.attachedSnapshot,language:zh?'zh':'en',onPrefix:receivePrefix,onFrame:received,onIntermediate:received,onWarm:received,onPrepare:own.ink.prime,
@@ -315,6 +359,18 @@ function compose(model){
   const base=pin?layout?.parent:native?.projected;
   if(base?.doc===model.doc&&base.revision===model.revision)return base;
   if(directInk&&base&&model===m&&!pin&&!math&&!insertingFormula&&formulaRevision?.doc!==model.doc){
+    if(model.change?.paperText){
+      let anchor=layout?.paragraph?.base??base;
+      if(layout?.source===model.change.before&&
+          (layout.prefix||layout.paragraph&&model.selection.head<layout.paragraph.from)){
+        // Reuse only the still-verified prefix when the user moves back
+        // during a burst. Keep a flat snapshot across subsequent keys.
+        const {source,doc,lines,views}=layout;
+        anchor={source,doc,views,lines:lines.filter(l=>!l.local)};
+      }
+      const draft=paragraphDraft(anchor,model,editingBlock);
+      if(draft)return draft;
+    }
     const {part}=inside(model.doc,model.selection.head);
     // TeX may have no physical caret for a newly inserted placeholder.
     if(!part?.stacked&&!part?.emptyTo&&part?.runs?.length!==0)
@@ -342,6 +398,8 @@ function render(reveal=false){
   if(composition)return paintComposition();
   formulas.begin(m.source,m.change);
   if(native&&native.revision!==m.revision){
+    clearTimeout(native.correction);native.resume=null;
+    if(m.change?.paperText)native.correctAfter=performance.now()+3000;
     native.revision=m.revision;native.error=null;native.incomplete=false;
     void native.session.update({source:m.source,revision:m.revision,mainFile:project.path??'main.tex',assets:project.assets});
   }
@@ -388,10 +446,14 @@ function paint(reveal=false){
       selected=a>=part?.bodyFrom&&b<=part?.bodyTo&&runs?.length?
         {marks:runs[0].marks?.filter(key=>runs.every(r=>r.marks?.includes(key)))}:null;
     }
-    const graphic=selectedImageState();
-    selectionState={...selectionStyle(block,selected,pending),page,kind,table,
+    const graphic=selectedImageState(),graphicImage=graphic?metrics.loaded(graphic.path):null;
+    const tableState=table?tableOptions(m.source,block):tableOptions(m.source,null);
+    selectionState={...selectionStyle(block,selected,pending),page,kind,table,...tableState,
+      canWrapTheorem:block?.type==='paragraph'&&!block.wrapper,
       paperBlocked:!math&&(sourceOnly||input.disabled||input.readOnly||!!(layout.typing&&!layout.liveLines)),
       image:!!graphic,graphic,
+      graphicNaturalWidth:graphicImage?.naturalWidth??0,graphicNaturalHeight:graphicImage?.naturalHeight??0,
+      graphicTextWidth:graphic?columnWidth(graphicNode):0,
       rows:table?block.rows.length:0,cols:table?block.rows[0].length:0,hasSelection:a!==b};
   }else{
     $('pages').textContent=t('Page ','页 ')+page+' / '+layout.pages;
@@ -539,9 +601,10 @@ async function addPicture(file,target={current:captureTarget()}){
     if(desktop&&project.project)project.assets.set(path,file);
     let from;
     if(target.replace){
-      const node=target.replace;
+      const node=target.replace,change=graphicReplace(m,node,path);
+      if(!change)return protectedText();
       from=node.from;
-      transact(patch(node.bodyFrom,node.bodyTo,path,node.from));
+      transact(change);
     }
     else{
       const cmd=['\\begin{center}','\\includegraphics[width=0.48\\textwidth]{'+path+'}','\\end{center}'].join(m.eol);
@@ -578,6 +641,19 @@ function mode(name){
   if(name==='source')cm.view.focus();
   else if(name==='paper')focusPaper();
   cm.view.requestMeasure();render(true);
+}
+function insertEnvironment(name){
+  if(!['align','align*','gather','multline'].includes(name)||m.selection.anchor!==m.selection.head)return;
+  const slot='\\placeholder{}',row=name.startsWith('align')?slot+' & '+slot:slot;
+  const template='\\begin{'+name+'}'+row+'\\\\'+row+'\\end{'+name+'}';
+  // Placeholders belong only to MathLive. Never send them to LuaLaTeX.
+  const body=template.replaceAll(slot,'');
+  const op=withPackages(m,insertObject(m,body),['amsmath']);
+  if(!op)return protectedText();
+  insertingFormula=true;
+  try{transact(op);}finally{insertingFormula=false;formulaRevision={doc:m.doc};}
+  const node=layout.objects.find(c=>c.from===op.next.head&&c.atom.type==='math')?.atom;
+  if(node&&m.source.slice(node.from,node.to)===body)formulas.edit(node,false,template);
 }
 function insertMath(display,command,latex){
   const [a,b]=bounds(m.selection);
@@ -616,11 +692,12 @@ function openCommands(){
   const {macros}=declarations(m.source.slice(0,m.doc.from).split('\\begin{document}')[0]);
   const revision=m.revision;
   formulas.openPalette({
-    rect:()=>input.getBoundingClientRect(),macros,extra:[...Object.keys(actions),...proseCommands],
+    rect:()=>input.getBoundingClientRect(),macros,extra:[...Object.keys(actions),...proseCommands,'theorem','definition','lemma','proof'],
     literal:()=>type('\\'),
     choose(name){
       if(m.revision!==revision)return;
-      if(Object.hasOwn(actions,name))action(actions[name]);
+      if(['theorem','definition','lemma','proof'].includes(name))action('theoremWrap',name);
+      else if(Object.hasOwn(actions,name))action(actions[name]);
       else if(proseCommands.includes(name))runProseCommand(name,{m,layout,t,focusPaper,transact,action,protectedText});
       else insertMath(false,name);
     },
@@ -637,7 +714,7 @@ function action(key,value){
   if(key==='ctex')return ctex.onclick();
   if(key==='formula'&&(typeof value!=='string'||!value.trim()))return;
   if(key==='style')key=value;
-  if(['size','color','background'].includes(key)&&value!=null)key+=':'+value;
+  if(['size','color','background','highlight'].includes(key)&&value!=null)key+=':'+value;
   if(typeof key!=='string')return;
   if(desktop&&['open','new'].includes(key))return desktop.replace(key);
   if(key==='save'||key==='save-as')return save(false,key==='save-as');
@@ -684,6 +761,7 @@ function action(key,value){
     if(!insertDialog(key,{m,layout,transact,t,focusPaper}))protectedText();
     return;
   }
+  if(key==='theoremWrap')return transact(theoremWrap(m,value));
   if(key==='rule')return transact(horizontalRule(m));
   if(key==='indent'||key==='outdent')return indent(key==='outdent');
   if(['flushleft','flushright','center','justify','quote'].includes(key))
@@ -708,20 +786,31 @@ function action(key,value){
     if(!Number.isSafeInteger(rows)||!Number.isSafeInteger(cols)||rows<1||cols<1||rows*cols>10000)
       return message(t('Invalid table size.','表格尺寸无效。'));
     const nl=m.eol,row=' &'.repeat(cols-1)+' \\\\'+nl;
-    const prefix='\\begin{tabular}{'+'c'.repeat(cols)+'}'+nl+'\\hline'+nl;
-    const rest=rows>1?'\\hline'+nl+row.repeat(rows-1):'';
-    const tex=prefix+row+rest+'\\hline'+nl+'\\end{tabular}';
-    return transact(insertObject(m,tex,false,prefix.length));
+    const prefix='\\begin{tabular}{'+'c'.repeat(cols)+'}'+nl+'\\toprule'+nl;
+    const rest=rows>1?'\\midrule'+nl+row.repeat(rows-1):'';
+    const tex=prefix+row+rest+'\\bottomrule'+nl+'\\end{tabular}';
+    const change=withPackages(m,insertObject(m,tex,false,prefix.length),['booktabs']);
+    if(change)tableCreations++;
+    return transact(change);
   }
+  if(key==='verticalFirstRow'&&typeof value==='boolean')return transact(tableFirstRow(m,value));
+  if(key==='tableCaption'||key==='tableCaptionEnabled'){
+    const op=tableCaption(m,value);
+    if(!op){protectedText();return false;}
+    return transact(op);
+  }
+  if(key==='fitPage'&&typeof value==='boolean')return transact(withPackages(m,tableFit(m,value,columnWidth(inside(m.doc,m.selection.head).block)),value?['array']:[]));
   if(['row','column','rowAbove','columnLeft','removeRow','removeColumn','hline','deleteTable','leftCell','centerCell','rightCell'].includes(key))
     return transact(tableAction(m,key));
+  if(key==='environment')return insertEnvironment(value);
   if(key==='numbered')return insertMath('numbered');
   if(key==='formula')return insertMath(false,null,value);
   if(key==='inline'||key==='display')return insertMath(key==='display');
-  if(key==='clear'){
-    pending=[];
-    if(m.selection.anchor!==m.selection.head)return transact(clearStyle(m));
-    return focusPaper();
+  if(key==='clear'||key==='clearColor'||key==='clearHighlight'){
+    const family=key==='clearColor'?'color':key==='clearHighlight'?'highlight':'all';
+    pending=key==='clear'?[]:pending.filter(mark=>!mark.startsWith(family+':'));
+    if(m.selection.anchor!==m.selection.head)return transact(clearStyle(m,family));
+    focusPaper();paint();return;
   }
   if(markOpen(key)){
     if(m.selection.anchor!==m.selection.head)return transact(withPackages(m,format(m,key),[key]));
@@ -842,6 +931,7 @@ function paintComposition(){
 }
 input.addEventListener('compositionstart',()=>{
   composing={doc:m.doc,selection:m.selection,nativeInput:directInk&&!!layout.views};editPrefix=false;
+  if(native)clearTimeout(native.correction);
   if(composing.nativeInput)input.classList.add('preedit');
   reportLayout();
   linked.update();
@@ -875,8 +965,10 @@ input.addEventListener('compositionend',e=>{
   const valid=ownsComposition();
   if(composing?.nativeInput)deadline.clear();
   composition=null;composing=false;input.value='';
+  if(native&&layout?.paragraph)native.correctAfter=performance.now()+3000;
   if(valid&&e.data)paperInput(e.data,'');
   else render();
+  void native?.resume?.();
   linked.update();
 });
 function paperInput(value,group){
@@ -913,7 +1005,7 @@ function erase(back,byWord=false){
     const ranges=wordArmed&&!byWord&&linked.wordRanges();
     if(ranges?.length){
       const selection={anchor:ranges[0].from,head:ranges.at(-1).to};
-      return transact(textChange({...m,selection},layout,''));
+      return transact(textChange({...m,selection},layout,''),'delete',true,true);
     }
     if(byWord){
       const end=wordStep(a,back);
@@ -944,7 +1036,7 @@ input.onbeforeinput=e=>{
     e.preventDefault();erase(kind==='deleteContentBackward');
   }
   if(kind==='deleteWordBackward'||kind==='deleteWordForward'){e.preventDefault();erase(kind==='deleteWordBackward',true);}
-  if(['insertParagraph','insertLineBreak'].includes(kind)){e.preventDefault();transact(split(m));}
+  if(['insertParagraph','insertLineBreak'].includes(kind)){e.preventDefault();transact(split(m),'',true,true);}
 };
 input.addEventListener('blur',()=>{editPrefix=false;});
 // The paper lives in its own frame. Resolve the host's configured TeX
@@ -962,6 +1054,8 @@ input.onkeydown=e=>{
   if(composing||e.isComposing||e.keyCode===229||e.defaultPrevented||formulas.paletteOpen)return;
   const mod=e.ctrlKey||e.metaKey,key=e.key;
   const [a,b]=bounds(m.selection);
+  if(editPrefix&&performance.now()>=editPrefix)editPrefix=false;
+  if(editPrefix&&e.repeat){e.preventDefault();return;}
   if(editPrefix&&!['Control','Meta','Alt','Shift'].includes(key)){
     editPrefix=false;
     const table=inside(m.doc,a).block?.type==='table';
@@ -976,13 +1070,15 @@ input.onkeydown=e=>{
       if(match)return formulas.edit(match.atom,match.to===b);
       return;
     }
-    if(e.code==='KeyC'&&e.shiftKey&&!mod){
+    if(e.code==='KeyC'&&e.shiftKey&&!e.altKey){
       e.preventDefault();
       return insertMath(false,'cases');
     }
   }
   if(mod&&!e.altKey&&e.code==='KeyE'){
-    e.preventDefault();editPrefix=true;return;
+    e.preventDefault();
+    if(!e.repeat)editPrefix=performance.now()+(desktop?.data?.getBindings?.()?.chordTimeoutMs??1500);
+    return;
   }
   if(mod&&!e.altKey&&e.code==='KeyJ'){
     e.preventDefault();
@@ -1023,7 +1119,7 @@ input.onkeydown=e=>{
     if(active?.type==='math')return formulas.edit(active);
     if(active?.type==='raw')return editRaw(active);
     if((mod||e.shiftKey)&&a===b&&inside(m.doc,a).block?.type==='paragraph')transact(patch(a,inside(m.doc,a).part.emptyTo??b,'\\\\'));
-    else transact(split(m));
+    else transact(split(m),'',true,true);
     return;
   }
   if(key==='Tab'){
@@ -1231,7 +1327,9 @@ stack.onpointerdown=e=>{
         const {from,to}=targets[0];
         m.selection={anchor:from,head:to};
         cm.sync(m.source,m.selection);
-        message(t('Double-click to edit in Source.','双击在源码中编辑。'));
+        const {block}=inside(m.doc,from);
+        message(block?.to===to&&isVerbatim(m,block)?t('Double-click to edit code.','双击编辑代码。'):
+          t('Double-click to edit in Source.','双击在源码中编辑。'));
       }else if(!layout.lines.length)message(t('No editable positions. Use Source or Draft.','没有可定位的编辑位置，请使用源码或草稿。'));
       paint();
     }
@@ -1265,7 +1363,14 @@ stack.addEventListener('click',e=>{
     const p=pages.point(e);
     const target=layout.targets?.find(b=>b.from===m.selection.anchor&&b.to===m.selection.head&&
       p.x>=b.x&&p.x<=b.x+b.width&&p.y>=b.y-1&&p.y<=b.y+b.height+1);
-    if(target){mode('source');cm.sync(m.source,m.selection);}
+    if(target){
+      const {block}=inside(m.doc,target.from);
+      if(block?.to===target.to&&isVerbatim(m,block)){
+        sourceOnly=false;
+        return action('codeBlock');
+      }
+      mode('source');cm.sync(m.source,m.selection);
+    }
     return;
   }
   if(at?.cell?.atom?.type==='raw')return editRaw(at.cell.atom);
@@ -1325,12 +1430,14 @@ function resizeColumn(event,spec,top,bottom){
     transact(patch(spec.from,spec.to,String(value),next));
   },()=>{cancelResize=null;render();});
 }
-$('handle').onpointerdown=e=>{
+for(const handle of stack.querySelectorAll('.resize-handle'))handle.onpointerdown=e=>{
+  if(e.button!==0)return;
   e.preventDefault();e.stopPropagation();
   if(cancelResize)return;
   const obj=layout.objects.find(c=>c.atom===active);
   if(!obj)return;
-  const preview=pages.imagePreview(obj,e);
+  const view=layout.views?.[Math.floor(obj.y/PITCH)];
+  const preview=pages.imagePreview(obj,e,graphicValues(m.source,obj.atom),columnWidth(obj.atom)*(view?.scale??1));
   if(!preview)return;
   const model=m,revision=m.revision,base=layout,from=active.from;
   cancelResize=dragPreview(e,preview,
@@ -1391,7 +1498,7 @@ function hostCommand(key,value){
       active=graphicNode;
       return action('replace');
     }
-    const op=graphicEdit(m,graphicNode,value.patch);
+    const op=withPackages(m,graphicEdit(m,graphicNode,value.patch),value.patch?.fixed?['float']:[]);
     if(!op)return false;
     // Keep focus in the host field for multi-digit input.
     transact(op,'graphic:'+Object.keys(value.patch).join(','),false);

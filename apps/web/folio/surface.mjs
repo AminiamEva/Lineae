@@ -14,6 +14,28 @@ const box=(el,x,y,w,h)=>{
 };
 export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
   const paper=$('paper'),sheets=$('sheets'),stack=$('stack'),cursor=$('cursor'),input=$('input');
+  const handles=['nw','n','ne','e','se','s','sw','w'].map(dir=>{
+    const h=dir==='se'?$('handle'):document.createElement('button');
+    h.type='button';
+    h.className='resize-handle';
+    h.dataset.direction=dir;
+    h.style.cursor=dir+'-resize';
+    if(dir!=='se'){
+      h.setAttribute('aria-label','Resize image '+dir);
+      stack.append(h);
+    }
+    return h;
+  });
+  function placeHandles(obj){
+    for(const h of handles){
+      h.style.display=obj?'block':'none';
+      if(!obj)continue;
+      const dir=h.dataset.direction;
+      const x=dir.includes('w')?0:dir.includes('e')?1:.5;
+      const y=dir.includes('n')?0:dir.includes('s')?1:.5;
+      box(h,obj.x+obj.width*x-6,obj.y+obj.height*y-6,13,13);
+    }
+  }
   const overlays=document.createElement('div');
   overlays.id='interactions';
   overlays.setAttribute('aria-hidden','true');
@@ -53,7 +75,7 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
         overlay.width=width;overlay.height=height;
       }
       if(nativeInk(canvas,overlay,sheet,ratio,state,prior)===false)return;
-      if(layout.held||!marks&&layout.band?.page!==sheet+1)return;
+      if(layout.held||!layout.paragraph&&!marks&&layout.band?.page!==sheet+1)return;
     }else if(canvas.native){overlay.width=0;canvas.native=null;prior=null;}
     const interval=page?[y,y+H]:damage(sheet,prior,state);
     if(!interval)return;
@@ -112,6 +134,16 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
             ctx.fillStyle='#393b3d';ctx.fillRect(c.x,c.y+c.height/2,c.width,1);continue;
           }
           if(node.type==='math')continue;
+          const box=layout.paragraph?.boxes.get(node);
+          if(box){
+            const original=sheets.children[box.page-1],view=layout.views[box.page-1];
+            if(box.width&&original?.native?.view===view){
+              const k=original.native.ratio;
+              ctx.drawImage(original,(box.x-view.left)*k,(box.y-view.top)*k,box.width*k,box.height*k,
+                c.x,c.y,c.width,c.height);
+            }
+            continue;
+          }
           const image=node.type==='image'&&metrics.loaded(node.path);
           if(image)ctx.drawImage(image,c.x,c.y,c.width,c.height);
           else if(c.code){
@@ -169,7 +201,8 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
   function windowRange(count){
     const first=Math.min(count-1,Math.max(0,Math.floor((paper.scrollTop-24)/scale/PITCH)));
     const bottom=Math.floor((paper.scrollTop+paper.clientHeight-24)/scale/PITCH);
-    return {first,start:Math.max(0,first-1),end:Math.min(count-1,Math.max(first,bottom)+1)};
+    const last=Math.min(count-1,Math.max(first,bottom));
+    return {first,last,start:Math.max(0,first-1),end:Math.min(count-1,last+1)};
   }
   function release(canvas){
     showRendering(canvas,null,null);
@@ -210,8 +243,12 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
     cover.className='rendering-sheet';
     // Shade downstream ink only. The live paragraph and all earlier
     // baselines stay at full contrast, with no translation of the footer.
-    const start=strip?Math.min(page.height,Math.ceil(strip.finish)):0;
-    cover.classList.toggle('has-preview',!!strip);
+    // Even when a macro precludes local composition, the verified
+    // keyboard anchor and its IME must remain visible past the deadline.
+    const typing=last.layout.typing;
+    const keep=typing?.page===number?typing.y+typing.height-page.top:0;
+    const start=Math.min(page.height,Math.ceil(Math.max(0,keep,strip?.finish||0)));
+    cover.classList.toggle('has-preview',start>0);
     cover.textContent=text||'';
     cover.setAttribute('role','status');
     box(cover,page.left,page.top+start,page.width,page.height-start);
@@ -272,7 +309,7 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
     draft.hidden=true;
     const line=at?.line;
     if(!line){
-      cursor.hidden=true;$('grip').style.display=$('handle').style.display='none';
+      cursor.hidden=true;$('grip').style.display='none';placeHandles(null);
       formulas.end();viewport();return;
     }
     // TeX reports ink height, drafts include leading. Use the font em on
@@ -311,12 +348,11 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
     const grip=$('grip');
     grip.style.display=frame&&layout.frames.length>1?'block':'none';
     if(frame)box(grip,frame.x-41,frame.y,26,28);
-    const handle=$('handle');
-    handle.style.display='none';
+    placeHandles(null);
     if(!layout.held)for(const c of layout.objects){
       const node=c.atom;
       if(active===node&&node.type==='image'){
-        box(handle,c.x+c.width-6,c.y+c.height-6,13,13);handle.style.display='block';
+        placeHandles(c);
       }
       if(node.type==='math'){
         const latex=source.slice(node.bodyFrom,node.bodyTo);
@@ -347,7 +383,7 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
     const r=stack.getBoundingClientRect();
     return {x:(event.clientX-r.x)/scale,y:(event.clientY-r.y)/scale};
   }
-  function imagePreview(obj,event){
+  function imagePreview(obj,event,graphic,available){
     const index=Math.floor(obj.y/PITCH),page=sheets.children[index];
     if(!page?.width||!(obj.width>0&&obj.height>0))return;
     const start=point(event),layout=last.layout,view=layout.views?.[index];
@@ -359,19 +395,28 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
     tile.width=Math.ceil(obj.width*k);tile.height=Math.ceil(obj.height*k);
     tile.getContext('2d').drawImage(page,(obj.x-(view?.left??0))*k,(obj.y-index*PITCH)*k,
       obj.width*k,obj.height*k,0,0,tile.width,tile.height);
-    const handle=$('handle');
+    const dir=event.currentTarget.dataset.direction;
+    const anchor=graphic.wrap?(graphic.wrapSide==='l'?0:1):obj.atom.centered?.5:0;
+    const notify=(width,wrapWidth)=>{
+      const host=embedded?window.parent:window;
+      host.dispatchEvent(new host.CustomEvent('lineae-image-resize',{detail:{width,wrapWidth}}));
+    };
     return {
       move(e){
-        const delta=point(e).x-start.x;
+        const p=point(e);
         if(!tile.isConnected)stack.append(mask,tile);
-        const plan=resizePlan(obj,layout.width,delta);
+        const plan=resizePlan(obj,available,p.x-start.x,p.y-start.y,dir,anchor);
         box(tile,plan.x,plan.y,plan.width,plan.height);
-        box(handle,plan.x+plan.width-6,plan.y+plan.height-6,13,13);
-        handle.dispatchEvent(new CustomEvent('lineae-image-resize',{bubbles:true,
-          detail:{width:plan.width,wrapWidth:null}}));
+        placeHandles(plan);
+        const width=plan.ratio.toFixed(3)+'\\textwidth';
+        notify(width,graphic.wrap?width:undefined);
         return Math.abs(plan.width-obj.width)>.01?plan.ratio:null;
       },
-      close(){mask.remove();tile.remove();}
+      close(){
+        mask.remove();tile.remove();
+        placeHandles(obj);
+        notify(graphic.width,graphic.wrapWidth);
+      }
     };
   }
   return {paint,imagePreview,point,windowRange,setZoom(value){

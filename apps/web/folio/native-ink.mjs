@@ -1,6 +1,52 @@
+import {CSS_PER_SP} from '../src/typesetting/rtex/page-pixels.mjs';
 import {ink} from './type.mjs';
 import {bounds} from './model.mjs';
 import {PITCH} from './layout.mjs';
+
+// Source mappings intentionally omit opaque environments. Use physical
+// display rows for dimming only, never as evidence of editable positions.
+// A single fill keeps overlapping boxes at the same opacity.
+function shadeStale(ctx,draft,view,page,live){
+  const {first,mask}=draft,boxes=mask.get(page)??[];
+  const k=view.scale*CSS_PER_SP,occluded=[];
+  ctx.beginPath();
+  for(const b of boxes)if(!b.erase)ctx.rect(b.x-2,b.y-2,b.width+4,b.height+4);
+  if(page>=first.page){
+    // Standalone rules and images need not belong to a text row.
+    for(const op of view.dl?.other??[]){
+      const i=op[0]==='i'?2:op[0]==='r'?1:0;
+      if(!i)continue;
+      const y=view.top+op[i+1]*k;
+      if(page===first.page&&y<first.y)continue;
+      ctx.rect(view.left+op[i]*k,y,op[i+2]*k,op[i+3]*k);
+    }
+    for(const line of view.dl?.lines??[]){
+      const baseline=view.top+line.y*k;
+      if(page===first.page&&baseline<first.base-.1)continue;
+      // List labels often hang outside the declared hbox.
+      let left=line.x,right=line.x+line.w;
+      for(const item of line.items??[])if(item[0]==='g'){
+        left=Math.min(left,item[4]);
+        right=Math.max(right,item[4]+(item[6]??0));
+      }
+      // A theorem's generated run-in title precedes the first editable
+      // glyph. Keep it on the clean canvas during the entire draft.
+      if(page===first.page&&first.block.generatedLabel&&Math.abs(baseline-first.base)<.1)
+        left=Math.max(left,(first.x-view.left)/k);
+      const x=view.left+left*k,y=baseline-line.h*k,w=(right-left)*k,h=(line.h+line.d)*k;
+      ctx.rect(x-3,y-3,w+6,h+6);
+      // A growing draft may bisect an old baseline. Hide that old line
+      // as a whole instead of leaving fragments between the new rows.
+      if(live.some(r=>h<=2*r.height&&r.y<y+h&&r.y+r.height>y&&r.x<x+w&&r.x+r.width>x))
+        occluded.push([x-2,y-2,w+4,h+4]);
+    }
+  }
+  ctx.fillStyle='rgba(255,255,255,.58)';
+  ctx.fill();
+  ctx.fillStyle='#fff';
+  for(const rect of occluded)ctx.fillRect(...rect);
+  for(const b of boxes)if(b.erase)ctx.fillRect(b.x-1,b.y-1,b.width+2,b.height+2);
+}
 
 // Rasterize only a visible page, once per native drawing or zoom. A
 // selection, caret or draft must never contaminate this backing image.
@@ -9,6 +55,11 @@ export function nativeInk(canvas,overlay,sheet,ratio,state,prior){
   const view=layout.views[sheet],offset=sheet*PITCH;
   const [a,b]=bounds(selection);
   const back=canvas.native;
+  // Neighbouring overlays carry identical stale masks for the entire
+  // burst. Redraw them only when the live paragraph enters or leaves.
+  const previous=prior?.layout.paragraph,draft=layout.paragraph;
+  const sameMask=draft&&previous?.base===draft.base&&previous.from===draft.from&&
+    !previous.dirtyPages.has(sheet+1)&&!draft.dirtyPages.has(sheet+1);
   const strip=layout.preview??layout.patch;
   const preview=strip?.page===sheet+1?strip:null;
   if(back?.view!==view||back.ratio!==ratio||back.preview!==preview){
@@ -32,12 +83,20 @@ export function nativeInk(canvas,overlay,sheet,ratio,state,prior){
     view.prefetch?.();
   }else if(prior&&a===b&&prior.selection.anchor===prior.selection.head&&
     !active&&!prior.active&&prior.marks===marks&&prior.layout.field===layout.field&&
-    prior.layout.echo===layout.echo&&prior.layout.band===layout.band&&
+    (sameMask||previous===draft)&&prior.layout.echo===layout.echo&&prior.layout.band===layout.band&&
     (!marks||prior.layout===layout))return false;
   const ctx=overlay.getContext('2d');
   ctx.resetTransform();
   ctx.clearRect(0,0,canvas.width,canvas.height);
   ctx.setTransform(ratio,0,0,ratio,-ratio*view.left,-ratio*offset);
+  if(layout.paragraph){
+    const live=layout.lines.filter(row=>row.local&&row.page===sheet+1);
+    shadeStale(ctx,draft,view,sheet+1,live);
+    for(const row of live){
+      ctx.fillStyle='#fff';
+      ctx.fillRect(row.x-1,row.y,row.width+2,row.height);
+    }
+  }
   const band=layout.band;
   if(band?.page===sheet+1){
     const {top,bottom,shift}=band;

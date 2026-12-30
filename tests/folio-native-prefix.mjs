@@ -94,6 +94,8 @@ try{
   }
   await page.keyboard.insertText('Q');
   assert.equal(await page.evaluate(()=>folio.model.source),final);
+  assert.ok(await page.evaluate(()=>!!folio.layout.paragraph&&!document.querySelector('.rendering-sheet')),
+    'typing on an early sheet must start a local paragraph on that sheet');
   await page.evaluate(()=>releasePass());
   await page.waitForFunction(s=>folio.layout.source===s&&folio.layout.phase==='converged',final,{timeout:90000});
   assert.equal(await page.evaluate(()=>folio.layout.pages),20);

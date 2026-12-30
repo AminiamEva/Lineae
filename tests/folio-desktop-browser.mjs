@@ -157,10 +157,28 @@ try{
   }
   await page.setViewportSize({width:1350,height:870});
   assert.equal(await toggle.textContent(),'XeLaTeX');
+  if(process.argv.includes('--ribbon')){
+    const repeated='Same，目标！  A  B';
+    const source='\\documentclass{article}\r\n\\begin{document}\r\n\\strut{}\r\n\r\n'+
+      Array.from({length:native?4:46},()=>repeated).join('\r\n\r\n')+'\r\n\\end{document}\r\n';
+    await page.evaluate(source=>{
+      window.showOpenFilePicker=async()=>[{
+        name:'a.tex',nativePath:'C:/fixture/a.tex',readVersion:async()=>null,
+        getFile:async()=>new File([source],'a.tex',{type:'text/plain'}),
+        createWritable:async()=>({write:async data=>{window.saved=await new Blob([data]).text();},close:async()=>{}})
+      }];
+    },source);
+    await page.keyboard.press('Control+o');
+    await page.locator('#editor .ProseMirror').getByText('Same，目标！',{exact:false}).first().waitFor();
+  }
   await button.click();
   const surface=page.frameLocator('#folio-workspace');
   const input=surface.locator('#input');
   await surface.locator('canvas').first().waitFor();
+  await page.evaluate(()=>{
+    const host=document.querySelector('#folio-workspace').folioHost,state=host.state;
+    host.state=next=>{window.folioState=next;state(next);};
+  });
   assert.equal(await button.getAttribute('aria-checked'),'true');
   await engineOrder();
   assert.equal(await surface.locator('header:visible,#bar:visible,footer:visible').count(),0);
@@ -177,7 +195,30 @@ try{
   await page.locator('.document-zoom button').last().click();
   assert.ok(await width()>before,'parent zoom changes the paper');
   await input.focus();
-  if(process.argv.includes('--ribbon')){
+  if(process.argv.includes('--environments')){
+    const read=()=>surface.locator('#source .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
+    const before=await read();
+    for(const name of ['align','align*','gather','multline']){
+      await input.focus();
+      await page.keyboard.press('Control+Home');
+      await page.locator('[data-group=math]').click();
+      await page.locator('header [data-source-action="'+name+'"]:visible').click({timeout:4000});
+      const field=surface.locator('math-field[data-lineae-editing]');
+      await field.waitFor({timeout:4000});
+      assert.ok(!(await read()).includes('\\placeholder'));
+      await page.keyboard.type('7');
+      await input.focus();
+      await field.waitFor({state:'detached',timeout:4000});
+      const source=await read();
+      assert.ok(source.includes('\\begin{'+name+'}7'),source);
+      assert.ok(!source.includes('\\placeholder'));
+      await page.locator('[data-group=home]').click();
+      for(let n=0;n<2&&(await read())!==before;n++)
+        await page.locator('header [data-source-action="↶"]:visible').click();
+      assert.equal(await read(),before);
+    }
+    assert.deepEqual(errors,[]);
+  }else if(process.argv.includes('--ribbon')){
     const {verifyRibbon}=await import('./folio-v04-ribbon.mjs');
     await verifyRibbon({page,surface,button,input,native});
     assert.deepEqual(errors,[]);

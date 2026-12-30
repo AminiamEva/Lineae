@@ -1467,7 +1467,8 @@ export function serializeGraphicsCommand(commandSource, attrs) {
   target('origin',Object.hasOwn(attrs,'origin')?attrs.origin:undefined);
   if(Object.hasOwn(attrs,'clip'))target('clip',attrs.clip===true?'':attrs.clip===false?null:undefined);
   if(Object.hasOwn(attrs,'keepAspect')&&attrs.keepAspect!==null&&attrs.keepAspect!==undefined)
-    target('keepaspectratio',attrs.keepAspect===false?null:'');
+    // Keep the panel's unchecked state stable when the source had no flag.
+    target('keepaspectratio',attrs.keepAspect===false?'false':'');
   target('trim',Object.hasOwn(attrs,'trim')?listValue(attrs.trim):undefined);
   target('viewport',Object.hasOwn(attrs,'viewport')?listValue(attrs.viewport):undefined);
   target('bb',Object.hasOwn(attrs,'bb')?listValue(attrs.bb):undefined);

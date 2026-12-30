@@ -1,12 +1,14 @@
 import {graphicEdit} from './graphic-edit.mjs';
 import {encodeSpaces,settleSpaces} from './spaces.mjs';
 import {joinsCjk} from './parse.mjs';
-import {skipTrivia} from '../latex/source-structure.mjs';
+import {groupEnd,skipTrivia} from '../latex/source-structure.mjs';
 import {bounds,caret,escapeText,inside,tableEdit} from './model.mjs';
 
 export const patch=(from,to,insert,at=from+insert.length)=>({edits:[{from,to,insert}],next:caret(at)});
 import {changeLevel} from './lists.mjs';
-import {markOpen} from './prose.mjs';
+import {markClose,markOpen} from './prose.mjs';
+import {firstRowFormats} from '../latex/table-spans.mjs';
+import {fitPageTableColumns,paragraphColumnWidths} from '../src/editor/table-columns.mjs';
 const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 const comment=s=>/(?:^|[^\\])(?:\\\\)*%/.test(s);
 const empty='\\strut{}';
@@ -169,7 +171,7 @@ export function textChange(m,layout,text,marks=[]){
     const guard=controlPrefix(s,part,a,prefix+insert);
     if(guard===undefined)return;
     const content=guard+prefix+insert;
-    return settleSpaces(m,part,keepJoins(s,part,patch(a,part.emptyTo??a,content+'}'.repeat(marks.length),a+content.length)));
+    return settleSpaces(m,part,keepJoins(s,part,patch(a,part.emptyTo??a,content+marks.map(markClose).join(''),a+content.length)));
   }
   if(last.part!==part){
     if(block.type==='paragraph'&&last.block.type==='paragraph'&&!block.wrapper&&!last.block.wrapper&&!/[\\{}%$]/.test(s.slice(a,b)))
@@ -205,7 +207,7 @@ export function split(m){
   const left=splitPoint(part,a),right=splitPoint(part,b);
   if(!left||!right||comment(s.slice(left.at,right.at)))return;
   const at=left.at,end=right.at;
-  const close='}'.repeat(left.scopes.length);
+  const close=left.scopes.map(scope=>markClose(scope.mark)).join('');
   const open=right.scopes.map(t=>opening(s,t)).join('');
   const padding=open?0:Math.min(part.bodyTo,skipTrivia(s,end))-end;
   if(right.scopes.some(t=>comment(opening(s,t))&&!s.startsWith('\\href{',t.from)))return;
@@ -239,7 +241,7 @@ export function split(m){
     const prefix=close+nl+'\\item '+open;
     return patch(at,end,prefix,at+prefix.length+padding);
   }
-  if(block.wrapper){
+  if(block.wrapper&&!block.proseEnvironment){
     if(comment(s.slice(part.from,part.bodyFrom)+s.slice(part.emptyTo??part.bodyTo,part.to)))return;
     if(part.emptyTo)return patch(part.from,part.to,empty,part.from);
     if(at===part.bodyTo)return patch(part.to,part.to,gap+empty,part.to+gap.length);
@@ -289,7 +291,8 @@ export function remove(m,layout,back){
   if(block.type==='paragraph'&&edge){
     const i=m.doc.blocks.indexOf(block);
     const other=m.doc.blocks[i+(back?-1:1)];
-    if(other?.type==='paragraph'&&!other.wrapper&&!block.wrapper){
+    if(other?.type==='paragraph'&&(!other.wrapper&&!block.wrapper||
+        block.proseEnvironment&&other.proseEnvironment===block.proseEnvironment)){
       const left=back?other:block,right=back?block:other;
       if(m.source.slice(left.to,right.from).trim())return;
       if(left.emptyTo&&right.emptyTo)return patch(left.from,right.from,'');
@@ -316,12 +319,12 @@ export function format(m,mark){
     if(comment(opening(s,active))||s.startsWith('\\href',active.from))return;
     if(a===active.bodyFrom)from=active.from;
     if(b===active.bodyTo)to=active.to;
-    prefix=from===a?'}':'';
+    prefix=from===a?markClose(active.mark):'';
     suffix=to===b?opening(s,active):'';
   }else{
     if(left.some(t=>t.mark===mark))return;
     prefix=markOpen(mark);
-    suffix='}';
+    suffix=markClose(mark);
   }
   const text=s.slice(a,b),guard=controlPrefix(s,part,from,prefix+text);
   if(!suffix)suffix=controlPrefix(s,part,b,s[to]);
@@ -349,7 +352,7 @@ export function blockStyle(m,kind){
   }
   if(!part?.runs||part!==block)return;
   const selected=m.doc.blocks.filter(p=>p===block||p.from>=a&&p.from<b);
-  if(selected.some(p=>!['paragraph','heading'].includes(p.type)))return;
+  if(selected.some(p=>p.proseEnvironment||!['paragraph','heading'].includes(p.type)))return;
   if(!list&&!['paragraph','section','subsection','subsubsection','chapter','heading4'].includes(kind))return;
   if(kind==='heading4')kind='paragraphTitle';
   if(!list&&selected.length>1)return;
@@ -408,6 +411,106 @@ export function tableAction(m,action){
   const result=tableEdit(m.source,block,part,action,m.eol);
   if(result)return {edits:result.edits,next:caret(result.at)};
 }
+
+export function tableOptions(source,block){
+  if(block?.type!=='table')return {fitPage:false,canFitPage:false,verticalFirstRow:null};
+  const specs=block.columnRanges??[],fixed=paragraphColumnWidths(block.columns);
+  const canFitPage=!block.stretch&&specs.length>0&&specs.every(spec=>{
+    const raw=source.slice(spec.from,spec.to);
+    return ['l','c','r'].includes(raw)||/^p\{\d+(?:\.\d+)?pt\}$/.test(raw);
+  });
+  const first=block.rows[0];
+  const verticalFirstRow=first.some(cell=>!cell.firstRowFormat&&cell.runs.some(run=>run.type==='raw'))?
+    null:block.verticalFirstRow??null;
+  const caption=block.caption;
+  const tableCaption=caption?source.slice(caption.argumentFrom,caption.argumentTo):null;
+  const canCaption=block.float==='table'||/^\\begin\{tabularx?\}/.test(source.slice(block.from,block.to));
+  const canEditCaption=caption&&!/[\r\n]|\\label\b/.test(tableCaption);
+  return {fitPage:canFitPage&&!!fixed,canFitPage,verticalFirstRow,tableCaption,
+    canCaption:canCaption&&(!caption||!block.labels?.length&&!/\\label\b/.test(tableCaption)),
+    canEditCaption:!!canEditCaption};
+}
+
+// Keep the caret in its original table cell, including when the first
+// caption promotes a bare tabular to a float.
+export function tableCaption(m,value){
+  const {part,block}=inside(m.doc,m.selection.head);
+  if(block?.type!=='table'||part===block.caption)return;
+  const {canCaption,canEditCaption}=tableOptions(m.source,block);
+  const cap=block.caption,nl=m.eol;
+  let edits;
+  if(typeof value==='boolean'){
+    if(!canCaption||value===!!cap)return;
+    if(!value)edits=[{from:cap.from,to:cap.to,insert:''}];
+    else if(block.float==='table'){
+      const at=block.to-'\\end{table}'.length;
+      if(!m.source.startsWith('\\end{table}',at))return;
+      edits=[{from:at,to:at,insert:'\\caption{}'+nl}];
+    }else edits=[
+      {from:block.from,to:block.from,insert:'\\begin{table}[htbp]'+nl+'\\centering'+nl},
+      {from:block.to,to:block.to,insert:nl+'\\caption{}'+nl+'\\end{table}'}];
+  }else{
+    if(!canEditCaption||typeof value!=='string'||/[\r\n]|\\(?:begin|end|label)\b/.test(value)||
+        groupEnd('{'+value+'}',0)!==value.length+2)return;
+    edits=[{from:cap.argumentFrom,to:cap.argumentTo,insert:value}];
+  }
+  const shift=pos=>edits.reduce((n,e)=>e.to<=pos?n+e.insert.length-e.to+e.from:n,pos);
+  return {edits,next:{anchor:shift(m.selection.anchor),head:shift(m.selection.head)}};
+}
+
+export function tableFirstRow(m,enabled){
+  const {part,block}=inside(m.doc,m.selection.head);
+  if(block?.type!=='table')return;
+  const options=tableOptions(m.source,block);
+  if(options.verticalFirstRow===null||options.verticalFirstRow===enabled)return;
+  const formats=firstRowFormats(block.columns),row=block.rows[0],s=m.source;
+  if(!formats||formats.length!==row.length||row.some(cell=>cell.stacked))return;
+  const edits=[];
+  for(const [index,cell] of row.entries()){
+    if(enabled){
+      if(cell.firstRowFormat!==formats[index])return;
+      edits.push({from:cell.wrapperFrom,to:cell.wrapperTo,insert:s.slice(cell.wrapperBodyFrom,cell.wrapperBodyTo)});
+    }else{
+      if(cell.firstRowFormat)return;
+      const insert='\\multicolumn{1}{'+formats[index]+'}{'+s.slice(cell.bodyFrom,cell.bodyTo)+'}';
+      edits.push({from:cell.bodyFrom,to:cell.bodyTo,insert});
+    }
+  }
+  const delta=edit=>edit.insert.length-edit.to+edit.from,head=m.selection.head;
+  const index=row.indexOf(part);
+  let at=head+edits.filter(edit=>edit.from<head).reduce((sum,edit)=>sum+delta(edit),0);
+  if(index>=0){
+    const before=edits.slice(0,index).reduce((sum,edit)=>sum+delta(edit),0),cell=row[index];
+    const offset=Math.max(0,Math.min(cell.bodyTo-cell.bodyFrom,head-cell.bodyFrom));
+    at=(enabled?cell.wrapperFrom:cell.bodyFrom+('\\multicolumn{1}{'+formats[index]+'}{').length)+before+offset;
+  }
+  return {edits,next:caret(at)};
+}
+
+export function tableFit(m,enabled,width){
+  const {block}=inside(m.doc,m.selection.head);
+  if(block?.type!=='table')return;
+  const options=tableOptions(m.source,block);
+  if(!options.canFitPage||options.fitPage===enabled)return;
+  const specs=block.columnRanges,widths=enabled?paragraphColumnWidths(fitPageTableColumns(width,specs.length,1)):null;
+  if(enabled&&(!Number.isFinite(width)||width<=0||!widths))return;
+  const tokens=specs.map((spec,index)=>{
+    const align=block.align[index]??'l';
+    const prefix=align==='c'?'>{\\centering\\arraybackslash}':align==='r'?'>{\\raggedleft\\arraybackslash}':'';
+    return enabled?prefix+'p{'+widths[index].toFixed(2)+'pt}':align;
+  });
+  const edits=specs.map((spec,index)=>({from:spec.prefixFrom??spec.from,to:spec.to,insert:tokens[index]}));
+  if(options.verticalFirstRow===false)for(const [index,cell] of block.rows[0].entries()){
+    if(!cell.firstRowFormat)return;
+    const from=cell.wrapperFrom+'\\multicolumn{1}{'.length;
+    edits.push({from,to:from+cell.firstRowFormat.length,insert:tokens[index]});
+  }
+  const head=m.selection.head;
+  const delta=edits.filter(edit=>edit.from<head)
+    .reduce((sum,edit)=>sum+edit.insert.length-edit.to+edit.from,0);
+  return {edits,next:caret(head+delta)};
+}
+
 export function insertObject(m,body,inline=false,offset=0){
   const [a,b]=bounds(m.selection);
   const {block,part}=inside(m.doc,a),s=m.source,gap=m.eol.repeat(2);
@@ -440,14 +543,17 @@ export function insertObject(m,body,inline=false,offset=0){
   if(part.emptyTo)return patch(a,part.emptyTo,body,a+offset);
   const {at,scopes}=splitPoint(part,a),end=a===b?at:b;
   if(scopes.some(t=>comment(opening(s,t))&&!s.startsWith('\\href{',t.from)))return;
-  const lead=at===part.bodyFrom?'':'}'.repeat(scopes.length)+gap;
+  const lead=at===part.bodyFrom?'':scopes.map(scope=>markClose(scope.mark)).join('')+gap;
   const tail=end===part.bodyTo?'':gap+scopes.map(t=>opening(s,t)).join('');
   return patch(at,end,lead+body+tail,at+lead.length+offset);
 }
 export function resizeImage(m,node,ratio){
   if(node?.type!=='image')return;
-  const unit=node.width?.match(/\\(?:text|line|column)width$/)?.[0]??'\\linewidth';
-  const op=graphicEdit(m,node,{width:ratio.toFixed(3)+unit});
+  if(!Number.isFinite(ratio)||ratio<=0)return;
+  const width=Math.min(1,Math.max(.03,ratio)).toFixed(3)+'\\textwidth';
+  const changes={width,height:null};
+  if(m.source.startsWith('\\begin{wrapfigure}',node.from))changes.wrapWidth=width;
+  const op=graphicEdit(m,node,changes);
   if(op)op.next=caret(node.from);
   return op;
 }

@@ -369,7 +369,12 @@ test('a graphic with a caption uses only the uniquely placed raster line',()=>{
   const load=(...lines)=>nativeRows({source,spans:[span(source,0)],
     layout:update([page(1,...lines)],location(0,fragment(1,1,...lines)))});
   assert.equal(load(caption,image)[0].width,40000*CSS_PER_SP);
-  assert.equal(load(image,caption)[0].block.path,'a.png');
+  const labelled=load(image,caption);
+  assert.equal(labelled[0].block.path,'a.png');
+  const body=labelled.find(l=>l.part.type==='caption');
+  assert.equal(text(body),'Title');
+  assert.equal(body.from,source.indexOf('Title'));
+  assert.equal(load(image,row(20000,'Figure1Other')).length,1);
   assert.deepEqual(load(image,image),[]);
 });
 
@@ -382,7 +387,8 @@ test('numeric arraystretch leaves the four table cells addressable beside a capt
   const lines=[caption,tab];
   const rows=nativeRows({source,spans:[span(source,0)],
     layout:update([page(1,...lines)],location(0,fragment(1,1,...lines)))});
-  assert.deepEqual(rows.map(text),['a','b','c','d']);
+  assert.deepEqual(rows.map(text),['Title','a','b','c','d']);
+  assert.equal(rows[0].part.type,'caption');
 });
 
 test('a registered PDF can keep a diagram while replacing a separate exact native page',()=>{
@@ -567,4 +573,33 @@ test('nested math and a terminal citation can bracket one broken formula without
   assert.equal(lines[1].from,source.indexOf('后'));
   assert.deepEqual(project('后文见[2,第4章]。'),[]);
   assert.deepEqual(project('其他见[2,第3章]。'),[]);
+});
+
+test('abstract heading has no caret and body needs a complete glyph match',()=>{
+  const source='\\begin{abstract}\r\n  摘要正文\r\n\\end{abstract}';
+  const title={...row(20000,'摘要'),par:1},body={...row(40000,'摘要正文'),par:2};
+  const load=b=>nativeRows({source,spans:[span(source,1)],
+    layout:update([page(1,title,b)],location(1,fragment(1,1,title,b)))});
+  const lines=load(body);
+  assert.deepEqual(lines.map(text),['摘要正文']);
+  assert.equal(lines[0].from,source.indexOf('摘要正文'));
+  assert.equal(lines[0].to,source.indexOf('正文')+2);
+  assert.deepEqual(load({...body,items:ink('摘要正误',20000,40000)}),[]);
+});
+
+test('theorem titles and labels stay outside the editable range',()=>{
+  const source='\\begin{definition}[标题]\\label{def:test}\n正文\n\\end{definition}';
+  const a=row(20000,[['c',0],...ink('定义1.1(标题).',20000,20000),['c',0],...ink('正文',90000,20000)]);
+  const lines=nativeRows({source,spans:[span(source,1)],layout:update([page(1,a)],location(1,fragment(1,1,a)))});
+  assert.deepEqual(lines.map(text),['正文']);
+  assert.equal(lines[0].from,source.indexOf('正文'));
+  assert.ok(lines[0].x>=89999*CSS_PER_SP);
+});
+
+test('a split formula can have a single verified punctuation mark after it',()=>{
+  const source='验证公式$x+y$。';
+  const a=row(20000,[...ink('验证公式',20000,20000),['m','on',40000],...ink('x+',40000,20000)]);
+  const b=row(40000,[glyph('y',20000,40000),['m','off',25000],glyph('。',25000,40000)]);
+  const rows=nativeRows({source,spans:[span(source,0)],layout:update([page(1,a,b)],location(0,fragment(1,1,a,b)))});
+  assert.deepEqual(rows.map(text),['验证公式','。']);
 });

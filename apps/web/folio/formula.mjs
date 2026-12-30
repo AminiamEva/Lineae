@@ -187,7 +187,7 @@ function sourcePoint(field,latex,offset){
   const model=field._mathfield.model;
   const path=[];
   for(let atom=model.at(offset);atom?.parent?.type!=='root';atom=atom.parent){
-    if(!atom?.parent?.leftSibling||path.length>=16)return null;
+    if(!atom?.parent?.parent||!atom.parent.leftSibling||path.length>=16)return null;
     path.push({owner:atom.parent,branch:atom.parentBranch});
   }
   let start=0,end=field.lastOffset,from=0,to=latex.length;
@@ -638,13 +638,15 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       field.toggleAttribute('data-selected',Boolean(selected));
     },
     end(){for(const entry of entries.values())if(!entry.placed)remove(entry);},
-    edit(node,atEnd=true){
+    edit(node,atEnd=true,template){
       const field=materialize(node)?.field;
       if(!field)return false;
       field.inert=false;
+      if(template)field.setValue(template,{silenceNotifications:true});
       field.focus();
       focusInput(field);
       field.position=atEnd?field.lastOffset:0;
+      if(template&&field.value.includes('\\placeholder'))field.executeCommand('moveToNextPlaceholder');
       return true;
     },
     editAt(node,event){

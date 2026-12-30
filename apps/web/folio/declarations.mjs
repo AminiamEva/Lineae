@@ -1,3 +1,4 @@
+import {theoremEnvironments} from '../latex/theorem.mjs';
 import {parseEnvironmentDefinitions} from '../latex/environment-definitions.mjs';
 import {commandParameterSlots} from '../latex/command-signature.mjs';
 import {packageMathMacros} from '../latex/package-commands.mjs';
@@ -40,5 +41,8 @@ export function declarations(preamble){
   // Plain metadata (a title, a margin or a comment) cannot change how
   // existing math is read. Preserve the dictionary identity in that case.
   const same=profile&&JSON.stringify(macros)===JSON.stringify(profile.macros);
-  return profile={styles,macros:same?profile.macros:macros};
+  const theorems=new Set();
+  for(const [name,record] of theoremEnvironments(preamble))
+    if(['newtheorem','renewtheorem','declaretheorem'].includes(record.command))theorems.add(name);
+  return profile={styles,theorems,macros:same?profile.macros:macros};
 }

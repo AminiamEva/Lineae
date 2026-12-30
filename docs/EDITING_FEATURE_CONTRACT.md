@@ -1820,9 +1820,21 @@ editor. This section records current coverage and Folio-specific rendering
 constraints. See [the integration checklist](FOLIO_V04_HANDOFF.md) for
 remaining work. Keep the existing Beta switch unchanged.
 
-The default Folio grid is now 2 by 2 with centered columns. An explicit
-picker size overrides the dimensions. Verify with the desktop ribbon and
-native structure tests. Default first-row vertical rules remain outstanding.
+The default Folio grid is 2 by 2 with centered columns, no header row, and
+booktabs top, first-row-middle and bottom rules. An explicit picker size
+overrides the dimensions. First-row vertical-rule overrides and fit-page
+widths use the same source forms as the v0.4 table controls. Verify with the
+desktop ribbon and native structure tests. In a full document the same undo
+step must supply any required booktabs, array or amsmath package. Native
+table measurements use the printed rule bands for ordinary booktabs grids.
+An added column must remain outside the previous cell's multicolumn body.
+
+A newly inserted align, align*, gather or multline starts in its first slot.
+Navigate from the start of the new field only. A normal click in an existing
+formula keeps its usual focus behavior. MathLive placeholders must never
+enter the manuscript or the LuaTeX job. Run tests/folio-desktop-browser.mjs
+with --environments, both with and without --native, and verify the first
+character, exact undo and absence of uncaught field errors.
 
 The [Folio editor](FOLIO.md) is a distinct entry point under `apps/web/folio/`.
 Its desktop entry shares the current document and file operations. Its source
@@ -1887,13 +1899,18 @@ inside a citation, a verbatim command or an unbounded formula. Compressed
 punctuation may leave zero-width glue but never negative hit boxes.
 See `tests/folio-native-rows.test.mjs`.
 
-Check the first released sheet as well as the previous page of the edited
-unit. Hold page results through the rendering deadline and type beside
-inline math. Verified text must remain editable. Keep the footer fixed
-and shade only the pending area below the active strip on that sheet.
-Then hold all native replies during a plain paragraph wrap. Temporary
-text can follow the bound keyboard caret but must expose no mouse targets.
-After release the latest source must converge without duplicated input.
+A verified active paragraph must reflow on the paper at each text edit,
+including automatic wrapping and paragraph splits. Use one layout for
+visible glyphs, caret, navigation and selection. Shade affected display rows including opaque definitions and equations,
+leave the footer in place and keep stale targets disabled. A display row
+alone never authorizes an edit. Prepare every visible PDF page before
+swapping the backing view. IME preedit suspends publication and both
+cancellation and confirmation restart the quiet period.
+Do not place a page-level rendering notice over the active paragraph.
+Require both 3 seconds since the latest text change and a converged native
+result for the same session and revision before correcting the draft.
+An early reply must wait, another edit restarts the interval, and silence
+alone must leave the draft live when all replies are withheld.
 Run `node tests/folio-native-wrap-input.mjs` with the patched runtime.
 For mixed prose, hold every reply across the deadline. A verified keyboard
 caret must still accept plain input and backspace without exposing macro
@@ -1928,11 +1945,60 @@ cannot reset its font picker, clipboard or selection. Size changes,
 references and image options must be undoable in Folio and survive Save
 before switching back. The size picker and step buttons operate in TeX
 points. The image panel exposes replacement, width, height, scale and
-aspect-ratio controls for selected supported graphics. Unsupported fields
-must never operate on the parked editor. Inserted bitmaps start centered
-at `0.48\textwidth`. Preserve the original wrapper when editing existing
-images. See `tests/folio-v04.test.mjs` and
-`node tests/folio-desktop-browser.mjs --ribbon` (also with `--native`).
+aspect-ratio controls for selected supported graphics. The existing loaded
+bitmap cache supplies natural dimensions and the current layout supplies text
+width, so changing a dimension with aspect locking updates the other dimension
+and scale from real metrics. Relative widths and the original absolute units
+remain literal graphicx options. Unchecking an implicit aspect default writes
+`keepaspectratio=false`; checking it writes the flag, and both states survive
+Source round trips. Replacement patches only the bound command path, preserves
+its wrapper and options, and stores the full updated image selection for exact
+undo/redo. A picker completed after cancellation, undo or a selection change
+cannot write. Unsupported fields must never operate on the parked editor,
+including after asynchronous image metrics refresh the panel. Inserted bitmaps
+start centered at `0.48\textwidth`. Preserve the original wrapper when editing
+existing images. The source regression also covers duplicate paths, captions
+and opaque options; the desktop regression covers keyboard history,
+Source/split/paper round trips and CRLF saving. See `tests/folio-v04.test.mjs`
+and `node tests/folio-desktop-browser.mjs --ribbon` (also with `--native`).
+
+The original font-family choices route to the equivalent generic `roman`,
+`sans` or `mono` marks; they do not claim to preserve a specific system font.
+The text-color palette supports named xcolor and six-digit HTML colors. Auto
+removes foreground color only. Palette callbacks capture the invoking Folio
+selection, so moving the caret invalidates an old menu. Clear formatting,
+list conversion and paragraph or list indentation remain exact reversible
+source edits. The ribbon regression also switches interface language and
+checks pressed state. The highlight palette emits soul `\hl` with named or
+locally defined HTML colors, adds `xcolor` before `soul`, and supports pending
+input, partial clearing and source splits. Legacy and custom `\colorbox`
+source remains protected rather than being treated as soul. List-style
+submenus remain disabled. See the same v0.4 tests.
+
+The desktop ribbon regression opens a controlled CRLF file through the real
+file picker, edits mixed Chinese/English punctuation and repeated spaces, and
+changes only the final duplicate paragraph after navigating across pages. It
+then uses Source to mount a minimal document, pastes twice from the original
+ribbon, checks Source/split/paper round trips, and undoes and redoes each paste
+independently. CodeMirror's visible document uses LF offsets, so authored EOL
+assertions inspect the desktop bridge input and actual saved bytes instead of
+`state.doc.toString()`. These checks run in the same full v0.4 ribbon test.
+
+Table insertion through the picker or Mod+Shift+6 opens the original Table
+ribbon; subsequent cell edits do not force another ribbon change. New grids
+use the v0.4 booktabs defaults above. **Rules in first row** adds or removes
+one exact `\multicolumn{1}{format}{body}` override per first-row cell, leaving
+the body editable. **Fit page width** writes explicit `p{…pt}` widths and the
+matching centering or ragged-left prefix, preserving vertical rules and each
+column's current alignment. Changing either option also updates recognized
+first-row override formats, rather than leaving a mixed unsupported state.
+Both checkboxes are captured for the foreground Folio document and cannot run
+the parked rich editor's listeners. The desktop regression covers wrapped-cell
+input, alignment changes, exact undo/redo, row/column insertion and deletion,
+last-cell Tab row creation, Source/split/paper round trips and CRLF saving.
+Fixed-column dragging and context alignment use the existing paper handles and
+are checked by `tests/folio-context-browser.mjs`. Native acceptance remains a
+separate `--native` run; Draft results do not substitute for it.
 
 - Paper, Source and MathLive commit ranges in the original TeX buffer.
   Grouped undo and redo apply once per group, preserving mixed line endings.
@@ -1986,8 +2052,9 @@ images. See `tests/folio-v04.test.mjs` and
   \vspace, \raisebox, \makebox, \resizebox, \fbox, references and
   footnotes. Preserve surrounding source. Generated content may need Source.
 - Right-click a cell to insert above, below, left or right, toggle a rule or
-  delete a row, column or table. In simple l/c/r columns the same menu sets
-  the column alignment. Hover handles select the table or add a row
+  delete a row, column or table. In simple l/c/r and recognized fixed p{…}
+  columns the same menu sets the column alignment without removing declared
+  widths. Hover handles select the table or add a row
   or column. Tab traverses cells. Enter in a simple cell uses a local
   \shortstack. Removing its last break unwraps it. Complex cells keep their
   source. A new empty table stays editable in Draft. After the first printed
@@ -2004,8 +2071,18 @@ tests/folio-ime-browser.mjs (also --native), tests/folio-native-paragraph.mjs,
 tests/folio-native-math-browser.mjs and tests/folio-native-furniture.mjs.
 
 Folio may bind a single literal graphic in a wrapfigure or wide figure.
-The wrapfig header and caption must survive resizes byte for byte. When
+A handle drag writes the graphic width and, for wrapfigure, the matching
+wrap width as a three-decimal fraction of textwidth. Remove an explicit
+height on proportional resize. Preserve the rest of the wrap header and
+caption byte for byte. When
 the raster shares its display-list row with a caption and body text, only
 the interaction map may split that row. Never move the footer or other
 native pixels during drag. Keep ambiguous placements read-only. Verify
 with tests/folio-native-wrap-image.mjs and tests/folio-v04.test.mjs.
+
+For Folio, exercise abstract and declared theorem bodies with
+tests/folio-native-prose.mjs. Keep generated labels and terminal symbols
+outside writable ranges. A new math field must start navigation at its
+first slot. The paper chord expires after the configured timeout (default
+1500 ms) and auto-repeat cannot complete it. See tests/folio-basics-browser.mjs
+and the [Folio audit](FOLIO_EDITING_AUDIT.md) for coverage and open items.

@@ -90,6 +90,11 @@ try{
   await probe.click();
   await check(sample);
   console.log('glyph inspector');
+  const imageSize=()=>page.evaluate(()=>{
+    const {width,height}=folio.layout.objects.find(c=>c.atom.path==='modes.png');
+    return {width,height};
+  });
+  const originalSize=await imageSize();
   const img=sample.indexOf('\\includegraphics');
   await click(img);
   const handle=page.locator('#handle');await handle.waitFor();
@@ -109,7 +114,9 @@ try{
   await page.mouse.move(rect.x-80,rect.y+5,{steps:4});await page.mouse.up();
   assert.equal(await page.evaluate(()=>folio.model.revision),beforeDrag[0]+1);
   const small=await read();
-  assert.match(small,/width=0\.\d+\\linewidth/);
+  assert.match(small,/width=0\.\d+\\textwidth/);
+  const resized=await imageSize();
+  assert.ok(resized.width<originalSize.width&&resized.height<originalSize.height);
   await history(sample,small);
   console.log('image resize');
   const [project]=await Promise.all([page.waitForEvent('download'),toolbar('zip')]);
@@ -119,7 +126,10 @@ try{
   await open('Another file');
   await page.locator('#open').setInputFiles({name:'roundtrip.zip',mimeType:'application/zip',buffer:zip});
   await page.waitForFunction(text=>folio.model.source===text,small);
-  await page.waitForFunction(()=>folio.layout.objects.find(c=>c.atom.path==='modes.png')?.height<108);
+  await page.waitForFunction(({width,height})=>{
+    const obj=folio.layout.objects.find(c=>c.atom.path==='modes.png');
+    return obj&&Math.abs(obj.width-width)<.01&&Math.abs(obj.height-height)<.01;
+  },resized);
   console.log('project download and reopen');
   await toolbar('settings');
   const size=page.locator('#settings [name=size]');
@@ -230,7 +240,7 @@ try{
   await open('AB');
   await click(1);await toolbar('table');
   await type('Top');await press('Tab');await type('Middle');await press('Tab');await type('Last');
-  assert.match(await read(),/Top\s*&\s*Middle\s*&\s*Last/);
+  assert.match(await read(),/\\begin\{tabular\}\{cc\}\s*\\toprule\s*Top\s*&\s*Middle\s*\\\\\s*\\midrule\s*Last\s*&\s*\\\\\s*\\bottomrule/);
   console.log('table insertion');
   const macro='\\documentclass{article}\n\\newcommand{\\strong}[1]{\\textbf{#1}}\n\\begin{document}\n\\strong{Same} \\strong{Same}\n\\end{document}\n';
   await open(macro);
@@ -265,10 +275,11 @@ try{
   await open('body');
   await click(3,true);
   const png=Buffer.from(await page.evaluate(()=>document.querySelector('canvas[data-page]').toDataURL().split(',')[1]),'base64');
-  await page.locator('#upload').setInputFiles({name:'figure.png',mimeType:'image/png',buffer:png});
+  const [upload]=await Promise.all([page.waitForEvent('filechooser'),toolbar('image')]);
+  await upload.setFiles({name:'figure.png',mimeType:'image/png',buffer:png});
   await page.locator('#handle').waitFor();
   const photo=await read();
-  assert.match(photo,/\\includegraphics\[width=0\.6\\linewidth\]\{figure\.png\}/);
+  assert.match(photo,/\\includegraphics\[width=0\.48\\textwidth\]\{figure\.png\}/);
   const [choose]=await Promise.all([page.waitForEvent('filechooser'),toolbar('replace')]);
   await choose.setFiles({name:'other.png',mimeType:'image/png',buffer:png});
   await page.waitForFunction(()=>folio.model.source.includes('other.png'));

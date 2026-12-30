@@ -526,7 +526,13 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
   });
   // Only these fields have literal graphicx counterparts on the selected
   // source command. Wrapper, crop and grouping controls need other targets.
-  const graphicControls=new Set([width.number,width.unit,height.number,height.unit,scale,keep,replace]);
+  const graphicControls=new Set([width.number,width.unit,height.number,height.unit,scale,keep,replace,label,placement]);
+  label.dataset.graphicCapability='canLabel';
+  placement.dataset.graphicCapability='canPlace';
+  for(const control of [wrapSide,wrapWidth.number,wrapWidth.unit,wrapOverhang,wrapLines]){
+    control.dataset.graphicCapability='wrap';
+    graphicControls.add(control);
+  }
   return {panel,graphicControls,setValues,setPath,setDimensions,setMultiSelection,setGroupState,setGroupMode,setSpacing(values){for(const [name,input] of Object.entries(spacingInputs))input.value=spacingNumber(values[name]);}};
 }
 

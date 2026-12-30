@@ -154,8 +154,10 @@ try{
   assert.equal(await frame.evaluate(()=>folio.model.selection.head),offset);
   await page.keyboard.insertText('X');
   await page.waitForFunction(()=>window.delayed);
-  await frame.waitForFunction(()=>document.querySelector('.rendering-sheet')&&document.querySelector('textarea[readonly]'),null,{timeout:4000});
-  await page.keyboard.insertText('blocked');
+  // Holding the PDF beyond both deadlines must leave the draft live.
+  await page.waitForTimeout(3200);
+  assert.ok(await frame.evaluate(()=>folio.layout.paragraph&&!document.querySelector('#input').readOnly&&
+    !document.querySelector('.rendering-sheet')));
   assert.equal(await page.evaluate(()=>saved),edited);
   await page.keyboard.press('Control+z');
   await frame.waitForFunction(()=>folio.layout.pdfBacked&&folio.layout.revision===2);
@@ -180,7 +182,8 @@ try{
   },source.indexOf('Another'));
   await page.mouse.click(...other);
   await page.keyboard.insertText('X');
-  await multi.waitForFunction(()=>folio.layout.lockedFrom===2,null,{timeout:4000});
+  await page.waitForFunction(()=>window.delayed);
+  assert.ok(await multi.evaluate(()=>folio.layout.paragraph&&!folio.layout.lockedFrom));
   assert.equal(await page.evaluate(()=>saved),later);
   await multi.evaluate(()=>{document.querySelector('#paper').scrollTop=0;});
   await page.mouse.click(...point);

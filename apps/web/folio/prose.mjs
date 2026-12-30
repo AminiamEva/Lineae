@@ -1,3 +1,4 @@
+import {resolvePackages,resolveTheoremDeclarations} from '../latex/packages.mjs';
 import {bounds,caret,inside} from './model.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {namedColors} from './parse.mjs';
@@ -19,8 +20,18 @@ export function markOpen(mark){
   if(namedColors.has(value)){
     if(key==='color')return '\\textcolor{'+value+'}{';
     if(key==='background')return '\\colorbox{'+value+'}{';
+    if(key==='highlight')return '{\\sethlcolor{'+value+'}\\hl{';
+  }
+  if(/^#[\dA-Fa-f]{6}$/.test(value??'')){
+    const hex=value.slice(1).toUpperCase();
+    if(key==='color')return '\\textcolor[HTML]{'+hex+'}{';
+    if(key==='highlight')return '{\\definecolor{lineaehl}{HTML}{'+hex+'}\\sethlcolor{lineaehl}\\hl{';
   }
 }
+
+// Soul's colour setting and \hl share an outer group. Keep all generated
+// splits and partial clears balanced instead of assuming one brace per mark.
+export const markClose=mark=>mark.startsWith('highlight:')?'}}':'}';
 
 export function withPackages(m,op,marks){
   if(!op?.edits||!m.doc.from)return op;
@@ -31,11 +42,12 @@ export function withPackages(m,op,marks){
     for(const name of match[1].split(','))loaded.add(name.trim());
   }
   let insert='';
-  for(const pkg of ['graphicx','amsmath']){
+  for(const pkg of ['graphicx','amsmath','array','booktabs','float']){
     if(marks.includes(pkg)&&!loaded.has(pkg))insert+='\\usepackage{'+pkg+'}'+m.eol;
   }
   if(marks.includes('strike')&&!loaded.has('ulem'))insert+='\\usepackage[normalem]{ulem}'+m.eol;
-  if(marks.some(k=>/^(color|background):/.test(k))&&!loaded.has('xcolor'))insert+='\\usepackage{xcolor}'+m.eol;
+  if(marks.some(k=>/^(color|background|highlight):/.test(k))&&!loaded.has('xcolor'))insert+='\\usepackage{xcolor}'+m.eol;
+  if(marks.some(k=>k.startsWith('highlight:'))&&!loaded.has('soul'))insert+='\\usepackage{soul}'+m.eol;
   if(!insert)return op;
   const shift=n=>n+insert.length;
   return {...op,edits:[{from:at,to:at,insert},...op.edits],
@@ -71,7 +83,7 @@ export function clearStyle(m,family='all'){
       // Do not cut through an inner wrapper with a different boundary.
       if([...all].some(inner=>inner!==scope&&from<inner.from&&inner.to<to&&
         (inner.from<a&&a<inner.to||inner.from<b&&b<inner.to)))return;
-      edits.push(a<=bodyFrom?{from,to:bodyFrom,insert:''}:{from:a,to:a,insert:'}'});
+      edits.push(a<=bodyFrom?{from,to:bodyFrom,insert:''}:{from:a,to:a,insert:markClose(mark)});
       edits.push(b>=bodyTo?{from:bodyTo,to,insert:''}:{from:b,to:b,insert:open});
     }
   }
@@ -107,4 +119,31 @@ export function horizontalRule(m){
   const gap=m.eol.repeat(2);
   const insert=gap+'\\hrule'+gap+'\\strut{}';
   return {edits:[{from:block.to,to:block.to,insert}],next:caret(block.to+insert.length-8)};
+}
+
+// Match the regular editor's wrapIn command. Preserve the selected
+// paragraph bodies byte for byte and add missing declarations once.
+export function theoremWrap(m,kind){
+  if(!['definition','theorem','lemma','proof'].includes(kind))return;
+  const [a,b]=bounds(m.selection),s=m.source;
+  const blocks=m.doc.blocks.filter(p=>p.from<=b&&p.to>=a);
+  if(!blocks.length||blocks.some(p=>p.type!=='paragraph'||p.wrapper)||
+      blocks.some((p,i)=>i&&s.slice(blocks[i-1].to,p.from).trim()))return;
+  const first=blocks[0],last=blocks.at(-1);
+  if(a<first.from||b>last.to)return;
+  const open='\\begin{'+kind+'}'+m.eol,close=m.eol+'\\end{'+kind+'}';
+  const edits=[{from:first.from,to:first.from,insert:open},{from:last.to,to:last.to,insert:close}];
+  const at=s.lastIndexOf('\\begin{document}',m.doc.from);
+  let delta=open.length;
+  if(at>=0){
+    const preamble=s.slice(0,at);
+    const lines=resolvePackages(preamble,open).filter(p=>p.name==='amsthm').map(()=> '\\usepackage{amsthm}');
+    lines.push(...resolveTheoremDeclarations(preamble,open));
+    if(lines.length){
+      const insert=lines.join(m.eol)+m.eol;
+      edits.unshift({from:at,to:at,insert});
+      delta+=insert.length;
+    }
+  }
+  return {edits,next:{anchor:m.selection.anchor+delta,head:m.selection.head+delta}};
 }

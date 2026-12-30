@@ -178,7 +178,10 @@ export class Compositor{
     const mathClass=sizes.normalsize===10.95?11:sizes.normalsize;
     function atom(node,available,origin,runIndex,size=fontSize){
       let dim;
-      if(node.type==='math'){
+      if(nativeMeasure?.boxes?.has(node)){
+        const {width,height,ascent}=nativeMeasure.boxes.get(node);
+        dim={width,height,ascent};
+      }else if(node.type==='math'){
         const {width,height,ascent}=metrics.math(node,source.slice(node.bodyFrom,node.bodyTo),size,mathClass);
         dim={width,height,ascent};
       }else if(node.type==='rule'){
@@ -236,7 +239,8 @@ export class Compositor{
           const raise=marks.findLast(m=>m.startsWith('raise:'));
           const shift=(script==='superscript'?-baseSize*.42:script==='subscript'?baseSize*.22:0)-
             (raise?length(raise.slice(6)):0);
-          const background=marks.findLast(m=>m.startsWith('background:'))?.slice(11);
+          const highlight=marks.findLast(m=>m.startsWith('highlight:'))?.slice(10);
+          const background=highlight??marks.findLast(m=>m.startsWith('background:'))?.slice(11);
           const color=marks.findLast(m=>m.startsWith('color:'))?.slice(6);
           const offset=i=>(run.offsets?.[i]??(run.from+i))-part.bodyFrom;
           const scope=run.scopes?.findLast(s=>s.mark.startsWith('width:')||s.mark.startsWith('resize:'));

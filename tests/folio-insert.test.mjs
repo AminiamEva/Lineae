@@ -127,3 +127,18 @@ test('linking a word between physical CJK line breaks introduces no extra space'
   assert.equal(m.doc.blocks[0].runs.map(r=>r.text).join(''),'检查中文排版。');
   assert.ok(linkAt(m));
 });
+
+test('registered literal providers keep their options and reject closing the current environment',()=>{
+  for(const [pkg,name,head] of [['listings','lstlisting','[language=Python,numbers=left]'],
+      ['minted','minted','[linenos]{Python}'],['fancyvrb','Verbatim','[numbers=left]']]){
+    const raw='\\begin{'+name+'}'+head+'\r\nfirst\nlast\r\n\\end{'+name+'}';
+    const source='\\documentclass{article}\r\n\\usepackage{'+pkg+'}\r\n\\begin{document}\r\n'+raw+'\r\n\\end{document}';
+    const m=new Manuscript(source);
+    select(m,raw);
+    const d=draft(m,'codeBlock');
+    assert.equal(d?.code,'first\nlast',name);
+    assert.equal(d.apply({code:'x\n\\end{'+name+'}\ny'}),undefined);
+    const op=d.apply({code:'first\nchanged',language:'Lua'});
+    check(m,op,source.replace('Python','Lua').replace('last','changed'));
+  }
+});

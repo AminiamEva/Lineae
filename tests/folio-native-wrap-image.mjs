@@ -78,6 +78,21 @@ try{
     assert.deepEqual(await selection(),{anchor:from,head:to});
     if(wrapped===samples.at(-1)){
       const handle=page.locator('#handle');
+      assert.equal(await page.locator('.resize-handle:visible').count(),8);
+      await page.evaluate(()=>window.addEventListener('lineae-image-resize',e=>window.lastSize=e.detail));
+      for(const dir of ['w','nw','n','ne','e','sw','s']){
+        const h=page.locator('.resize-handle[data-direction='+dir+']');
+        await h.hover();
+        const pos=await h.boundingBox();
+        await page.mouse.down();
+        const dx=dir.includes('w')?-20:dir.includes('e')?20:0;
+        await page.mouse.move(pos.x+pos.width/2+dx,pos.y+pos.height/2+(dir.includes('n')?-15:15));
+        const size=await page.evaluate(()=>window.lastSize);
+        assert.equal(size.width,size.wrapWidth);
+        assert.ok(parseFloat(size.width)>.4,dir);
+        await page.keyboard.press('Escape');await page.mouse.up();
+        assert.equal(await current(),wrapped);
+      }
       await handle.hover();
       const box=await handle.boundingBox();
       const frame=()=>page.locator('#sheets canvas').first().evaluate(el=>el.toDataURL());
@@ -90,7 +105,8 @@ try{
       await ready();
       const resized=await current();
       assert.notEqual(resized,wrapped);
-      assert.equal(resized.replace(/width=0\.\d+/, 'width=0.4'),wrapped);
+      const width=/width=(0\.\d+)/.exec(resized)[1];
+      assert.equal(resized,wrapped.replace('{0.4','{'+width).replace('width=0.4','width='+width));
       assert.deepEqual(await imageColor('box.png'),[239,18,52,255]);
       await press('Control+z');await ready();
       assert.equal(await current(),wrapped);

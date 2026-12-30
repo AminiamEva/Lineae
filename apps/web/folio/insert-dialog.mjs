@@ -1,8 +1,10 @@
+import {codeListing,serializeListing} from '../latex/code-listing.mjs';
+import {parseEnvironmentDefinitions} from '../latex/environment-definitions.mjs';
 import {bounds,caret,escapeText,inside} from './model.mjs';
 import {insertObject,keepJoins,patch,textChange} from './operations.mjs';
 import {encodeSpaces} from './spaces.mjs';
 import {packageDeclarations} from '../latex/packages.mjs';
-import {groupEnd,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
+import {groupEnd,literalArgumentEnd,literalCaptureEnvironments,literalEnvironmentOpening,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
 
 const open='\\begin{verbatim}',close='\\end{verbatim}';
 const normalize=text=>text.replace(/\r\n?/g,'\n');
@@ -92,7 +94,19 @@ function linkDraft(m,layout,unlink){
 
 function verbatimRange(m,block){
   const s=m.source;
-  if(block?.type!=='raw'||!s.startsWith(open,block.from))return;
+  if(block?.type!=='raw')return;
+  if(!s.startsWith(open,block.from)){
+    const raw=s.slice(block.from,block.to);
+    const name=/^\\begin\{(verbatim\*|lstlisting|minted|Verbatim\*?|BVerbatim)\}/.exec(raw)?.[1];
+    if(!name)return;
+    const preamble=s.slice(0,m.doc.from);
+    const definitions=parseEnvironmentDefinitions(preamble);
+    const info=literalCaptureEnvironments(definitions).get(name);
+    if(info?.capture!=='literal'||info.sideEffect||definitions.definitions?.has(name))return;
+    const listing=codeListing(raw,{preamble,environmentDefinitions:definitions});
+    if(!listing?.structured)return;
+    return {listing,raw,from:block.from+listing.from,to:block.from+listing.to,tail:!listing.compact};
+  }
   const start=block.from+open.length;
   const end=literalEnvironmentClose(s,'verbatim',start);
   if(!end||end.unbounded||end.end!==block.to)return;
@@ -119,11 +133,26 @@ function codeDraft(m,layout){
     }
   }
   const raw=m.source.slice(range?.from??a,range?.to??b),code=normalize(raw);
-  return {editing:!!range,code,apply(values){
+  const listing=range?.listing;
+  const language=['minted','lstlisting'].includes(listing?.environment)?listing.language??'':undefined;
+  return {editing:!!range,code,language,apply(values){
     const text=normalize(values.code);
-    if(/\\end\s*\{\s*verbatim\s*\}|\x00/.test(text))return;
+    const env=listing?.environment??'verbatim';
+    if(text.includes('\x00')||[...text.matchAll(/\\end\s*\{\s*([^{}\s]+)\s*\}/g)].some(match=>match[1]===env))return;
     if(range){
-      if(text===code)return {edits:[],next:m.selection};
+      const edits=[];
+      if(language!==undefined&&values.language!=null&&values.language!==language){
+        const next=values.language.trim();
+        if(!/^[a-zA-Z0-9_+-]+$/.test(next)&&!(next===''&&env==='lstlisting'))return;
+        // Reuse Lineae's language writer, but commit only the argument
+        // span. Its block separator must not replace the original suffix.
+        const serialized=serializeListing(range.raw,listing,next||null,'');
+        const openingEnd=literalEnvironmentOpening(serialized,0,env)?.cursor;
+        if(!openingEnd||openingEnd<listing.optionsAt)return;
+        edits.push({from:block.from+listing.optionsAt,to:block.from+listing.end,
+          insert:serialized.slice(listing.optionsAt,openingEnd)});
+      }
+      if(text===code)return {edits,next:edits.length?caret(block.from):m.selection};
       // A textarea presents LF even when this block has mixed endings.
       // Preserve the original bytes on both sides of the changed interval.
       const rawAt=index=>{
@@ -136,7 +165,8 @@ function codeDraft(m,layout){
       while(first<n&&text[first]===code[first])first++;
       while(last<n-first&&text.at(-last-1)===code.at(-last-1))last++;
       const insert=text.slice(first,text.length-last).replaceAll('\n',m.eol);
-      return patch(rawAt(first),rawAt(code.length-last),insert+(range.tail?'':m.eol),block.from);
+      edits.push({from:rawAt(first),to:rawAt(code.length-last),insert:insert+(range.tail?'':m.eol)});
+      return {edits,next:caret(block.from)};
     }
     const body=open+m.eol+text.replaceAll('\n',m.eol)+m.eol+close,gap=m.eol.repeat(2);
     const lead=a===part?.bodyFrom?'':gap,tail=b===part?.bodyTo?'':gap;
@@ -166,14 +196,17 @@ export function insertDialog(key,{m,layout,transact,t,focusPaper}){
   dialog.setAttribute('aria-label',title.textContent);
   dialog.append(form);form.append(title);
   function field(name,label){
-    const row=make('label'),caption=make('span'),control=make(code?'textarea':'input');
+    const row=make('label'),caption=make('span'),control=make(name==='code'?'textarea':'input');
     caption.textContent=label;
     control.name=name;control.value=draft[name];control.spellcheck=false;
     row.append(caption,control);form.append(row);
     return control;
   }
   let primary;
-  if(code)primary=field('code',t('Code','代码'));
+  if(code){
+    if(draft.language!==undefined)field('language',t('Language','语言'));
+    primary=field('code',t('Code','代码'));
+  }
   else{
     field('label',t('Text','显示文字')).readOnly=draft.readOnly;
     primary=field('url',t('Address','链接地址'));
@@ -190,7 +223,7 @@ export function insertDialog(key,{m,layout,transact,t,focusPaper}){
     if(m.revision!==revision){dialog.close();return;}
     const op=draft.apply(Object.fromEntries(new FormData(form)));
     if(!op){
-      error.textContent=code?t('Remove the closing \\end{verbatim} command.','请移除代码中的 \\end{verbatim} 结束命令。'):
+      error.textContent=code?t('Check the language and remove the closing environment command.','请检查语言名称，并移除代码中的环境结束命令。'):
         t('Enter a valid link address.','请输入有效的链接地址。');
       error.hidden=false;primary.focus();return;
     }

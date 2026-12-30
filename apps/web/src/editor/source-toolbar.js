@@ -1,6 +1,7 @@
 import { ribbonFlyoutFor } from '../ui/ribbon-groups.js';
 import { changedFolioGroups, folioControl } from '../ui/folio-ribbon.mjs';
 import { openTableSizePicker } from '../ui/table-size-picker.js';
+import { openColorPalette } from '../ui/color-palette.js';
 import { toolbarSnippets, commandSnippets, environmentSnippet } from './latex-snippets.js';
 
 export function installSourceToolbar({groups, source, rich, heading, getFolio, refs, graphicControls}) {
@@ -30,6 +31,7 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
       for (const [control,previous] of parked) {
         control.disabled = previous.disabled;
         if(previous.value!==undefined)control.value=previous.value;
+        if(previous.checked!==undefined)control.checked=previous.checked;
         if (previous.pressed===null) control.removeAttribute('aria-pressed');
         else control.setAttribute('aria-pressed',previous.pressed);
         if (previous.unavailable) control.dataset.sourceUnavailable = 'true';
@@ -52,17 +54,22 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
           if (!parked.has(control)) {
             parked.set(control,{disabled:control.disabled,pressed:control.getAttribute('aria-pressed'),
               unavailable:control.dataset.sourceUnavailable,hidden:control.hidden,
-              value:control.dataset.formatAttribute==='fontSize'?control.value:undefined});
+              value:control.dataset.formatAttribute==='fontSize'||control.dataset.folioAction==='tableCaption'?control.value:undefined,
+              checked:control.type==='checkbox'?control.checked:undefined});
             delete control.dataset.sourceUnavailable;
           }
           if(name==='image'){
-            const off=!state.graphic||!graphicControls?.has(control)||state.loading||state.composing||state.paperBlocked;
+            const capability=control.dataset.graphicCapability;
+            const off=!state.graphic||!graphicControls?.has(control)||(capability&&!state.graphic[capability])||
+              state.loading||state.composing||state.paperBlocked;
             if(control.disabled!==!!off)control.disabled=!!off;
             continue;
           }
           const action=folioControl(name,control,refs,state);
           const off=Boolean(!action||action.disabled);
-          if(action?.display!==undefined&&control.value!==action.display)control.value=action.display;
+          if(action?.display!==undefined&&control.value!==action.display&&
+              !(action.key==='tableCaption'&&document.activeElement===control))control.value=action.display;
+          if(action?.checked!==undefined&&control.checked!==action.checked)control.checked=action.checked;
           if (control.disabled!==off) control.disabled=off;
           if (control.id==='native-tex-export'&&control.hidden) control.hidden=false;
           if (action?.pressed!=null && control.getAttribute('aria-pressed')!==String(action.pressed))
@@ -82,14 +89,31 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
       }
     }
   }
+  let captionTarget;
+  document.addEventListener('focusin',event=>{
+    if(event.target.dataset?.folioAction==='tableCaption'){
+      const folio=getFolio?.();
+      captionTarget=folio?.active?folio.capture():null;
+    }
+  },true);
   // Capture before the ordinary rich editor's select handlers. Focusing a
   // native select can move DOM focus without changing the authored range.
   document.addEventListener('change',event=>{
     const folio=getFolio?.(),control=event.target;
-    if(!folio?.active||!parked.has(control)||!control.dataset.formatAttribute)return;
+    if(!folio?.active||!parked.has(control))return;
+    const group=control.dataset.formatAttribute?'home':control.dataset.folioAction?'table':null;
+    if(!group)return;
     event.stopImmediatePropagation();
-    const action=folioControl('home',control,refs,folio.state);
-    if(action&&!action.disabled&&!control.disabled)folio.command(action.key,action.value);
+    const action=folioControl(group,control,refs,folio.state);
+    if(control.dataset.folioAction==='tableCaption'){
+      if(!action||action.disabled||control.disabled||!captionTarget||
+          captionTarget(action.key,action.value)===false)control.value=folio.state.tableCaption??'';
+      captionTarget=null;
+    }else if(control.type==='checkbox'){
+      const checked=control.checked;
+      control.checked=action?.checked??checked;
+      if(action&&!action.disabled&&!control.disabled&&checked!==action.checked)folio.command(action.key,checked);
+    }else if(action&&!action.disabled&&!control.disabled)folio.command(action.key,action.value);
   },true);
   // Moving focus to a button would commit MathLive before its command runs.
   document.addEventListener('mousedown',event=>{
@@ -114,6 +138,14 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
         const apply=folio.capture();
         openTableSizePicker({currentTarget:control,detail:event.detail},null,
           (rows,cols)=>apply('table',{rows,cols}));
+      }
+      else if (action.key==='colorPalette'||action.key==='highlightPalette') {
+        const highlight=action.key==='highlightPalette',apply=folio.capture();
+        openColorPalette({anchor:control,value:folio.state[highlight?'highlight':'color']??'',allowAuto:true,
+          autoLabel:highlight?['无突出显示','No highlight']:null,
+          autoTitle:highlight?['移除突出显示','Remove highlight']:null,
+          onPick:(hex,name)=>apply(highlight?'highlight':'color',name??hex),
+          onAuto:()=>apply(highlight?'clearHighlight':'clearColor')});
       }
       else folio.command(action.key,action.value);
       return;

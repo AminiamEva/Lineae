@@ -26,15 +26,25 @@ const fileCommands={
 // operation from a cross-reference inserted into prose.
 const prose={
   insert:{newpage:'newpage',appendix:'appendix'},
-  reference:{label:'label',ref:'ref',eqref:'eqref',cite:'cite',fn:'footnote',toc:'toc'},
+  reference:{title:'title',author:'author',date:'date',label:'label',ref:'ref',eqref:'eqref',cite:'cite',fn:'footnote',toc:'toc'},
   format:{'\\LaTeX':'LaTeX','\\TeX':'TeX'},
 };
 const passthrough=new Set(['undo','redo','find','marks','leave','new','open','save','save-as','zip','pdf']);
+// Keep the original family choices, but route them only to the generic TeX
+// families already used by v0.4's serializer and Folio's manuscript.
+const fontFamilies={
+  'Latin Modern Roman':'roman',Georgia:'roman','Times New Roman':'roman',Cambria:'roman','Palatino Linotype':'roman',SimSun:'roman','Songti SC':'roman',
+  Arial:'sans','Segoe UI':'sans','Microsoft YaHei':'sans','Helvetica Neue':'sans',Verdana:'sans',Calibri:'sans',
+  'Latin Modern Mono':'mono',Consolas:'mono','Courier New':'mono',monospace:'mono',
+};
+const familyDisplay={roman:'Latin Modern Roman',sans:'Arial',mono:'Latin Modern Mono'};
 
 // These fields affect chrome outside the command surface. For any new
 // editing capability, default to refreshing all groups until classified.
-const presentation=new Set(['page','pages','phase','status','zoom','linked','cjk','native','canEnableCtex','sourceFocused']);
-const owner=new Map([['canExport','files'],['canUndo','home'],['canRedo','home'],['graphic','image']]);
+const presentation=new Set(['page','pages','phase','status','zoom','linked','cjk','native','canEnableCtex','sourceFocused','tableCreations']);
+const owner=new Map([['canExport','files'],['canUndo','home'],['canRedo','home'],['graphic','image'],
+  ['graphicNaturalWidth','image'],['graphicNaturalHeight','image'],['graphicTextWidth','image'],
+  ['verticalFirstRow','table'],['fitPage','table'],['canFitPage','table']]);
 export function changedFolioGroups(next,previous){
   if(!next||!previous)return;
   const groups=new Set();
@@ -59,13 +69,21 @@ export function folioControl(group,control,refs,state){
 }
 
 function resolve(group,control,refs,state){
-  const {sourceAction:action,style,documentAction,tool,symbolGroup,shortcut,zhTitle,formatAttribute}=control.dataset;
+  const {sourceAction:action,style,documentAction,tool,symbolGroup,shortcut,zhTitle,formatAttribute,folioAction}=control.dataset;
+  if(group==='insert'&&['theorem','definition','lemma','proof'].includes(action))
+    return {key:'theoremWrap',value:action,disabled:state.math||!state.canWrapTheorem};
   const name=prose[group]?.[action];
   if(typeof name==='string')return {key:'prose',value:name,
     disabled:state.math||state.hasSelection||state.table&&['toc','newpage','appendix'].includes(name)};
   if(group==='home'){
     for(const value of ['cut','copy','paste']){
       if(control===refs[value])return {key:'clipboard',value,disabled:state.math||value!=='paste'&&!state.hasSelection};
+    }
+    if(control===refs.highlight)return {key:'highlightPalette',disabled:state.math,pressed:!!state.highlight};
+    if(zhTitle==='文字颜色')return {key:'colorPalette',disabled:state.math};
+    if(formatAttribute==='fontFamily'){
+      const key=Object.hasOwn(fontFamilies,control.value)?fontFamilies[control.value]:null;
+      return key?{key,display:familyDisplay[state.fontFamily]??'Latin Modern Roman',disabled:state.math}:null;
     }
     const size=state.size??10;
     if(formatAttribute==='fontSize'){
@@ -87,10 +105,20 @@ function resolve(group,control,refs,state){
     return {key:'style',value,disabled:state.math||state.table,pressed:state.style===value};
   }
   if(group==='math'){
+    if(['align','align*','gather','multline'].includes(action))
+      return {key:'environment',value:action,disabled:state.math||state.table||state.hasSelection};
     if(symbolGroup)return {key:'formula',value:'\\'+action};
     const name=shortcut?.startsWith('math.')?shortcut.slice(5):action;
     if(templates[name])return {key:'formula',value:templates[name]};
   }
+  if(folioAction==='verticalFirstRow')return {key:'verticalFirstRow',checked:state.verticalFirstRow===true,
+    disabled:state.math||!state.table||state.verticalFirstRow==null};
+  if(folioAction==='tableCaptionEnabled')return {key:folioAction,checked:state.tableCaption!=null,
+    disabled:state.math||!state.table||!state.canCaption};
+  if(folioAction==='tableCaption')return {key:folioAction,value:control.value,display:state.tableCaption??'',
+    disabled:state.math||!state.table||!state.canEditCaption};
+  if(folioAction==='fitPage')return {key:'fitPage',checked:!!state.fitPage,
+    disabled:state.math||!state.table||!state.canFitPage};
   if(action==='▦')return {key:'table',value:{rows:2,cols:2},disabled:state.math||state.table||state.hasSelection};
   if(tableCommands[action]){
     if(state.math&&matrixCommands[action])return {key:matrixCommands[action],disabled:!state.inArray};

@@ -93,7 +93,7 @@ export function tableEdit(source,table,cell,action,eol){
   const j=table.rows[i].indexOf(cell),n=table.rows[0].length;
   const range=table.rowRanges[i];
   const spec=table.columnRanges?.[j];
-  const bars=table.columnRanges?.every(c=>source[c.from-1]==='|'&&source[c.to]==='|');
+  const bars=table.columnRanges?.every(c=>source[(c.prefixFrom??c.from)-1]==='|'&&source[c.to]==='|');
   if(action==='hline'){
     const existing=table.rules[i+1];
     if(existing){
@@ -108,18 +108,36 @@ export function tableEdit(source,table,cell,action,eol){
     return {edits:[{from:range.to,insert:(range.to===range.bodyTo?' \\\\':'')+eol+'\\hline'+eol}],at:cell.bodyFrom};
   }
   if(['leftCell','centerCell','rightCell'].includes(action)){
-    if(!spec||!['l','c','r'].includes(source.slice(spec.from,spec.to)))return;
-    return {edits:[{...spec,insert:action[0]}],at:cell.bodyFrom};
+    if(!spec)return;
+    const raw=source.slice(spec.from,spec.to);
+    if(!['l','c','r'].includes(raw)&&!/^p\{[^{}]+\}$/.test(raw))return;
+    const prefix=action==='leftCell'?'':action==='centerCell'?'>{\\centering\\arraybackslash}':'>{\\raggedleft\\arraybackslash}';
+    const insert=['l','c','r'].includes(raw)?action[0]:prefix+raw;
+    const edits=[{from:spec.prefixFrom??spec.from,to:spec.to,insert}];
+    if(table.verticalFirstRow===false){
+      const first=table.rows[0][j];
+      if(!first?.firstRowFormat)return;
+      const from=first.wrapperFrom+'\\multicolumn{1}{'.length;
+      edits.push({from,to:from+first.firstRowFormat.length,insert});
+    }
+    const at=cell.bodyFrom+edits.filter(edit=>edit.from<cell.bodyFrom)
+      .reduce((sum,edit)=>sum+edit.insert.length-edit.to+edit.from,0);
+    return {edits,at};
   }
   if(action==='rowAbove'){
     const insert=' '+' & '.repeat(n-1)+' \\\\'+eol;
     return {edits:[{from:range.from,insert}],at:range.from+1};
   }
+  // An ampersand inside a first-row override is part of its argument.
+  // Insert a sibling cell outside it and keep the row consistently wrapped.
+  const wrap=table.verticalFirstRow===false?'\\multicolumn{1}{c}{}':'';
   if(action==='columnLeft'){
     if(!spec)return;
     const insert=bars?'c|':'c';
-    return {edits:[{from:spec.from,insert},...table.rows.map(row=>({from:row[j].from,insert:' & '}))],
-      at:cell.from+insert.length+3*i};
+    const edits=[{from:spec.prefixFrom??spec.from,insert},...table.rows.map((row,k)=>({
+      from:row[j].from,insert:(k===0?wrap:'')+' & '}))];
+    const at=cell.from+insert.length+3*i+(i?wrap.length:Math.max(0,wrap.length-1));
+    return {edits,at};
   }
   if(action==='row'){
     const hasEnd=range.to>range.bodyTo;
@@ -136,6 +154,10 @@ export function tableEdit(source,table,cell,action,eol){
       edits.push(...(table.dividers[i===0?1:i]??[]));
     if(table.rows[i][0].afterControl&&i<table.rows.length-1&&
        !/\s/.test(source[table.rowRanges[i+1].from]))edits[0].insert=' ';
+    for(const edit of edits){
+      const ending=/^(?:\r\n|\r|\n)/.exec(source.slice(edit.to));
+      if(ending)edit.to+=ending[0].length;
+    }
     return {edits,at:i?next:next-edits.reduce((sum,e)=>sum+e.to-e.from-(e.insert?.length??0),0)};
   }
   if(action==='column'||action==='removeColumn'){
@@ -143,9 +165,14 @@ export function tableEdit(source,table,cell,action,eol){
     const add=action==='column';
     if(!add&&n===1)return;
     const edits=[add?{from:spec.to,insert:bars?'|c':'c'}:
-      {from:j?table.columnRanges[j-1].to:spec.from,to:j?spec.to:table.columnRanges[1].from}];
+      {from:j?table.columnRanges[j-1].to:(spec.prefixFrom??spec.from),
+        to:j?spec.to:(table.columnRanges[1].prefixFrom??table.columnRanges[1].from)}];
     for(const row of table.rows){
-      if(add){edits.push({from:row[j].to,insert:' & '});continue;}
+      if(add){
+        const from=row[j].wrapperTo??row[j].bodyTo;
+        edits.push({from,insert:' & '+(row===table.rows[0]?wrap:'')});
+        continue;
+      }
       if(j){edits.push({from:row[j-1].to,to:row[j].to});continue;}
       // Whitespace terminating \toprule or \midrule belongs to the
       // command, even when there is no padding after the ampersand.
@@ -157,8 +184,8 @@ export function tableEdit(source,table,cell,action,eol){
     }
     // Map the surviving cell's content start, including any padding left
     // after the ampersand. Its source range can start before a writable run.
-    const target=add?cell.to:table.rows[i][j?j-1:1].bodyFrom;
-    let at=target+(add?2:0);
+    const target=add?(cell.wrapperTo??cell.bodyTo):table.rows[i][j?j-1:1].bodyFrom;
+    let at=target+(add?(i===0&&wrap?2+wrap.length:2):0);
     for(const e of edits)if(e.from<target)at+=(e.insert?.length??0)-((e.to??e.from)-e.from);
     return {edits,at};
   }
@@ -166,6 +193,9 @@ export function tableEdit(source,table,cell,action,eol){
 export function moveBlock(source,blocks,index,destination){
   if(index===destination||index<0||destination<0||destination>=blocks.length)return;
   const first=Math.min(index,destination),last=Math.max(index,destination);
+  // Moving across a protected environment boundary would leave its
+  // optional title, labels or closing delimiter behind.
+  if(blocks.slice(first,last+1).some(b=>b.proseEnvironment))return;
   const bodies=blocks.slice(first,last+1).map(b=>source.slice(b.from,b.to));
   bodies.splice(destination-first,0,...bodies.splice(index-first,1));
   const edits=bodies.map((insert,i)=>({from:blocks[i+first].from,to:blocks[i+first].to,insert}));

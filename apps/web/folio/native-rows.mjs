@@ -32,8 +32,8 @@ export function owners(source,blocks,spans){
 }
 
 function projection(source,block,part=block,opaque){
-  const entry={element:part,block,part,text:'',runs:[],hasLabel:block.type==='list'||block.type==='heading'&&!block.starred,
-    customLabel:part.custom,inlineMath:false};
+  const entry={element:part,block,part,text:'',runs:[],hasLabel:!!block.generatedLabel||block.type==='list'||block.type==='heading'&&!block.starred,
+    customLabel:part.custom||block.generatedLabel,inlineMath:false};
   if(!part.runs){entry.text=null;return entry;}
   for(const run of part.runs){
     if(run.type==='raw'&&/^\\(?:newpage|clearpage|pagebreak|noindent)$/.test(source.slice(run.from,run.to)))continue;
@@ -262,6 +262,28 @@ function blankRowBases(source,block,rows,line,dy){
     if(item[0]==='g')continue;
     if(item[0]!=='r'||item[1]!==left||item[3]!==right-left||!(item[4]>0))return false;
     rules.push(item);
+  }
+  // In a plain booktabs grid, the first and remaining bands contain
+  // the same total rule spacing. Subtracting their measured heights
+  // isolates the ordinary row advance without assuming a font or DPI.
+  if(rules.length===3&&rows.length>=2&&block.rules[0]==='toprule'&&
+      block.rules[1]==='midrule'&&block.rules[rows.length]==='bottomrule'&&
+      block.dividers.flat().length===3){
+    const [top,mid,bottom]=rules;
+    const first=mid[2]-top[2]-top[4],rest=bottom[2]-mid[2]-mid[4];
+    const step=rows.length===2?0:(rest-first)/(rows.length-2);
+    if(first<=0||rows.length===2&&Math.abs(first-rest)>2||
+       rows.length>2&&(!Number.isInteger(step)||step<=0||step>first))return false;
+    const offset=i=>px(i?first+mid[4]+(i-1)*step:0);
+    const known=rows.findIndex(row=>row.base!=null);
+    if(known<0)return false;
+    const base=rows[known].base-offset(known);
+    if(base<=px(top[2]+top[4]+dy)||base>=px(mid[2]+dy))return false;
+    for(const [i,row] of rows.entries())
+      if(row.base!=null&&Math.abs(row.base-base-offset(i))>px(2))return false;
+    for(const [i,row] of rows.entries())
+      if(row.base==null)row.base=row.firstBase=base+offset(i);
+    return true;
   }
   const step=(line.h+line.d-rules.reduce((sum,r)=>sum+r[4],0))/rows.length;
   if(!Number.isInteger(step)||step<=0)return false;
@@ -574,6 +596,17 @@ function separatedProse(entry,place,pages){
   if(!rows)return [];
   let opened,cut,n=0,depth=0;
   for(const [i,{line}] of rows.entries()){
+    // When TeX discards an opening surround at the line break, nested
+    // math inside that formula must not count as independent source atoms.
+    let balance=depth,lowest=depth;
+    for(const it of line.items)if(it[0]==='m'){
+      balance+=it[1]==='on'?1:-1;
+      lowest=Math.min(lowest,balance);
+    }
+    if(lowest<0){
+      if(!i||depth||lowest!==-1)return [];
+      depth=1;
+    }
     for(const [j,it] of line.items.entries()){
       if(it[0]!=='m')continue;
       if(it[1]==='on'){
@@ -594,7 +627,8 @@ function separatedProse(entry,place,pages){
   const gap=atoms[cut.n];
   const flank=(from,to,start,end)=>{
     const text=entry.text.slice(from,to);
-    if(text.replace(/[\s\ufffc]/gu,'').length<2)return [];
+    const length=text.replace(/[\s\ufffc]/gu,'').length;
+    if(!length||length<2&&(!from||gap.start<4||gap.run.type!=='math'))return [];
     const runs=entry.runs.filter(r=>r.start>=from&&r.end<=to)
       .map(r=>({...r,start:r.start-from,end:r.end-from}));
     const owner={...entry,runs,text};
@@ -654,6 +688,21 @@ function groupedProse(source,blocks,place,pages){
   if(units.length<2)return [];
   const records=recordsFor(place,pages);
   if(!records?.length)return [];
+  // amsthm may put its empty proof square on a line by itself.
+  if(blocks.at(-1).proseEnvironment==='proof'&&records.at(-1).line.items.length===4&&
+      records.at(-1).line.items.every(it=>it[0]==='r'))records.pop();
+  // A terminal footnote can share the unit but ships its own paragraph.
+  // Exclude it only when both the superscript and the entire note agree.
+  const tail=blocks.at(-1).runs?.at(-1);
+  const note=tail?.type==='raw'&&/^\\footnote\{([^{}\\]+)\}$/u.exec(source.slice(tail.from,tail.to));
+  if(note&&records.length>1){
+    const end=records.at(-1).line.par;
+    const start=records.findLastIndex(r=>r.line.par!==end)+1;
+    const printed=rs=>rs.flatMap(r=>r.line.items).filter(i=>i[0]==='g')
+      .map(i=>String.fromCodePoint(i[2])).join('');
+    const number=/\d+$/.exec(printed(records.slice(start-1,start)))?.[0];
+    if(start>0&&number&&printed(records.slice(start))===number+note[1].replace(/\s/gu,''))records.length=start;
+  }
   const runs=[],seen=new Set();
   for(const [index,record] of records.entries()){
     const {par,unit,row,i}=record.line;
@@ -743,7 +792,47 @@ function wrappedRows(source,blocks,place,pages){
   return image.concat(placed(source,blocks.slice(1),place,copy));
 }
 
-function placed(source,blocks,place,pages,warm){
+// A separate caption shares the figure/table placement. Require the
+// generated number and all authored glyphs, and never expose the number
+// as a source range. Captions embedded in a transformed box stay opaque.
+function captionRows(source,block,place,pages,records){
+  const part=block.caption;
+  if(!records.length||!part?.runs.length)return [];
+  const entry=projection(source,block,part);
+  if(!entry.text)return [];
+  const glyphs=records[0].line.items.filter(it=>it[0]==='g'&&it[5]===records[0].line.y);
+  const title=glyphs.map(it=>String.fromCodePoint(it[2])).join('');
+  const prefix=/^(?:Figure|Fig\.?|Table|图|表)\d+(?:\.\d+)*[:.：]?/u.exec(title)?.[0];
+  if(!prefix)return [];
+  entry.hasLabel=true;
+  entry.customLabel=true;
+  const owner={proseParagraphs:[entry],inlineMath:entry.inlineMath};
+  const layout={placements:[portion(place,records)]};
+  const paragraph=paragraphFrame(layout,pages,new Map([[place.par_id,owner]])).byElement.get(part);
+  if(!paragraph)return [];
+  const first=paragraph.rows[0].glyphs[0];
+  const start=glyphs[prefix.length];
+  if(!first||!start||Math.abs(first.left*records[0].dl.page_width-start[4])>1)return [];
+  return prose(paragraph,pages);
+}
+
+// amsthm places its generated run-in label between two colour
+// operations. Exclude only that leading group from the hit map. The
+// ordinary verifier must still consume the entire remaining body.
+function labelledBody(source,block,place,pages){
+  const first=recordsFor(place,pages)?.[0];
+  if(!first)return [];
+  const {line,dl,page,index}=first;
+  const end=line.items.findIndex((it,i)=>i>0&&it[0]==='c');
+  if(line.items[0]?.[0]!=='c'||end<2||end===line.items.length-1||
+      !line.items.slice(1,end).every(it=>it[0]==='g'))return [];
+  const copy=new Map(pages),lines=dl.lines.slice();
+  lines[index]={...line,items:line.items.slice(end+1)};
+  copy.set(page,{...pages.get(page),dl:{...dl,lines}});
+  return placed(source,[block],place,copy,null,true);
+}
+
+function placed(source,blocks,place,pages,warm,unlabelled=false){
   const [block]=blocks;
   if(!warm&&blocks.length===2&&block.type==='image'&&blocks[1].type==='paragraph'&&
       source.startsWith('\\begin{wrapfigure}',block.from))return wrappedRows(source,blocks,place,pages);
@@ -759,16 +848,24 @@ function placed(source,blocks,place,pages,warm){
       r.line.items[0]?.[0]==='m'&&r.line.items.at(-1)?.[0]==='m');
     if(candidates.length===1){
       const [record]=candidates;
-      return graphic?picture(block,record):table(source,block,portion(place,candidates),record);
+      const rows=graphic?picture(block,record):table(source,block,portion(place,candidates),record);
+      if(!rows.length)return [];
+      const caption=captionRows(source,block,place,pages,records.filter(r=>r!==record));
+      return rows.concat(caption);
     }
     if(records.length>1)return [];
   }
   if(blocks.length===1&&block.type==='image')return warm?[]:picture(block,singleRecord(place,pages));
   if(blocks.length===1&&block.type==='table')return table(source,block,warm?.update??place,singleRecord(place,pages,warm));
+  if(!warm&&!unlabelled&&blocks.length===1&&block.generatedLabel){
+    const body=labelledBody(source,block,place,pages);
+    if(body.length)return body;
+  }
   const entries=blocks.flatMap(b=>(b.items??[b]).map(part=>projection(source,b,part)));
   if(!warm&&entries[0]?.unsupported){
     entries[0]=referencePrefix(source,entries[0],place,pages)??entries[0];
   }
+  if(unlabelled)entries[0].hasLabel=false;
   const math=entries.filter(e=>e.block.type==='math');
   const single=entries.length===1&&!entries[0].hasLabel;
   let owner=single?entries[0]:{proseParagraphs:entries,inlineMath:entries.some(e=>e.inlineMath)};
@@ -782,7 +879,9 @@ function placed(source,blocks,place,pages,warm){
     bindings.set(place.par_id,probe.text===null?
       {...probe,inlineMath:block.runs.some(r=>r.type==='math'),node:{type:{name:'mathBlock'}}}:probe);
     const paragraph=paragraphFrame(layout,pages,bindings,warm).byElement.get(block);
-    const box=probe.text===null?referenceBoxes(source,block,paragraph?.rows):
+    const footnote=probe.text&&run===block.runs.at(-1)&&/^\\footnote\{[^{}\\]+\}$/.test(source.slice(run.from,run.to))&&
+      paragraph?.stops&&paragraph.rows.at(-1)?.glyphs.at(-1)?.char===object;
+    const box=footnote?{run,text:object}:probe.text===null?referenceBoxes(source,block,paragraph?.rows):
       inlineBox(probe,paragraph?.rows)??(!warm&&finalCitation(source,owner,place,pages));
     if(!box)return [];
     owner=projection(source,block,block,box);
@@ -910,12 +1009,21 @@ export function nativeRows(input){
     if(duplicates.has(place.par_id)||warm&&warm.update.par_id!==place.par_id)continue;
     const blocks=groups.get(place.par_id);
     if(!blocks)continue;
-    const mapped=placed(source,blocks,place,pages,warm);
+    let region=place;
+    // article.cls emits a generated heading on its own paragraph. Strip
+    // only that native group, then require exact body glyph alignment.
+    if(!warm&&blocks.every(b=>b.proseEnvironment==='abstract')){
+      const records=recordsFor(place,pages);
+      const title=records?.[0]?.line.par;
+      if(title>0&&records[1]?.line.par>0&&records[1].line.par!==title)
+        region=portion(place,records.slice(1));
+    }
+    const mapped=placed(source,blocks,region,pages,warm);
     rows.push(...mapped);
     if(!warm&&blocks.length>1){
       const covered=new Set(mapped.map(r=>r.block));
       if(blocks.some(b=>b.type==='paragraph'&&!covered.has(b))){
-        for(const row of groupedProse(source,blocks,place,pages)){
+        for(const row of groupedProse(source,blocks,region,pages)){
           if(!covered.has(row.block))rows.push(row);
         }
       }

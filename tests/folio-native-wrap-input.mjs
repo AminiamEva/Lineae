@@ -4,6 +4,7 @@ import {launchFolio} from '../scripts/folio-native.mjs';
 import {source as sample} from '../apps/web/folio/sample.mjs';
 
 const source=String.raw`\documentclass{article}
+\newtheorem{definition}{Definition}
 \begin{document}
 First page.
 
@@ -14,6 +15,13 @@ Second page.
 Start with some text then finish with $x+y$ here.
 
 Below the changing paragraph.
+
+\begin{definition}
+An opaque definition.
+\[
+  a^2+b^2=c^2
+\]
+\end{definition}
 
 \clearpage
 Last page.
@@ -38,7 +46,7 @@ try{
       const data=canvas.getContext('2d').getImageData(0,canvas.height-height,canvas.width,height).data;
       let dark=0,hash=0;
       for(let i=0;i<data.length;i+=4){
-        if(data[i]<150)dark++;
+        if(data[i+3]&&data[i]<150)dark++;
         hash=(Math.imul(hash,31)+data[i])|0;
       }
       return [dark,hash];
@@ -68,10 +76,10 @@ try{
   assert.ok(footer[0]>0);
   const text='more ordinary text '.repeat(7);
   await page.keyboard.insertText(text);
-  await page.waitForFunction(()=>folio.layout.lockedFrom);
+  await page.waitForFunction(()=>!!folio.layout.paragraph,null,{timeout:2500});
   await page.waitForFunction(()=>events.some(([name])=>name==='LayoutUpdate'),null,{timeout:30000});
   const state=await page.evaluate(()=>({
-    events,preview:folio.layout.preview?.lines.length,live:folio.layout.liveLines?.length,
+    events,preview:folio.layout.lines.filter(l=>l.local).length,
     readOnly:document.querySelector('#input').readOnly
   }));
   console.log(state);
@@ -79,26 +87,49 @@ try{
   assert.ok(state.preview>1);
   assert.ok(state.events.some(([name,n])=>name==='PagePreview'&&n===3),'edited sheet 3 did not arrive separately');
   assert.deepEqual(await page.evaluate(()=>footer()),footer);
-  const shade=await page.evaluate(()=>{
-    const cover=document.querySelector('.rendering-sheet.has-preview');
-    const end=folio.layout.preview.lines.at(-1);
-    return {top:parseFloat(cover.style.top),bottom:end.y+end.height,
-      color:getComputedStyle(cover).backgroundColor};
+  assert.ok(await page.evaluate(()=>folio.layout.paragraph.mask.get(3).some(b=>!b.erase)));
+  assert.equal(await page.locator('.rendering-sheet:visible').count(),0);
+  // The final display has no editable row. Test the overlay pixels,
+  // not just the existence of mapped mask entries.
+  const opacity=await page.evaluate(()=>{
+    const l=folio.layout,v=l.views[2],row=v.dl.lines.at(-1);
+    const k=v.width/v.dl.page_width;
+    const canvas=document.querySelectorAll('#interactions canvas')[2];
+    const ratio=document.querySelectorAll('#sheets canvas')[2].native.ratio;
+    const alpha=(x,y)=>canvas.getContext('2d').getImageData(x*ratio,y*ratio,1,1).data[3];
+    const x=(row.x+row.w/2)*k,y=row.y*k;
+    return [alpha(x,y),alpha(x,v.height-10),l.paragraph.mask.get(3).some(b=>
+      b.y<=v.top+y&&v.top+y<=b.y+b.height)];
   });
-  assert.ok(shade.top>=shade.bottom-.1);
-  assert.match(shade.color,/0\.55/);
+  assert.deepEqual(opacity,[148,0,false]);
   await page.keyboard.type('A');
-  await page.waitForFunction(()=>folio.layout.lockedFrom);
+  await page.waitForFunction(()=>!!folio.layout.paragraph,null,{timeout:2500});
   assert.equal(await page.locator('#input').evaluate(e=>e.readOnly),false);
   await page.keyboard.type('BD');
   await page.keyboard.press('Backspace');
   await page.keyboard.type('C');
-  const expected=source.slice(0,pos)+text+'ABC'+source.slice(pos);
+  let expected=source.slice(0,pos)+text+'ABC'+source.slice(pos);
   assert.equal(await page.evaluate(()=>folio.model.source),expected);
+  const lastKey=Date.now();
   await page.evaluate(()=>release());
+  await page.waitForTimeout(1100);
+  assert.ok(await page.evaluate(()=>!!folio.layout.paragraph));
+  await page.keyboard.type('D');
+  expected=source.slice(0,pos)+text+'ABCD'+source.slice(pos);
+  const restarted=Date.now();
+  await page.waitForTimeout(2050);
+  assert.ok(Date.now()-lastKey>=3000);
+  assert.ok(await page.evaluate(()=>!!folio.layout.paragraph),'new input must restart the silence window');
+  const ime=await page.context().newCDPSession(page);
+  await ime.send('Input.imeSetComposition',{text:'shu',selectionStart:3,selectionEnd:3});
+  await page.waitForTimeout(1350);
+  assert.equal(await page.evaluate(()=>!!folio.layout.paragraph),true);
+  await ime.send('Input.imeSetComposition',{text:'',selectionStart:0,selectionEnd:0});
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(()=>!!folio.layout.paragraph),true);
   await page.waitForFunction(s=>folio.layout.phase==='converged'&&folio.layout.source===s,expected,{timeout:60000});
-  // Withhold even the paragraph event. Only the plain first paragraph
-  // may use temporary ink, with no new clickable geometry.
+  assert.ok(Date.now()-restarted>=2900);
+  // Withhold even the paragraph event past the quiet period.
   const first=expected.indexOf('page.');
   const start=await page.evaluate(pos=>{
     document.querySelector('#paper').scrollTop=0;
@@ -116,30 +147,34 @@ try{
   await page.mouse.click(...start);
   assert.equal(await page.evaluate(()=>folio.model.selection.head),first);
   await page.keyboard.insertText(text);
-  await page.waitForFunction(()=>folio.layout.lockedFrom);
+  await page.waitForFunction(()=>!!folio.layout.paragraph,null,{timeout:2500});
   const local=await page.evaluate(()=>({
-    temporary:folio.layout.preview?.keyboardOnly,lines:folio.layout.preview?.lines.length,
-    readOnly:document.querySelector('#input').readOnly,live:!!folio.layout.liveLines
+    temporary:!!folio.layout.paragraph,lines:folio.layout.lines.filter(l=>l.local).length,
+    readOnly:document.querySelector('#input').readOnly,live:folio.layout.lines.some(l=>l.local&&l.stops.length>1)
   }));
   console.log(local,errors);
   assert.equal(local.temporary,true);
   assert.ok(local.lines>1);
   assert.equal(local.readOnly,false);
-  assert.equal(local.live,false);
+  assert.equal(local.live,true);
   const dark=await page.evaluate(()=>{
     const canvas=document.querySelector('#sheets canvas');
-    const {preview,views}=folio.layout;
-    const line=preview.lines[1],ratio=canvas.native.ratio;
-    const data=canvas.getContext('2d').getImageData((line.x-views[0].left)*ratio,
+    const {lines,views}=folio.layout;
+    const line=lines.filter(l=>l.local)[1],ratio=canvas.native.ratio;
+    const data=document.querySelector('#interactions canvas').getContext('2d').getImageData((line.x-views[0].left)*ratio,
       (line.y-views[0].top)*ratio,line.width*ratio,line.height*ratio).data;
     let count=0;
-    for(let i=0;i<data.length;i+=4)if(data[i]<150)count++;
+    for(let i=0;i<data.length;i+=4)if(data[i+3]&&data[i]<150)count++;
     return count;
   });
   assert.ok(dark>20,'wrapped text missing from the paper canvas');
   await page.keyboard.type('Z');
-  await page.waitForFunction(()=>folio.layout.preview?.revision===folio.model.revision);
-  const final=expected.slice(0,first)+text+'Z'+expected.slice(first);
+  await page.waitForTimeout(3200);
+  assert.ok(await page.evaluate(()=>!!folio.layout.paragraph&&!document.querySelector('#input').readOnly));
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Next');
+  assert.ok(await page.evaluate(()=>folio.layout.paragraph&&folio.layout.lines.some(l=>l.local&&l.stops.some(s=>s.pos===folio.model.selection.head))));
+  const final=expected.slice(0,first)+text+'Z\n\nNext'+expected.slice(first);
   assert.equal(await page.evaluate(()=>folio.model.source),final);
   await page.evaluate(()=>release());
   await page.waitForFunction(s=>folio.layout.phase==='converged'&&folio.layout.source===s,final,{timeout:60000});

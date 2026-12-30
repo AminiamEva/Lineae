@@ -64,8 +64,18 @@ export function rasterPage(page,position,size,density,buffer=pdfBuffer){
   };
 }
 
-// Inspect page boxes for the complete registered mapping, but only wait
-// for the first visible sheet. The surface loads neighbours independently.
+// Prepare the whole viewport before replacing the mounted PDF. Recheck it
+// after asynchronous painting and again if publication waits for silence.
+export async function prepareViewport(views,windowRange,current){
+  while(current()){
+    const {first=0,last=first}=windowRange(views.length);
+    const missing=views.slice(first,last+1).filter(view=>view.ready===false);
+    if(!missing.length)return true;
+    await Promise.all(missing.map(view=>view.load()));
+  }
+  return false;
+}
+
 export async function pdfViews(frame,dimensions,current,signal,windowRange){
   const {bytes,registered}=await frame.getPdf();
   if(!current())return;
@@ -101,8 +111,7 @@ export async function pdfViews(frame,dimensions,current,signal,windowRange){
       }
     }
     if(mapped)for(const [i,view] of views.entries())view.dl=frame.pages.get(i+1).dl;
-    const {first=0}=windowRange(doc.numPages);
-    await views[first].load();
+    await prepareViewport(views,windowRange,()=>current()&&!closed);
     if(!current()||closed)return;
     // A formula or pointer gesture can pin the displayed revision after
     // its successor is computed. Retire that PDF only after the swap.
