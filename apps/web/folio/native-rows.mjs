@@ -509,7 +509,12 @@ function table(source,block,place,record){
       for(const c of cell.cells)Object.assign(c,box);
     }
   }
-  return rows.flatMap(row=>row.cells);
+  const result=rows.flatMap(row=>row.cells);
+  const start=line.items[0],end=line.items.at(-1);
+  if(result.length&&start?.[0]==='m'&&end?.[0]==='m'&&end[2]>start[2]){
+    result[0].grid={x:px(start[2]+dx),y:top,width:px(end[2]-start[2]),height:bottom-top};
+  }
+  return result;
 }
 
 function display(source,block,row,pages){

@@ -1,6 +1,6 @@
 import {previewStop} from './pending-ink.mjs';
 import {resizePlan} from './image-drag.mjs';
-import {nativeInk} from './native-ink.mjs';
+import {nativeInk,shadeStale} from './native-ink.mjs';
 import {measureAt} from './native-layout.mjs';
 import {drawMarks} from './paper-marks.mjs';
 import {damage} from './damage.mjs';
@@ -75,7 +75,7 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
         overlay.width=width;overlay.height=height;
       }
       if(nativeInk(canvas,overlay,sheet,ratio,state,prior)===false)return;
-      if(layout.held||!layout.paragraph&&!marks&&layout.band?.page!==sheet+1)return;
+      if(layout.held||!layout.veil&&!marks&&layout.band?.page!==sheet+1)return;
     }else if(canvas.native){overlay.width=0;canvas.native=null;prior=null;}
     const interval=page?[y,y+H]:damage(sheet,prior,state);
     if(!interval)return;
@@ -134,7 +134,7 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
             ctx.fillStyle='#393b3d';ctx.fillRect(c.x,c.y+c.height/2,c.width,1);continue;
           }
           if(node.type==='math')continue;
-          const box=layout.paragraph?.boxes.get(node);
+          const box=layout.veil?.boxes.get(node);
           if(box){
             const original=sheets.children[box.page-1],view=layout.views[box.page-1];
             if(box.width&&original?.native?.view===view){
@@ -393,8 +393,32 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
     box(mask,obj.x,obj.y,obj.width,obj.height);
     box(tile,obj.x,obj.y,obj.width,obj.height);
     tile.width=Math.ceil(obj.width*k);tile.height=Math.ceil(obj.height*k);
-    tile.getContext('2d').drawImage(page,(obj.x-(view?.left??0))*k,(obj.y-index*PITCH)*k,
-      obj.width*k,obj.height*k,0,0,tile.width,tile.height);
+    const raster=layout.veil?.boxes.get(obj.atom)??obj;
+    tile.getContext('2d').drawImage(page,(raster.x-(view?.left??0))*k,(raster.y-index*PITCH)*k,
+      raster.width*k,raster.height*k,0,0,tile.width,tile.height);
+    const shades=[];
+    // One stationary shade per mounted page for the duration of the drag.
+    // Repeated resizing already has the committed Veil's stale mask.
+    function dimFollowing(){
+      if(layout.veil||!view?.dl)return;
+      const first={page:index+1,y:obj.y,base:obj.y,block:obj.atom};
+      const draft={first,mask:new Map()};
+      for(let i=index;i<sheets.children.length;i++){
+        const sheet=sheets.children[i],v=layout.views[i];
+        if(!sheet?.native||!v?.dl||!sheet.width)continue;
+        const shade=document.createElement('canvas');
+        shade.className='resize-shade';
+        shade.width=sheet.width;shade.height=sheet.height;
+        const scale=sheet.native.ratio;
+        box(shade,v.left,i*PITCH,shade.width/scale,shade.height/scale);
+        shade.style.cssText+=';position:absolute;pointer-events:none;z-index:4';
+        const ctx=shade.getContext('2d');
+        ctx.setTransform(scale,0,0,scale,-v.left*scale,-i*PITCH*scale);
+        shadeStale(ctx,draft,v,i+1,[]);
+        shades.push(shade);
+        stack.append(shade);
+      }
+    }
     const dir=event.currentTarget.dataset.direction;
     const anchor=graphic.wrap?(graphic.wrapSide==='l'?0:1):obj.atom.centered?.5:0;
     const notify=(width,wrapWidth)=>{
@@ -404,8 +428,9 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
     return {
       move(e){
         const p=point(e);
-        if(!tile.isConnected)stack.append(mask,tile);
+        if(!tile.isConnected){dimFollowing();stack.append(mask,tile);}
         const plan=resizePlan(obj,available,p.x-start.x,p.y-start.y,dir,anchor);
+        this.plan=plan;
         box(tile,plan.x,plan.y,plan.width,plan.height);
         placeHandles(plan);
         const width=plan.ratio.toFixed(3)+'\\textwidth';
@@ -414,6 +439,7 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
       },
       close(){
         mask.remove();tile.remove();
+        for(const shade of shades)shade.remove();
         placeHandles(obj);
         notify(graphic.width,graphic.wrapWidth);
       }

@@ -1,9 +1,10 @@
+import {veilCorrection} from './veil-correction.mjs';
 import {prepareViewport} from './native-pdf.mjs';
 import {graphicEdit,graphicReplace,selectedGraphic,graphicValues} from './graphic-edit.mjs';
 import {pendingInk,withPrefix,withPreview,renderingDeadline} from './pending-ink.mjs';
 import {dragPreview} from './image-drag.mjs';
 import {createNativeSession} from './native-session.mjs';
-import {createNativeLayout,paragraphDraft,measureAt,isolatedText,echo,blockDraft,reserveField} from './native-layout.mjs';
+import {createNativeLayout,imageVeil,tableVeil,paragraphDraft,measureAt,isolatedText,echo,blockDraft,reserveField} from './native-layout.mjs';
 import {Manuscript,bounds,caret,inside,moveBlock,fields} from './model.mjs';
 import {Compositor,PITCH,nativeHit,locate} from './layout.mjs';
 import {textChange,split,remove,format,blockStyle,cellMove,tableAction,tableFirstRow,tableFit,tableOptions,tableCaption,insertObject,resizeImage,navigate,patch} from './operations.mjs';
@@ -234,13 +235,14 @@ function scheduleStrip(){
     }
   },layout.context?48:layout.preview?.keyboardOnly?32:160);
 }
+document.addEventListener('close',()=>void native?.gate.resume(),true);
 function disconnect(){
   clearTimeout(stripTimer);stripTimer=null;
   deadline.clear();
   input.readOnly=false;
   if(!native)return;
   const old=native;native=null;
-  clearTimeout(old.correction);
+  old.gate.reset();
   old.ink.close();return old.session.close().catch(()=>{});
 }
 function connect(){
@@ -253,6 +255,8 @@ function connect(){
     message(own.error.slice(0,196));reportLayout();
     if(layout?.held)blockPending(layout);
   }
+  own.gate=veilCorrection({blocked:()=>!!(composing||composition||math||cancelResize||
+    document.querySelector('dialog[open]')),fail:failed});
   async function receivePrefix(frame){
     if(own!==native||!layout?.held||layout.firstPending>frame.pages.size)return;
     try{
@@ -271,7 +275,7 @@ function connect(){
   }
   async function received(frame){
     if(own!==native||!frame.isCurrent())return;
-    if(layout?.paragraph&&layout.revision===frame.revision){
+    if(layout?.veil&&layout.revision===frame.revision){
       // Keep the same local shaping and caret coordinates even when a warm
       // packet or the first page comes back during continuous input.
       if(frame.intermediate||frame.event.event!=='LayoutUpdate')return;
@@ -299,29 +303,23 @@ function connect(){
         own.incomplete=true;reportLayout();return;
       }
       const current=()=>native===own&&frame.isCurrent()&&frame.revision===m.revision&&frame.source===m.source;
-      const publish=async()=>{
-        if(!current())return;
-        if(layout?.paragraph){
-          own.resume=publish;
-          clearTimeout(own.correction);
-          if(composing||composition)return;
-          const remaining=own.correctAfter-performance.now();
-          if(remaining>0){
-            own.correction=setTimeout(publish,remaining);
-            return;
-          }
-          try{
-            if(next.pdfBacked&&!await prepareViewport(next.views,pages.windowRange,current))return;
-          }catch(error){if(current())failed(error);return;}
-          if(!current()||composing||composition)return;
-          if(performance.now()<own.correctAfter)return publish();
-        }
-        own.resume=null;
+      const swap=()=>{
         frame.displayed();
         own.incomplete=false;own.projected=next;
         if(!cancelResize&&!composing&&!composition&&!math&&!document.querySelector('dialog[open]'))render();
       };
-      await publish();
+      if(!current())return;
+      if(!layout?.veil){swap();return;}
+      await own.gate.offer({current,swap,
+        prepare:next.pdfBacked?valid=>prepareViewport(next.views,pages.windowRange,valid):null,
+        canSwap(){
+          const veil=layout?.veil;
+          // Never trade a verified live caret or range for the nearest
+          // unrelated stop of a perfectly valid but unmapped PDF.
+          return !veil||document.body.dataset.view==='source'||[m.selection.anchor,m.selection.head].every(pos=>
+            pos<veil.from||pos>veil.to||locate(layout,pos)?.pos!==pos||locate(next,pos)?.pos===pos);
+        }
+      });
     }catch(error){if(!frame.intermediate&&frame.isCurrent())failed(error);}
   }
   own.session=createNativeSession({...runtime,attachedSnapshot:project.attachedSnapshot,language:zh?'zh':'en',onPrefix:receivePrefix,onFrame:received,onIntermediate:received,onWarm:received,onPrepare:own.ink.prime,
@@ -359,16 +357,20 @@ function compose(model){
   const base=pin?layout?.parent:native?.projected;
   if(base?.doc===model.doc&&base.revision===model.revision)return base;
   if(directInk&&base&&model===m&&!pin&&!math&&!insertingFormula&&formulaRevision?.doc!==model.doc){
-    if(model.change?.paperText){
-      let anchor=layout?.paragraph?.base??base;
+    if(model.change?.resize){
+      const preview=imageVeil(layout?.veil?.base??base,model,model.change.resize);
+      if(preview)return preview;
+    }
+    if(model.change?.paperText||model.change?.grid){
+      let anchor=layout?.veil?.base??base;
       if(layout?.source===model.change.before&&
-          (layout.prefix||layout.paragraph&&model.selection.head<layout.paragraph.from)){
+          (layout.prefix||layout.veil&&model.selection.head<layout.veil.from)){
         // Reuse only the still-verified prefix when the user moves back
         // during a burst. Keep a flat snapshot across subsequent keys.
         const {source,doc,lines,views}=layout;
         anchor={source,doc,views,lines:lines.filter(l=>!l.local)};
       }
-      const draft=paragraphDraft(anchor,model,editingBlock);
+      const draft=tableVeil(anchor,model,editingBlock)??paragraphDraft(anchor,model,editingBlock);
       if(draft)return draft;
     }
     const {part}=inside(model.doc,model.selection.head);
@@ -397,14 +399,16 @@ function render(reveal=false){
   if(composing?.nativeInput)return;
   if(composition)return paintComposition();
   formulas.begin(m.source,m.change);
-  if(native&&native.revision!==m.revision){
-    clearTimeout(native.correction);native.resume=null;
-    if(m.change?.paperText)native.correctAfter=performance.now()+3000;
-    native.revision=m.revision;native.error=null;native.incomplete=false;
-    void native.session.update({source:m.source,revision:m.revision,mainFile:project.path??'main.tex',assets:project.assets});
-  }
   const prior=layout;
   layout=compose(m);
+  if(native&&native.revision!==m.revision){
+    native.gate.reset(!!layout.veil);
+    native.revision=m.revision;native.error=null;native.incomplete=false;
+    const continuation=layout.veil&&prior?.veil&&layout.veil.base===prior.veil.base&&
+      layout.veil.from===prior.veil.from&&layout.veil.kind===prior.veil.kind&&m.change?.paperText;
+    void native.session.update({source:m.source,revision:m.revision,mainFile:project.path??'main.tex',
+      assets:project.assets,continuation});
+  }
   if(prior?.lockedFrom&&layout.held&&(prior.held===layout.held||prior.prefix)&&prior.revision===layout.revision)
     layout=prior;
   deadline.watch(layout);
@@ -480,6 +484,11 @@ function select(selection,focus=true,scroll=true){
   cm.sync(m.source,selection,scroll);
   paint(scroll);
   if(refocus)focusPaper();
+  void native?.gate.resume();
+}
+function editGrid(change){
+  if(change?.edits)change.grid=true;
+  return transact(change);
 }
 function transact(change,group='',focus=true,plainInput=false){
   if(locked())return;
@@ -498,6 +507,8 @@ function transact(change,group='',focus=true,plainInput=false){
   wordArmed=false;
   const prior=m.change;
   m.apply(change.edits,change.next,group);
+  if(m.change!==prior&&change.grid)m.change.grid=true;
+  if(change.resize&&m.change!==prior)m.change.resize=change.resize;
   if(plainInput&&m.change!==prior)m.change.paperText=true;
   active=null;math=false;affinity=1;
   if(focus)focusPaper();
@@ -641,6 +652,7 @@ function mode(name){
   if(name==='source')cm.view.focus();
   else if(name==='paper')focusPaper();
   cm.view.requestMeasure();render(true);
+  if(name==='source')void native?.gate.resume();
 }
 function insertEnvironment(name){
   if(!['align','align*','gather','multline'].includes(name)||m.selection.anchor!==m.selection.head)return;
@@ -793,15 +805,15 @@ function action(key,value){
     if(change)tableCreations++;
     return transact(change);
   }
-  if(key==='verticalFirstRow'&&typeof value==='boolean')return transact(tableFirstRow(m,value));
+  if(key==='verticalFirstRow'&&typeof value==='boolean')return editGrid(tableFirstRow(m,value));
   if(key==='tableCaption'||key==='tableCaptionEnabled'){
     const op=tableCaption(m,value);
     if(!op){protectedText();return false;}
     return transact(op);
   }
-  if(key==='fitPage'&&typeof value==='boolean')return transact(withPackages(m,tableFit(m,value,columnWidth(inside(m.doc,m.selection.head).block)),value?['array']:[]));
+  if(key==='fitPage'&&typeof value==='boolean')return editGrid(withPackages(m,tableFit(m,value,columnWidth(inside(m.doc,m.selection.head).block)),value?['array']:[]));
   if(['row','column','rowAbove','columnLeft','removeRow','removeColumn','hline','deleteTable','leftCell','centerCell','rightCell'].includes(key))
-    return transact(tableAction(m,key));
+    return editGrid(tableAction(m,key));
   if(key==='environment')return insertEnvironment(value);
   if(key==='numbered')return insertMath('numbered');
   if(key==='formula')return insertMath(false,null,value);
@@ -931,7 +943,7 @@ function paintComposition(){
 }
 input.addEventListener('compositionstart',()=>{
   composing={doc:m.doc,selection:m.selection,nativeInput:directInk&&!!layout.views};editPrefix=false;
-  if(native)clearTimeout(native.correction);
+  native?.gate.pause();
   if(composing.nativeInput)input.classList.add('preedit');
   reportLayout();
   linked.update();
@@ -965,10 +977,10 @@ input.addEventListener('compositionend',e=>{
   const valid=ownsComposition();
   if(composing?.nativeInput)deadline.clear();
   composition=null;composing=false;input.value='';
-  if(native&&layout?.paragraph)native.correctAfter=performance.now()+3000;
+  if(layout?.veil)native?.gate.activity();
   if(valid&&e.data)paperInput(e.data,'');
   else render();
-  void native?.resume?.();
+  void native?.gate.resume();
   linked.update();
 });
 function paperInput(value,group){
@@ -1125,7 +1137,7 @@ input.onkeydown=e=>{
   if(key==='Tab'){
     const change=cellMove(m,e.shiftKey?-1:1);
     e.preventDefault();
-    if(change)transact(change);
+    if(change)editGrid(change);
     else if(inside(m.doc,a).block?.type!=='table')indent(e.shiftKey);
     return;
   }
@@ -1428,7 +1440,7 @@ function resizeColumn(event,spec,top,bottom){
     cancelResize=null;
     const next=spec.at+String(value).length-(spec.to-spec.from);
     transact(patch(spec.from,spec.to,String(value),next));
-  },()=>{cancelResize=null;render();});
+  },()=>{cancelResize=null;render();void native?.gate.resume();});
 }
 for(const handle of stack.querySelectorAll('.resize-handle'))handle.onpointerdown=e=>{
   if(e.button!==0)return;
@@ -1444,11 +1456,13 @@ for(const handle of stack.querySelectorAll('.resize-handle'))handle.onpointerdow
     ()=>m===model&&m.revision===revision&&layout===base&&active===obj.atom,
     ratio=>{
       cancelResize=null;
-      transact(resizeImage(m,obj.atom,ratio));
+      const op=resizeImage(m,obj.atom,ratio);
+      if(op&&view&&preview.plan)op.resize={from,...preview.plan};
+      transact(op);
       const node=!layout.held&&layout.objects.find(c=>c.from===from)?.atom;
       if(node)select({anchor:node.from,head:node.to});
     },
-    ()=>{cancelResize=null;render();});
+    ()=>{cancelResize=null;render();void native?.gate.resume();});
 };
 const divide=percent=>document.documentElement.style.setProperty('--side',Math.max(24,Math.min(68,percent))+'%');
 $('divider').onpointerdown=e=>{e.preventDefault();tracking(e.currentTarget,e,event=>divide(100*(1-event.clientX/innerWidth)));};
@@ -1473,7 +1487,7 @@ input.onblur=()=>requestAnimationFrame(()=>paint());
 // would focus the canvas stack and swallow the first formula keystroke.
 $('math').addEventListener('mousedown',event=>event.preventDefault());
 $('math').addEventListener('focusout',()=>queueMicrotask(()=>{
-  if(math&&!formulas.paletteOpen&&!$('math').contains(document.activeElement)){math=false;active=null;render();}
+  if(math&&!formulas.paletteOpen&&!$('math').contains(document.activeElement)){math=false;active=null;render();void native?.gate.resume();}
 }));
 // A native reply may replace the layout during a popup. Bind deferred
 // actions to the authored selection, never to the canvas or its row index.

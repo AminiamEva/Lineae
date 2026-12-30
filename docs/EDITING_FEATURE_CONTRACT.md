@@ -2112,3 +2112,9 @@ tests/folio-v04.test.mjs. The block grip must stay outside the first
 column after a centered caption or a change in column width. A blank
 left-aligned row heading may use the shared edge of two or more
 verified non-spanning headings on measured rows.
+
+For the Folio Veil path, a verified single-page grid must accept cell
+typing locally before pagination completes. Preserve the active selection
+and focus on correction. A resized native image stays visible at release
+without translating the rest of the page. See [Veil](FOLIO_VEIL.md),
+tests/folio-native-grid-text.mjs and tests/folio-native-wrap-image.mjs.

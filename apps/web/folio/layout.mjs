@@ -120,6 +120,56 @@ function fitText(items,mark,size,scale){
   }
 }
 
+function dimension(value,width,scale,em){
+  const match=/^\s*(\d*\.?\d+)?\s*(\\(?:line|text|column)width|px)\s*$/.exec(value??'');
+  const px=match?+(match[1]||1)*(match[2]==='px'?scale:width):texDimension(value,em)*scale;
+  return px>0?px:0;
+}
+function tableGrid(source,block,compose,left,width,scale,fontSize){
+  const n=block.columnRanges.length,pads=[],bars=[];
+  for(let i=0;i<=n;i++){
+    const start=i?block.columnRanges[i-1].to:block.columnFrom;
+    const sep=source.slice(start,block.columnRanges[i]?.from??block.columnTo);
+    bars.push(sep.includes('|'));
+    pads.push(sep.includes('@{}')?0:6*pxPerPt*scale);
+  }
+  const prefix=source.slice(block.from,block.columnFrom-1);
+  const centered=block.centered;
+  const target=block.stretch&&/\\begin\s*\{tabularx\}\s*\{([^{}]*)\}\s*$/.exec(prefix);
+  const limit=target?Math.min(width,dimension(target[1],width,scale,fontSize)||width):width;
+  const columns=block.columnRanges.map(({from,to},i)=>{
+    const col=source.slice(from,to).replace(/^>\{[^{}]*\}\s*/,'');
+    const dim=/^[pmb]\{([^{}]+)\}$/.exec(col);
+    const fixed=dim&&dimension(dim[1],width,scale,fontSize);
+    return {natural:/^[lcr]$/.test(col),requested:fixed>0?fixed+pads[i]+pads[i+1]:0};
+  });
+  const rows=block.rows.map(row=>{
+    let index=0;
+    return row.map(part=>{
+      const start=index;
+      index+=part.colspan??1;
+      const end=index;
+      const col=columns[start],padding=pads[start]+pads[end];
+      let group;
+      if(col.natural&&end===start+1){
+        group=compose(part,Math.max(1,limit-padding));
+        for(const line of group)col.requested=Math.max(col.requested,line.width+padding,1);
+      }
+      return {part,start,end,group};
+    });
+  });
+  // Keep short intrinsic columns and literal widths. Divide the remaining
+  // measure between X columns, wrapping overlong cells when necessary.
+  let free=limit;
+  const order=columns.filter(c=>c.requested).sort((a,b)=>a.requested-b.requested);
+  const fits=columns.reduce((sum,c,i)=>sum+(c.requested||pads[i]+pads[i+1]+1),0)<=limit;
+  order.forEach((col,i)=>{col.width=fits?col.requested:Math.min(col.requested,free/(n-i));free-=col.width;});
+  const used=order.length===n?limit-free:limit;
+  const edges=[left+(centered?(width-used)/2:0)];
+  for(const col of columns)edges.push(edges.at(-1)+(col.width??free/(n-order.length)));
+  return {rows,edges,bars,pads};
+}
+
 // Cached rows never contain a source node. Their offsets are local to the
 // paragraph or block. On demand each line binds its atoms to this revision.
 class Line{
@@ -310,56 +360,46 @@ export class Compositor{
     }
     for(const [index,block] of doc.blocks.entries()){
       const start=lines.length;
-      if(block.type==='table'){
-        const n=block.align?.length??block.rows[0].length;
-        // Ordinary l/c/r columns use the widest cell. If they exceed the
-        // measure, wrap only the oversize columns within the remaining space.
-        const natural=!block.spanned&&!block.stretch&&/^[lcr|\s]+$/.test(block.columns);
-        const measured=natural?block.rows.map(row=>row.map(c=>compose(c,width-18))):null;
-        const widths=Array(n).fill(width/n);
-        if(measured){
-          const requested=Array(n).fill(42);
-          for(const row of measured)row.forEach((group,i)=>{
-            for(const line of group)requested[i]=Math.max(requested[i],line.width+18);
-          });
-          let free=width;
-          const sorted=requested.map((_,i)=>i).sort((a,b)=>requested[a]-requested[b]);
-          sorted.forEach((i,k)=>{widths[i]=Math.min(requested[i],free/(n-k));free-=widths[i];});
+      if(nativeMeasure?.field){
+        // A caption, list item or heading keeps its native generated label.
+        const part=nativeMeasure.field,heading=block.type==='heading';
+        const size=heading?['huge','Large','large','normalsize','normalsize'][block.level]:'normalsize';
+        for(const line of compose(part,width,size,heading)){
+          fit(line.height);
+          place(line,block,left,y,width);
+          y+=line.height;
         }
-        const edges=[left],bars=[];
-        widths.forEach((w,i)=>edges.push(edges[i]+w));
-        for(let i=0;i<=n;i++){
-          const start=i?block.columnRanges[i-1].to:block.columnFrom;
-          bars[i]=source.slice(start,block.columnRanges[i]?.from??block.columnTo).includes('|');
-        }
-        for(const [j,row] of block.rows.entries()){
-          let column=0;
-          const starts=row.map(c=>{const start=column;column+=c.colspan??1;return start;});
-          const cellWidth=i=>edges[starts[i]+(row[i].colspan??1)]-edges[starts[i]];
-          const groups=row.map((c,i)=>{
-            const group=measured?.[j][i];
-            const available=Math.max(1,cellWidth(i)-18);
-            return group&&group.every(l=>l.width<=available+.1)?group:compose(c,available);
+      }else if(block.type==='table'){
+        const {rows,edges,bars,pads}=tableGrid(source,block,compose,left,width,scale,fontSize);
+        for(const [j,row] of rows.entries()){
+          const groups=row.map(({part,group,start,end})=>{
+            const available=Math.max(1,edges[end]-edges[start]-pads[start]-pads[end]);
+            return group&&group.every(l=>l.width<=available+.1)?group:compose(part,available);
           });
           const gap=3*pxPerPt*scale;
           const heights=groups.map((group,i)=>group.reduce((h,l)=>h+l.height,0)+
-            (row[i].stacked?(group.length-1)*gap:0));
-          const rowHeight=4+Math.max(...heights);
+            (row[i].part.stacked?(group.length-1)*gap:0));
+          const anchors=groups.map((group,i)=>row[i].part.stacked?
+            heights[i]-group.at(-1).height+group.at(-1).ascent:group[0].ascent);
+          const baseline=Math.max(...anchors);
+          const rowHeight=4+baseline+Math.max(...heights.map((h,i)=>h-anchors[i]));
           fit(rowHeight);
-          row.forEach((part,i)=>{
-            const cx=edges[starts[i]],colWidth=cellWidth(i);
+          row.forEach(({part,start,end},i)=>{
+            const cx=edges[start],colWidth=edges[end]-cx;
             areas.push({x:cx,y,width:colWidth,height:rowHeight,part});
-            const align=part.cellAlign??block.align?.[starts[i]]??'l';
+            const align=part.cellAlign??block.align?.[start]??'l';
             const stackWidth=part.stacked?Math.max(...groups[i].map(l=>l.width)):0;
-            let cy=row.some(p=>p.stacked)?y+rowHeight-2-heights[i]:y+2;
+            let cy=y+2+baseline-anchors[i];
             for(const line of groups[i]){
-              const space=colWidth-(stackWidth||line.width);
+              const space=Math.max(0,colWidth-pads[start]-pads[end]-(stackWidth||line.width));
               const offset=stackWidth?(stackWidth-line.width)/2:0;
-              place(line,block,cx+(align==='r'?space-9:align==='c'?space/2:9)+offset,cy,colWidth);
+              place(line,block,cx+pads[start]+(align==='r'?space:align==='c'?space/2:0)+offset,cy,colWidth);
               cy+=line.height+(part.stacked?gap:0);
             }
           });
-          rules.push({edges,bars,y,height:rowHeight,top:block.rules[j],bottom:block.rules[j+1],
+          const visible=row.length+1===edges.length?null:[0,...row.map(c=>c.end)];
+          rules.push({edges:visible?visible.map(i=>edges[i]):edges,bars:visible?visible.map(i=>bars[i]):bars,
+            y,height:rowHeight,top:block.rules[j],bottom:block.rules[j+1],
             from:block.from,to:block.to});
           y+=rowHeight;
         }
@@ -400,7 +440,7 @@ export class Compositor{
         place(line,block,x,y,width);
         y+=height;
       }
-      if(block.caption){
+      if(block.caption&&!nativeMeasure?.gridOnly&&!nativeMeasure?.field){
         y+=5;
         for(const line of compose(block.caption,width)){
           fit(line.height);

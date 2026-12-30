@@ -6,7 +6,7 @@ import {PITCH} from './layout.mjs';
 // Source mappings intentionally omit opaque environments. Use physical
 // display rows for dimming only, never as evidence of editable positions.
 // A single fill keeps overlapping boxes at the same opacity.
-function shadeStale(ctx,draft,view,page,live){
+export function shadeStale(ctx,draft,view,page,live){
   const {first,mask}=draft,boxes=mask.get(page)??[];
   const k=view.scale*CSS_PER_SP,occluded=[];
   ctx.beginPath();
@@ -31,7 +31,7 @@ function shadeStale(ctx,draft,view,page,live){
       }
       // A theorem's generated run-in title precedes the first editable
       // glyph. Keep it on the clean canvas during the entire draft.
-      if(page===first.page&&first.block.generatedLabel&&Math.abs(baseline-first.base)<.1)
+      if(page===first.page&&(first.keepLabel||first.block.generatedLabel)&&Math.abs(baseline-first.base)<.1)
         left=Math.max(left,(first.x-view.left)/k);
       const x=view.left+left*k,y=baseline-line.h*k,w=(right-left)*k,h=(line.h+line.d)*k;
       ctx.rect(x-3,y-3,w+6,h+6);
@@ -57,7 +57,7 @@ export function nativeInk(canvas,overlay,sheet,ratio,state,prior){
   const back=canvas.native;
   // Neighbouring overlays carry identical stale masks for the entire
   // burst. Redraw them only when the live paragraph enters or leaves.
-  const previous=prior?.layout.paragraph,draft=layout.paragraph;
+  const previous=prior?.layout.veil,draft=layout.veil;
   const sameMask=draft&&previous?.base===draft.base&&previous.from===draft.from&&
     !previous.dirtyPages.has(sheet+1)&&!draft.dirtyPages.has(sheet+1);
   const strip=layout.preview??layout.patch;
@@ -89,9 +89,14 @@ export function nativeInk(canvas,overlay,sheet,ratio,state,prior){
   ctx.resetTransform();
   ctx.clearRect(0,0,canvas.width,canvas.height);
   ctx.setTransform(ratio,0,0,ratio,-ratio*view.left,-ratio*offset);
-  if(layout.paragraph){
+  if(layout.veil){
     const live=layout.lines.filter(row=>row.local&&row.page===sheet+1);
     shadeStale(ctx,draft,view,sheet+1,live);
+    if(draft.cover&&draft.first.page===sheet+1){
+      const {x,y,width,height}=draft.cover;
+      ctx.fillStyle='#fff';
+      ctx.fillRect(x-1,y-1,width+2,height+2);
+    }
     for(const row of live){
       ctx.fillStyle='#fff';
       ctx.fillRect(row.x-1,row.y,row.width+2,row.height);

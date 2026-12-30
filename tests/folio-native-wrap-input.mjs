@@ -5,6 +5,7 @@ import {source as sample} from '../apps/web/folio/sample.mjs';
 
 const source=String.raw`\documentclass{article}
 \newtheorem{definition}{Definition}
+\newenvironment{opaqueexample}{\begin{definition}}{\end{definition}}
 \begin{document}
 First page.
 
@@ -16,12 +17,12 @@ Start with some text then finish with $x+y$ here.
 
 Below the changing paragraph.
 
-\begin{definition}
+\begin{opaqueexample}
 An opaque definition.
 \[
   a^2+b^2=c^2
 \]
-\end{definition}
+\end{opaqueexample}
 
 \clearpage
 Last page.

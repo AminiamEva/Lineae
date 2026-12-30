@@ -78,13 +78,29 @@ try{
   await ready();
   for(const [needle,offset] of [['对象',1],['蓝色',1],['3 & 3',4],['次数',1]]){
     await hit(needle,offset);
+    const sheet=()=>page.locator('#sheets canvas').first().evaluate(c=>c.toDataURL());
+    const before=await sheet();
+    const start=await page.evaluate(()=>performance.now());
     await page.keyboard.insertText('A');
     const at=grids.indexOf(needle)+offset;
     assert.equal(await current(),grids.slice(0,at)+'A'+grids.slice(at));
+    assert.ok(await page.evaluate(()=>folio.layout.veil?.kind==='table'&&
+      folio.layout.lines.some(l=>l.local)&&!folio.layout.lockedFrom&&document.activeElement.id==='input'));
+    assert.equal(await sheet(),before);
+    const caret=await selection();
     await ready();
+    assert.ok(await page.evaluate(t=>performance.now()-t>=2990,start));
+    assert.deepEqual(await selection(),caret);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'input');
     await hit(needle.slice(0,offset)+'A',offset);
     await history('Control+z',grids);
   }
+  await hit('一组数据',2);
+  await page.keyboard.insertText('新');
+  assert.equal(await current(),grids.replace('一组数据','一组新数据'));
+  assert.equal(await page.evaluate(()=>folio.layout.veil?.kind),'caption');
+  await ready();
+  await history('Control+z',grids);
   console.log('Padded and spanning cells preserve source through reflow, re-entry and undo');
 }catch(error){
   console.log(await page.evaluate(()=>[folio.layout.phase,document.querySelector('#typesetter').title,folio.layout.lines.length,document.querySelector('#message').textContent,document.querySelector('#typesetter').textContent]));

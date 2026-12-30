@@ -100,8 +100,13 @@ try{
       await page.mouse.down();
       await page.mouse.move(box.x-22,box.y,{steps:5});
       assert.equal(await current(),wrapped);
+      assert.ok(await page.locator('.resize-shade').count()>0);
       assert.ok(await frame()===before,'drag changed native pixels');
       await page.mouse.up();
+      assert.equal(await page.locator('.resize-shade').count(),0);
+      assert.equal(await page.evaluate(()=>folio.layout.veil?.kind),'image');
+      assert.equal(await page.locator('.resize-handle:visible').count(),8);
+      assert.ok(await frame()===before,'resize release replaced native pixels too early');
       await ready();
       const resized=await current();
       assert.notEqual(resized,wrapped);

@@ -194,7 +194,15 @@ try{
   const {frame:lost}=await open('lost');
   await page.mouse.click(...point);
   await page.keyboard.insertText('X');
+  // The final PDF has deliberately unusable geometry. It may not steal
+  // an active paper caret, even after the quiet interval has elapsed.
+  await lost.waitForFunction(()=>folio.layout.veil&&folio.layout.revision===1);
+  await lost.waitForTimeout(3200);
+  assert.deepEqual(await lost.evaluate(()=>[folio.layout.veil?.kind,document.activeElement.id,
+    folio.model.selection.head]),['paragraph','input',offset+1]);
+  await page.evaluate(()=>client.command('mode','source'));
   await lost.waitForFunction(()=>folio.layout.pdfBacked&&folio.layout.revision===1);
+  await page.evaluate(()=>client.command('mode','paper'));
   assert.equal(await lost.evaluate(()=>folio.layout.lines.length),0);
   await page.evaluate(()=>client.command('focus'));
   await page.keyboard.insertText('Y');

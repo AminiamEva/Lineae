@@ -137,6 +137,13 @@ export function createNativeSession(options={}){
   const available=typeof invoke==='function'&&!!(options.invoke||host||windowOwner);
   let session=null,wanted=null,sent=null,current=null,working=null,unlisten=null;
   let stopped=false,closing=null;
+  // Throttle only verified local continuations. A pending job already
+  // invalidates all earlier frames, including registered PDF exports.
+  let dispatchTimer=null,lastDispatch=-Infinity;
+  function cancelDispatch(){
+    if(dispatchTimer!==null)clearTimeout(dispatchTimer);
+    dispatchTimer=null;
+  }
 
   function fail(reason,job=wanted){
     if(closing||job!==wanted)return;
@@ -146,6 +153,7 @@ export function createNativeSession(options={}){
     onError(typeof reason==='string'?problem('native_tex',reason):reason,job?.revision);
   }
   function terminal(reason){
+    cancelDispatch();
     stopped=true;
     fail(reason);
   }
@@ -373,7 +381,7 @@ export function createNativeSession(options={}){
     void poll(ctx);
   }
 
-  function update({source,revision,mainFile='main.tex',assets,files,spanPaths=[mainFile]}){
+  function update({source,revision,mainFile='main.tex',assets,files,spanPaths=[mainFile],continuation=false}){
     if(!available){onStatus('unavailable',revision);return Promise.resolve(null);}
     if(stopped||revision<wanted?.revision)return Promise.resolve(null);
     if(!integer(revision)||typeof source!=='string')throw TypeError('Expected document source and revision.');
@@ -386,15 +394,29 @@ export function createNativeSession(options={}){
     job.promise=new Promise(resolve=>{job.finish=value=>{job.done=true;resolve(value);};});
     wanted=job;
     onStatus(session?'updating':'opening',revision);
+    cancelDispatch();
+    const now=performance.now();
+    const delay=continuation&&session?Math.min(180,lastDispatch+800-now):0;
+    if(delay>0){
+      dispatchTimer=setTimeout(()=>{
+        if(stopped||job!==wanted)return;
+        dispatchTimer=null;
+        dispatch();
+      },delay);
+    }else dispatch();
+    return job.promise;
+  }
+
+  function dispatch(){
     if(!working)working=Promise.resolve().then(async()=>{
       try{
-        while(!stopped&&sent!==wanted){
+        while(!stopped&&sent!==wanted&&dispatchTimer===null){
           sent=wanted;
+          lastDispatch=performance.now();
           try{await send(sent);}catch(reason){fail(reason,sent);}
         }
       }finally{working=null;}
     });
-    return job.promise;
   }
 
   async function readPdf(saved,preferRegistered){
@@ -429,6 +451,7 @@ export function createNativeSession(options={}){
   }
   function close(){
     if(!closing){
+      cancelDispatch();
       stopped=true;current=null;
       wanted?.finish(null);
       const id=session?.id;

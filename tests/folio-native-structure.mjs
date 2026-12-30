@@ -118,6 +118,10 @@ try{
   await replay(source,pasted);
   console.log('Natural spaces, backspace, escaped paste and exact undo/redo');
   await hit('first mode',3);
+  await page.keyboard.insertText('a');
+  assert.equal(await page.evaluate(()=>folio.layout.veil?.kind),'item');
+  await history('Control+z',source);
+  await hit('first mode',3);
   await press('Enter');
   const list=source.replace('first mode','fir\n\\item st mode');
   assert.equal(await current(),list);
@@ -132,7 +136,9 @@ try{
   const selected=await selection();
   assert.equal(source.slice(selected.anchor,selected.head),'$2L$');
   await press('Shift+Tab');await press('ArrowLeft');
-  await action('column');await ready();
+  await action('column');
+  assert.equal(await page.evaluate(()=>folio.layout.veil?.kind),'table');
+  await ready();
   const expanded=await current();
   assert.ok(expanded.includes('{lccc}'));
   assert.equal(await page.evaluate(()=>folio.layout.lines.filter(l=>l.block.type==='table').length),16);

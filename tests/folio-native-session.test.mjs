@@ -519,3 +519,35 @@ test('editing a displayed intermediate pass retains its warm context without pro
   assert.ok(!f.warm[0].isCurrent());
   await f.session.close();
 });
+
+test('Veil invalidates old PDFs immediately and dispatches just the latest continuation',async()=>{
+  const sent=[];
+  const f=fixture({native_tex_update:({source})=>{
+    sent.push(source);
+    const version=sent.length+1;
+    f.push(layout(version));
+    return ack(version);
+  }});
+  const edit=revision=>f.session.update({...source(revision),continuation:true});
+  try{
+    const initial=await f.session.update(source(1));
+    const second=edit(2);
+    assert.equal(initial.isCurrent(),false);
+    await assert.rejects(f.session.exportPdf(1),{code:'revision_mismatch'});
+    await new Promise(resolve=>setTimeout(resolve,10));
+    assert.deepEqual(sent,[]);
+    const latest=edit(3);
+    assert.equal(await second,null);
+    assert.equal((await latest).revision,3);
+    assert.deepEqual(sent,['Revision 3']);
+    const pending=edit(4);
+    const immediate=f.session.update(source(5));
+    assert.equal(await pending,null);
+    assert.equal((await immediate).revision,5);
+    assert.deepEqual(sent,['Revision 3','Revision 5']);
+    const closing=edit(6);
+    await f.session.close();
+    assert.equal(await closing,null);
+    assert.deepEqual(sent,['Revision 3','Revision 5']);
+  }finally{await f.session.close();}
+});

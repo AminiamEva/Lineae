@@ -73,7 +73,7 @@ try{
     await ready(source);
   }
   let expected=source;
-  for(const needle of ['摘要正文','定义正文','文字说明','证明正文']){
+  for(const needle of ['摘要正文','示例','定义正文','文字说明','证明正文']){
     const pos=expected.indexOf(needle);
     const point=await page.evaluate(pos=>{
       const line=folio.layout.lines.find(l=>l.cells.some(c=>c.from===pos));
