@@ -1,3 +1,4 @@
+import {displayLifetime} from './native-residency.mjs';
 import {pdfBuffer} from '../src/typesetting/rtex/pdf.mjs';
 import {SP_PER_BP} from '../src/typesetting/rtex/page-pixels.mjs';
 import {W,H} from './layout.mjs';
@@ -115,12 +116,7 @@ export async function pdfViews(frame,dimensions,current,signal,windowRange){
     if(!current()||closed)return;
     // A formula or pointer gesture can pin the displayed revision after
     // its successor is computed. Retire that PDF only after the swap.
-    let mounted=false,retired=false;
-    const cache={
-      mount(){mounted=true;},
-      unmount(){mounted=false;if(retired)close();},
-      retire(){retired=true;if(!mounted)close();}
-    };
+    const cache=displayLifetime(close);
     for(const view of views)view.cache=cache;
     retained=true;
     return {views,mapped,close,retire:cache.retire};

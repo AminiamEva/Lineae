@@ -84,17 +84,23 @@ async function png(key,color){
   },color);
   const [chooser]=await Promise.all([page.waitForEvent('filechooser',{timeout:5000}),action(key)]);
   await chooser.setFiles({name:'modes.png',mimeType:'image/png',buffer:Buffer.from(bytes,'base64')});
+  if(key==='replace'){
+    await page.waitForFunction(()=>folio.layout.veil?.asset&&folio.layout.veil.imageVersion>0,null,{timeout:2500});
+    assert.deepEqual(await imageColor('modes-3.png',true),[55,130,34,255]);
+    assert.deepEqual(await imageColor('modes-3.png'),[239,18,52,255]);
+  }
   await ready();
 }
-async function imageColor(path){
-  return page.evaluate(path=>{
+async function imageColor(path,overlay=false){
+  return page.evaluate(({path,overlay})=>{
     const image=folio.layout.objects.find(c=>c.atom.path===path);
     if(!image)throw Error('Image without native position: '+path);
     const [sheet]=document.querySelectorAll('#sheets canvas');
     const view=folio.layout.views[0],k=sheet.width/view.width;
-    return Array.from(sheet.native.bitmap.getContext('2d').getImageData((image.x+image.width*.5-view.left)*k,
+    const canvas=overlay?document.querySelector('#interactions canvas'):sheet.native.bitmap;
+    return Array.from(canvas.getContext('2d').getImageData((image.x+image.width*.5-view.left)*k,
       (image.y+image.height*.5)*k,1,1).data);
-  },path);
+  },{path,overlay});
 }
 try{
   await ready();

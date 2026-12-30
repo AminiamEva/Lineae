@@ -1,4 +1,4 @@
-import {wrapEnvironmentParts,imageWidthPattern,parseGraphicsOptions,serializeGraphicsCommand} from '../latex/images.mjs';
+import {imageBoxGeometry,wrapEnvironmentParts,imageWidthPattern,parseGraphicsOptions,serializeGraphicsCommand} from '../latex/images.mjs';
 
 function wrapInfo(source,node){
   if(!source.startsWith('\\begin{wrapfigure}',node.from))return;
@@ -134,4 +134,25 @@ export function graphicValues(source,node){
   const wrap=wrapInfo(source,node);
   return {path:node.path,width,height,scale,keepAspect,...floatValues(source,node),...(wrap?{wrap:true,wrapSide:wrap.position.toLowerCase(),
     wrapWidth:wrap.width,wrapOverhang:wrap.overhang,wrapLines:wrap.lines}:{})};
+}
+
+// Compare two option sets against one intrinsic size. Anchor the resulting
+// ratio to the clean rtex rectangle so repeated ribbon edits cannot drift.
+export function graphicPreview(before,oldNode,source,node,raster,{natural,available}){
+  if(!(natural?.width>0&&natural.height>0&&available>0))return;
+  const context={textwidth:available,linewidth:available,columnwidth:available};
+  function measure(text,block){
+    const raw=block.optionsFrom==null?'':text.slice(block.optionsFrom,block.optionsTo);
+    const attrs=parseGraphicsOptions(raw);
+    if(attrs.graphicsOptions.some(o=>!['width','height','scale','keepaspectratio'].includes(o.key)))return;
+    const box=imageBoxGeometry(attrs,natural,context);
+    if(box.complete&&box.width>0&&box.height>0)return box;
+  }
+  const old=measure(before,oldNode),next=measure(source,node);
+  if(!old||!next)return;
+  const width=raster.width*next.width/old.width,height=raster.height*next.height/old.height;
+  if(![width,height].every(value=>Number.isFinite(value)&&value>0))return;
+  const wrap=wrapInfo(source,node);
+  const anchor=wrap?(wrap.position.toLowerCase()==='l'?0:1):node.centered?.5:0;
+  return {x:raster.x+(raster.width-width)*anchor,y:raster.y,width,height};
 }

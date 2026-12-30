@@ -154,6 +154,20 @@ try{
   assert.equal(await frame.evaluate(()=>folio.model.selection.head),offset);
   await page.keyboard.insertText('X');
   await page.waitForFunction(()=>window.delayed);
+  // Evict the raster underneath the live paragraph. Simulate returning
+  // from another page with PDF.js still painting the backing page.
+  await frame.evaluate(()=>{
+    const view=folio.layout.views[0],load=view.load;
+    view.release();
+    view.load=()=>new Promise(resolve=>{window.refill=()=>{view.load=load;resolve(load());};});
+    const canvas=document.querySelector('#sheets canvas');
+    canvas.state=null;canvas.native=null;
+    document.querySelector('#paper').dispatchEvent(new Event('scroll'));
+  });
+  assert.equal(await frame.locator('.loading-sheet').count(),0);
+  assert.ok(await frame.evaluate(()=>document.querySelector('#sheets canvas').native.cold));
+  await frame.evaluate(()=>refill());
+  await frame.waitForFunction(()=>document.querySelector('#sheets canvas').native?.cold===false);
   // Holding the PDF beyond both deadlines must leave the draft live.
   await page.waitForTimeout(3200);
   assert.ok(await frame.evaluate(()=>folio.layout.paragraph&&!document.querySelector('#input').readOnly&&

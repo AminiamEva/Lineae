@@ -62,7 +62,10 @@ export function nativeInk(canvas,overlay,sheet,ratio,state,prior){
     !previous.dirtyPages.has(sheet+1)&&!draft.dirtyPages.has(sheet+1);
   const strip=layout.preview??layout.patch;
   const preview=strip?.page===sheet+1?strip:null;
-  if(back?.view!==view||back.ratio!==ratio||back.preview!==preview){
+  // A temporary sheet can enter the viewport before PDF.js has refilled
+  // its raster. Never call draw() on a cold page or cache blank ink as final.
+  const cold=view.ready===false;
+  if(back?.view!==view||back.ratio!==ratio||back.preview!==preview||back.cold&&!cold){
     // The visible page is itself the clean raster. Never write UI ink here.
     const base=canvas.getContext('2d');
     base.save();
@@ -75,15 +78,15 @@ export function nativeInk(canvas,overlay,sheet,ratio,state,prior){
         next.left<=old.left&&next.left+next.width>=old.left+old.width);
       if(back?.view!==view||back.ratio!==ratio||!covered){
         base.fillStyle='#fff';base.fillRect(0,0,canvas.width,canvas.height);
-        view.draw(base,ratio);
+        if(!cold)view.draw(base,ratio);
       }
       preview?.draw(base,ratio);
     }finally{base.restore();}
-    canvas.native={view,bitmap:canvas,ratio,preview};
+    canvas.native={view,bitmap:canvas,ratio,preview,cold};
     view.prefetch?.();
   }else if(prior&&a===b&&prior.selection.anchor===prior.selection.head&&
     !active&&!prior.active&&prior.marks===marks&&prior.layout.field===layout.field&&
-    (sameMask||previous===draft)&&prior.layout.echo===layout.echo&&prior.layout.band===layout.band&&
+    (sameMask||previous===draft)&&prior.layout.echo===layout.echo&&
     (!marks||prior.layout===layout))return false;
   const ctx=overlay.getContext('2d');
   ctx.resetTransform();
@@ -92,8 +95,9 @@ export function nativeInk(canvas,overlay,sheet,ratio,state,prior){
   if(layout.veil){
     const live=layout.lines.filter(row=>row.local&&row.page===sheet+1);
     shadeStale(ctx,draft,view,sheet+1,live);
-    if(draft.cover&&draft.first.page===sheet+1){
-      const {x,y,width,height}=draft.cover;
+    const cover=draft.covers?.get(sheet+1);
+    if(cover){
+      const {x,y,width,height}=cover;
       ctx.fillStyle='#fff';
       ctx.fillRect(x-1,y-1,width+2,height+2);
     }
@@ -101,19 +105,6 @@ export function nativeInk(canvas,overlay,sheet,ratio,state,prior){
       ctx.fillStyle='#fff';
       ctx.fillRect(row.x-1,row.y,row.width+2,row.height);
     }
-  }
-  const band=layout.band;
-  if(band?.page===sheet+1){
-    const {top,bottom,shift}=band;
-    const y=Math.ceil((bottom-offset)*ratio);
-    const dy=Math.round(shift*ratio);
-    const start=top===bottom?y:Math.floor((top-offset)*ratio);
-    ctx.save();ctx.resetTransform();
-    ctx.fillStyle='white';ctx.fillRect(0,start,canvas.width,canvas.height-start);
-    if(y<canvas.height)ctx.drawImage(canvas,0,y,canvas.width,canvas.height-y,
-      0,y+dy,canvas.width,canvas.height-y);
-    band.draw?.(ctx,ratio);
-    ctx.restore();
   }
   const e=layout.echo;
   if(e&&e.row.page===sheet+1){

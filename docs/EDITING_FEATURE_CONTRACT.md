@@ -2118,3 +2118,10 @@ typing locally before pagination completes. Preserve the active selection
 and focus on correction. A resized native image stays visible at release
 without translating the rest of the page. See [Veil](FOLIO_VEIL.md),
 tests/folio-native-grid-text.mjs and tests/folio-native-wrap-image.mjs.
+
+While a verified Veil is active, structural placeholders and image previews
+must leave the original footer and downstream ink in place. Editing an
+earlier verified block must retain both edits in source. Undo to the exact
+backing source may reuse it with fresh object bindings. Rows that outgrow
+a mapped grid can continue on temporary sheets with matching hit areas.
+See tests/folio-veil-layout.test.mjs and tests/folio-native-structure.mjs.

@@ -11,7 +11,7 @@ const grids=String.raw`\documentclass[fontset=fandol]{ctexart}
 \caption{一组数据}\label{tab:a}
 \begin{tabular}{@{}lcc@{}}
 \toprule
-类型 & 数值 & 备注\\
+类型 & 数值 & \verb|Note|\\
 \midrule
 蓝色 $x^2$ & 3 & 3\\
 \bottomrule
@@ -86,6 +86,8 @@ try{
     assert.equal(await current(),grids.slice(0,at)+'A'+grids.slice(at));
     assert.ok(await page.evaluate(()=>folio.layout.veil?.kind==='table'&&
       folio.layout.lines.some(l=>l.local)&&!folio.layout.lockedFrom&&document.activeElement.id==='input'));
+    if(needle==='蓝色')assert.ok(await page.evaluate(()=>[...folio.layout.veil.boxes.keys()]
+      .some(run=>folio.model.source.slice(run.from,run.to)==='\\verb|Note|')));
     assert.equal(await sheet(),before);
     const caret=await selection();
     await ready();
@@ -100,6 +102,28 @@ try{
   assert.equal(await current(),grids.replace('一组数据','一组新数据'));
   assert.equal(await page.evaluate(()=>folio.layout.veil?.kind),'caption');
   await ready();
+  await history('Control+z',grids);
+  await hit('蓝色',1);
+  await page.keyboard.insertText('甲');
+  await press('Control+z');
+  assert.equal(await current(),grids);
+  assert.ok(await page.evaluate(()=>folio.layout.restored&&!folio.layout.held));
+  await press('Control+y');
+  assert.equal(await current(),grids.replace('蓝色','蓝甲色'));
+  assert.equal(await page.evaluate(()=>folio.layout.veil?.kind),'table');
+  await history('Control+z',grids);
+  // Force a parse of the full document, then type upstream while the
+  // second table is still waiting for the quiet window.
+  await hit('对象',1);
+  await page.keyboard.insertText('甲');
+  assert.equal(await page.evaluate(()=>folio.layout.veil?.kind),'table');
+  await hit('蓝色',1);
+  await page.keyboard.insertText('乙');
+  const both=grids.replace('对象','对甲象').replace('蓝色','蓝乙色');
+  assert.equal(await current(),both);
+  assert.equal(await page.evaluate(()=>folio.layout.veil?.kind),'table');
+  await ready();
+  await history('Control+z',grids.replace('对象','对甲象'));
   await history('Control+z',grids);
   console.log('Padded and spanning cells preserve source through reflow, re-entry and undo');
 }catch(error){

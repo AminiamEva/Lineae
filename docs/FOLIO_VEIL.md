@@ -1,4 +1,4 @@
-# Folio Veil 实施计划
+# Folio Veil 架构与验收
 
 ## 基底和取舍
 
@@ -15,8 +15,47 @@
 5. 首次写入即向 rtex 请求排版。同一块连续输入时，文档版本、源码及旧 PDF 失效状态同步更新，仅将后台发包推迟至输入停顿 180 ms 或距上次发送 800 ms，取先到者。正在等待原生应答时只保留最新任务。关闭文档和撤销可以取消等待。
 6. 缺少可信边界时继续采用原有等待机制。不能把不可验证的宏或图片映射为可写文本。
 
-## 分阶段验收
+## 模块边界
 
-- 首批覆盖正文、已定位的单页表格文字及单图缩放。检验连续编辑、重复数字、中文混排、撤销、跨列表头、底图不变和校正后继续输入。见 tests/folio-native-grid-text.mjs、tests/folio-native-wrap-image.mjs 和 tests/folio-native-prose.mjs。
-- 下一批覆盖跨页表格、超出页边界的增长、无法取得原生外框的结构操作以及同时存在多个未校正块。需要以块为单位维护版本和坐标关系，不能以旧页命中推测目标。
-- 后续单独验证原生排版调度、桌面镜像同步和大文档延迟。局部反馈更快不表示全文编译已提速。功能对齐仍以 EDITING_FEATURE_CONTRACT.md 为准。
+| 模块 | 职责 |
+| --- | --- |
+| native-session.mjs | 接收最新文档版本，使上一版排版和导出立即失效，合并连续输入请求 |
+| native-layout.mjs、native-rows.mjs | 接受 rtex 帧，核对源码与原生行、表格外框和图片的对应关系 |
+| native-geometry.mjs | 组装页面命中区域，重新绑定当前文档节点 |
+| veil-layout.mjs | 从已验证的原生块生成正文、表格、图片和结构占位的临时布局 |
+| native-ink.mjs、surface.mjs | 保留底图，按块淡化、遮盖和绘制交互层，管理可视区和前后一页 |
+| native-residency.mjs | 原生图片资源及 PDF 被替换后，等已挂载的画面卸载再释放 |
+| veil-correction.mjs | 管理静默期、交互阻塞和异步准备，提交前重新验证版本、选区和焦点 |
+
+后续的代码应遵守以下条件。
+
+- 表格重新解析会改变所有节点的对象标识。向前切换块时按未修改的源码前缀重新绑定，不能靠相同的文字内容匹配。上一个未校正块的编辑仍在源码中，其画面可能暂时显示淡化的旧版。
+- 有原生外框的普通表格可在编辑期间将溢出的完整行临时放在下一页。行、规则线、单元格命中区域和光标使用同一个位移。最终由 TeX 决定整体浮动。原生 longtable、单行高于整页、没有可靠边界的单元格仍不保证局部编辑。
+- 图片拖动、属性栏改尺寸和已解码位图的替换使用同一个原生锚点。不要对上一次预览重复采样。新插入的外部资源、复杂旋转及裁切仍可能等待正式排版。
+- MathLive 负责活动公式。结构占位或公式升格时，后面的内容只淡化，禁止平移原生页脚。旧 PDF 在滚动中重新加载时，已验证的临时文字仍可绘制和点击。
+- 完全撤销到同一份源码时可以复用原生背板，须重新绑定当前节点。相同外观不能证明源码相同。只有正式收敛且版本匹配的 PDF 能导出。
+
+## R8 本地验证
+
+使用本地 cohomology 文档和真实 rtex，在无头 Chromium 中通过 insertText 逐字提交中文，每次提交后等待约 55 ms。测量从 beforeinput 到下一个 requestAnimationFrame 回调。此指标不包含系统输入法选词、显示器实际呈现或 WebView2 桌面负载。末次输入循环结束至正式画面收敛包含静默时间。单次运行数据供排查回归使用。
+
+| 位置 | 字符数 | 后台更新 | 下一帧中位数 | P95 | 最大值 | 正式收敛 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 中文正文 | 44 | 5 | 10 ms | 17 ms | 49 ms | 3.52 s |
+| 含交叉引用的正文 | 36 | 4 | 11 ms | 16 ms | 34 ms | 4.97 s |
+| 表格单元格 | 8 | 1 | 12 ms | 42 ms | 42 ms | 6.86 s |
+
+另测两张表中的重复数字、中文、跨列表头、收敛后重新点击及撤销。私人文档和运行日志不进入仓库。尚未证明与 TexPile 等速、所有宏包均可编辑，或所有桌面机型具备相同延迟。
+
+## 后续交接
+
+继续使用 codex/folio-v2 和草稿 PR #308。保持 v0.4 的布局和 Beta 开关。先读 EDITING_FEATURE_CONTRACT.md，按第 5、6、10、11、12、13 节逐项验证表格、图片、工具栏、右键菜单、快捷键及撤销，记录操作、期望源码、实际源码、断言位置。优先补缺失的命令绑定和回归用例。涉及原生坐标缺失或无法验证的宏时，提供最小 TeX 样例和失败步骤，不要给未知内容伪造命中区域。不要通过放宽已有断言解决测试失败。
+
+构建运行 npm run build 和 npm run build:folio。使用 node --test --test-concurrency=3 tests/folio*.test.mjs 快速验证。随后按需运行以下脚本。真实模式须使用可用的 rtex 和 TeX 资源目录。
+
+- tests/folio-native-grid-text.mjs 验证表格输入、原样文本、跨表跳转、撤销及重做。
+- tests/folio-native-structure.mjs 验证结构操作和图片替换前后两层的像素。
+- tests/folio-native-wrap-image.mjs、tests/folio-native-wrap-input.mjs 验证拖动与连续输入。
+- tests/folio-native-pdf-browser.mjs 验证被回收的页面、迟到的 PDF 和丢失映射时的焦点。
+- tests/folio-desktop-browser.mjs --native --ribbon 和 tests/folio-ime-browser.mjs --native 验证外壳与输入法。
+- tests/folio-context-browser.mjs、tests/folio-commands-browser.mjs 验证独立界面的菜单和命令。这些结果不能代替桌面原生模式验收。

@@ -373,7 +373,13 @@ export async function verifyRibbon({page,surface,button,input,native}){
     await mkdir('test-results',{recursive:true});
     await writeFile('test-results/folio-v04-'+(native?'native':'draft')+'.json',JSON.stringify(states,null,2)+'\n');
   }
+  const handles=frame.locator('.resize-handle:visible');
   await width.fill('0.42');
+  if(native){
+    assert.equal(await handles.count(),8);
+    assert.equal(await frame.locator('.rendering-sheet').count(),0);
+    assert.ok(await width.evaluate(el=>document.activeElement===el));
+  }
   const syncedHeight=await height.inputValue(),syncedHeightUnit=await heightUnit.inputValue();
   const syncedScale=String(Number(await scale.inputValue())/100);
   assert.ok(syncedHeight&&syncedScale!=='1','loaded bitmap metrics drive aspect-ratio synchronization');

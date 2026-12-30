@@ -4,7 +4,9 @@ import {graphicEdit,graphicReplace,selectedGraphic,graphicValues} from './graphi
 import {pendingInk,withPrefix,withPreview,renderingDeadline} from './pending-ink.mjs';
 import {dragPreview} from './image-drag.mjs';
 import {createNativeSession} from './native-session.mjs';
-import {createNativeLayout,imageVeil,tableVeil,paragraphDraft,measureAt,isolatedText,echo,blockDraft,reserveField} from './native-layout.mjs';
+import {composeVeil,structuralVeil} from './veil-layout.mjs';
+import {measureAt} from './native-geometry.mjs';
+import {createNativeLayout,isolatedText,echo,reserveField} from './native-layout.mjs';
 import {Manuscript,bounds,caret,inside,moveBlock,fields} from './model.mjs';
 import {Compositor,PITCH,nativeHit,locate} from './layout.mjs';
 import {textChange,split,remove,format,blockStyle,cellMove,tableAction,tableFirstRow,tableFit,tableOptions,tableCaption,insertObject,resizeImage,navigate,patch} from './operations.mjs';
@@ -357,22 +359,8 @@ function compose(model){
   const base=pin?layout?.parent:native?.projected;
   if(base?.doc===model.doc&&base.revision===model.revision)return base;
   if(directInk&&base&&model===m&&!pin&&!math&&!insertingFormula&&formulaRevision?.doc!==model.doc){
-    if(model.change?.resize){
-      const preview=imageVeil(layout?.veil?.base??base,model,model.change.resize);
-      if(preview)return preview;
-    }
-    if(model.change?.paperText||model.change?.grid){
-      let anchor=layout?.veil?.base??base;
-      if(layout?.source===model.change.before&&
-          (layout.prefix||layout.veil&&model.selection.head<layout.veil.from)){
-        // Reuse only the still-verified prefix when the user moves back
-        // during a burst. Keep a flat snapshot across subsequent keys.
-        const {source,doc,lines,views}=layout;
-        anchor={source,doc,views,lines:lines.filter(l=>!l.local)};
-      }
-      const draft=tableVeil(anchor,model,editingBlock)??paragraphDraft(anchor,model,editingBlock);
-      if(draft)return draft;
-    }
+    const draft=composeVeil(base,layout,model,editingBlock);
+    if(draft)return draft;
     const {part}=inside(model.doc,model.selection.head);
     // TeX may have no physical caret for a newly inserted placeholder.
     if(!part?.stacked&&!part?.emptyTo&&part?.runs?.length!==0)
@@ -383,7 +371,7 @@ function compose(model){
     const inline=echo(anchor,model,(block,measure)=>
       editingBlock.layout(model.source,{...model.doc,blocks:[block]},measure));
     if(inline)return inline;
-    const provisional=blockDraft(anchor,model,editingBlock);
+    const provisional=structuralVeil(anchor,model,editingBlock);
     if(provisional&&!provisional.objects.some(c=>c.local&&c.atom.type==='raw'&&!c.code))return provisional;
   }
   // Opaque objects own just their source ranges. An unavailable TeX session
@@ -414,7 +402,7 @@ function render(reveal=false){
   deadline.watch(layout);
   scheduleStrip();
   context.refresh(layout);
-  if(math&&active&&layout.views&&!layout.band){
+  if(math&&active&&layout.views){
     const dim=formulas.measure(active,m.source.slice(active.bodyFrom,active.bodyTo),layout.fontSize);
     layout=reserveField(layout,active,dim);
   }
@@ -486,8 +474,8 @@ function select(selection,focus=true,scroll=true){
   if(refocus)focusPaper();
   void native?.gate.resume();
 }
-function editGrid(change){
-  if(change?.edits)change.grid=true;
+function editLocal(change){
+  if(change?.edits)change.localEdit=true;
   return transact(change);
 }
 function transact(change,group='',focus=true,plainInput=false){
@@ -507,7 +495,7 @@ function transact(change,group='',focus=true,plainInput=false){
   wordArmed=false;
   const prior=m.change;
   m.apply(change.edits,change.next,group);
-  if(m.change!==prior&&change.grid)m.change.grid=true;
+  if(m.change!==prior&&change.localEdit)m.change.localEdit=true;
   if(change.resize&&m.change!==prior)m.change.resize=change.resize;
   if(plainInput&&m.change!==prior)m.change.paperText=true;
   active=null;math=false;affinity=1;
@@ -522,7 +510,9 @@ function transact(change,group='',focus=true,plainInput=false){
 function history(forward){
   sourceOnly=false;
   formulas.finish();wordArmed=false;
+  const prior=m.change;
   if(!m.history(forward))return true;
+  if(m.change!==prior&&(layout?.veil||layout?.restored))m.change.replay=true;
   active=null;math=false;pending=[];
   cm.sync(m.source,m.selection);
   render(true);
@@ -615,6 +605,10 @@ async function addPicture(file,target={current:captureTarget()}){
       const node=target.replace,change=graphicReplace(m,node,path);
       if(!change)return protectedText();
       from=node.from;
+      if(layout.views){
+        metrics.image(path);
+        change.resize={from,asset:path,available:columnWidth(node)};
+      }
       transact(change);
     }
     else{
@@ -805,15 +799,15 @@ function action(key,value){
     if(change)tableCreations++;
     return transact(change);
   }
-  if(key==='verticalFirstRow'&&typeof value==='boolean')return editGrid(tableFirstRow(m,value));
+  if(key==='verticalFirstRow'&&typeof value==='boolean')return editLocal(tableFirstRow(m,value));
   if(key==='tableCaption'||key==='tableCaptionEnabled'){
     const op=tableCaption(m,value);
     if(!op){protectedText();return false;}
     return transact(op);
   }
-  if(key==='fitPage'&&typeof value==='boolean')return editGrid(withPackages(m,tableFit(m,value,columnWidth(inside(m.doc,m.selection.head).block)),value?['array']:[]));
+  if(key==='fitPage'&&typeof value==='boolean')return editLocal(withPackages(m,tableFit(m,value,columnWidth(inside(m.doc,m.selection.head).block)),value?['array']:[]));
   if(['row','column','rowAbove','columnLeft','removeRow','removeColumn','hline','deleteTable','leftCell','centerCell','rightCell'].includes(key))
-    return editGrid(tableAction(m,key));
+    return editLocal(tableAction(m,key));
   if(key==='environment')return insertEnvironment(value);
   if(key==='numbered')return insertMath('numbered');
   if(key==='formula')return insertMath(false,null,value);
@@ -821,11 +815,11 @@ function action(key,value){
   if(key==='clear'||key==='clearColor'||key==='clearHighlight'){
     const family=key==='clearColor'?'color':key==='clearHighlight'?'highlight':'all';
     pending=key==='clear'?[]:pending.filter(mark=>!mark.startsWith(family+':'));
-    if(m.selection.anchor!==m.selection.head)return transact(clearStyle(m,family));
+    if(m.selection.anchor!==m.selection.head)return editLocal(clearStyle(m,family));
     focusPaper();paint();return;
   }
   if(markOpen(key)){
-    if(m.selection.anchor!==m.selection.head)return transact(withPackages(m,format(m,key),[key]));
+    if(m.selection.anchor!==m.selection.head)return editLocal(withPackages(m,format(m,key),[key]));
     pending=pending.includes(key)?pending.filter(k=>k!==key):pending.concat(key);
     focusPaper();paint();return;
   }
@@ -1137,7 +1131,7 @@ input.onkeydown=e=>{
   if(key==='Tab'){
     const change=cellMove(m,e.shiftKey?-1:1);
     e.preventDefault();
-    if(change)editGrid(change);
+    if(change)editLocal(change);
     else if(inside(m.doc,a).block?.type!=='table')indent(e.shiftKey);
     return;
   }
@@ -1275,7 +1269,11 @@ stack.addEventListener('pointermove',e=>{
 function pick(e){
   const p=pages.point(e);
   const sheet=Math.floor(p.y/PITCH);
-  if(layout.views?.[sheet]?.ready===false)return null;
+  if(layout.views?.[sheet]?.ready===false){
+    // The old PDF may not be resident yet. Only the live overlay is real.
+    if(!layout.veil)return null;
+    return nativeHit({...layout,lines:layout.lines.filter(l=>l.local&&l.page===sheet+1)},p.x,p.y);
+  }
   if(layout.held&&(!layout.lockedFrom||sheet+1>=layout.lockedFrom||layout.waiting?.has(sheet+1))){
     if(!layout.liveLines||layout.preview.page!==sheet+1)return null;
     const at=nativeHit({views:layout.views,areas:[],lines:layout.liveLines},p.x,p.y);
@@ -1514,6 +1512,13 @@ function hostCommand(key,value){
     }
     const op=withPackages(m,graphicEdit(m,graphicNode,value.patch),value.patch?.fixed?['float']:[]);
     if(!op)return false;
+    if(layout.views&&Object.keys(value.patch).every(k=>['width','height','scale','keepAspect'].includes(k))){
+      const image=metrics.loaded(graphicNode.path);
+      if(image?.naturalWidth&&image.naturalHeight){
+        op.resize={from:graphicNode.from,available:columnWidth(graphicNode),
+          natural:{width:image.naturalWidth,height:image.naturalHeight}};
+      }
+    }
     // Keep focus in the host field for multi-digit input.
     transact(op,'graphic:'+Object.keys(value.patch).join(','),false);
     active=selectedGraphic(m,inside(m.doc,m.selection.anchor).block)??null;

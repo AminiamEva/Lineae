@@ -1,7 +1,7 @@
 import {previewStop} from './pending-ink.mjs';
 import {resizePlan} from './image-drag.mjs';
 import {nativeInk,shadeStale} from './native-ink.mjs';
-import {measureAt} from './native-layout.mjs';
+import {measureAt} from './native-geometry.mjs';
 import {drawMarks} from './paper-marks.mjs';
 import {damage} from './damage.mjs';
 import {H,W,PITCH,locate} from './layout.mjs';
@@ -75,7 +75,7 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
         overlay.width=width;overlay.height=height;
       }
       if(nativeInk(canvas,overlay,sheet,ratio,state,prior)===false)return;
-      if(layout.held||!layout.veil&&!marks&&layout.band?.page!==sheet+1)return;
+      if(layout.held||!layout.veil&&!marks)return;
     }else if(canvas.native){overlay.width=0;canvas.native=null;prior=null;}
     const interval=page?[y,y+H]:damage(sheet,prior,state);
     if(!interval)return;
@@ -215,17 +215,21 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
     const overlay=overlays.children[+canvas.dataset.page];
     if(overlay?.width)overlay.width=0;
   }
-  function pendingPage(canvas,page){
-    const notice=canvas.notice??=document.createElement('div');
-    notice.className='loading-sheet';
-    notice.textContent=page.error?'PDF page unavailable':'Rendering…';
-    box(notice,page.left,page.top,page.width,page.height);
-    if(!notice.isConnected)stack.append(notice);
+  function pendingPage(canvas,page,live){
+    if(!live){
+      const notice=canvas.notice??=document.createElement('div');
+      notice.className='loading-sheet';
+      notice.textContent=page.error?'PDF page unavailable':'Rendering…';
+      box(notice,page.left,page.top,page.width,page.height);
+      if(!notice.isConnected)stack.append(notice);
+    }
     if(canvas.request||page.error)return;
     const request=canvas.request=page.load();
     const finish=()=>{
       if(canvas.request!==request)return;
-      canvas.request=null;viewport();
+      canvas.request=null;
+      if(canvas.native?.cold)canvas.state=null;
+      viewport();
       if(page.ready)onPageReady();
     };
     request.then(finish,finish);
@@ -272,8 +276,9 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
       }
       showRendering(canvas,page,page&&(i+1>=last.layout.lockedFrom||last.layout.waiting?.has(i+1))&&last.layout.notice);
       if(page?.ready===false){
-        pendingPage(canvas,page);
-        continue;
+        const live=last.layout.veil&&last.layout.lines.some(l=>l.local&&l.page===i+1);
+        pendingPage(canvas,page,live);
+        if(!live)continue;
       }
       if(canvas.notice){canvas.notice.remove();canvas.notice=null;}
       if(!canvas.width||canvas.state!==last){
@@ -394,7 +399,9 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
     box(tile,obj.x,obj.y,obj.width,obj.height);
     tile.width=Math.ceil(obj.width*k);tile.height=Math.ceil(obj.height*k);
     const raster=layout.veil?.boxes.get(obj.atom)??obj;
-    tile.getContext('2d').drawImage(page,(raster.x-(view?.left??0))*k,(raster.y-index*PITCH)*k,
+    const asset=layout.veil?.asset&&metrics.loaded(layout.veil.asset);
+    if(asset)tile.getContext('2d').drawImage(asset,0,0,tile.width,tile.height);
+    else tile.getContext('2d').drawImage(page,(raster.x-(view?.left??0))*k,(raster.y-index*PITCH)*k,
       raster.width*k,raster.height*k,0,0,tile.width,tile.height);
     const shades=[];
     // One stationary shade per mounted page for the duration of the drag.

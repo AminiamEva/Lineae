@@ -1,3 +1,5 @@
+import {displayLifetime} from './native-residency.mjs';
+import {measureAt,assemble,unchanged} from './native-geometry.mjs';
 import {displayResources} from '../src/typesetting/rtex/display-resources.mjs';
 import {Painter} from '../src/typesetting/rtex/upstream/webview/render.ts';
 import {CSS_PER_SP} from '../src/typesetting/rtex/page-pixels.mjs';
@@ -52,103 +54,6 @@ function trailingStops(lines,views,fontSize){
       stops.push({pos:run.to,x:x+width,estimated:true});
       line.to=run.to;line.width=x+width-line.x;
     }
-  }
-}
-
-// The printable column is the hbox width, not the width of the last
-// visible glyph or the sheet. Retain the actual column for this baseline.
-export function measureAt(view,row){
-  const k=view.scale*CSS_PER_SP;
-  const line=view.dl.lines.find(l=>Math.abs(l.y*k+view.top-row.base)<.01&&
-    l.w>0&&l.w*k<=view.width&&l.x*k+view.left<=row.x+.01);
-  if(line)return {x:view.left+line.x*k,width:line.w*k,scale:view.scale};
-}
-
-function assemble(source,doc,lines,views,phase,revision,fontSize){
-  const objects=[],frames=[],areas=[];
-  const groups=new Map();
-  for(const line of lines){
-    line.hasObject??=line.cells.some(c=>c.atom);
-    if(line.hasObject)for(const c of line.cells)if(c.atom)objects.push(c);
-    let frame=groups.get(line.block);
-    if(!frame){
-      frame={block:line.block,x:line.x,width:line.width,y:line.y,bottom:line.y+line.height,first:line};
-      groups.set(line.block,frame);frames.push(frame);
-    }else{
-      // A centered caption can start well inside the first column.
-      // Anchor the move grip outside the union of all visible cells.
-      if(line.block.type==='table'){
-        const right=Math.max(frame.x+frame.width,line.x+line.width);
-        frame.x=Math.min(frame.x,line.x);
-        frame.width=right-frame.x;
-        frame.y=Math.min(frame.y,line.y);
-      }
-      frame.bottom=Math.max(frame.bottom,line.y+line.height);
-    }
-    if(line.block.type==='table'&&line.part!==line.block.caption)areas.push({...line});
-  }
-  // Drag/drop requires every original block to have a visible drop target.
-  if(frames.length!==doc.blocks.length)frames.length=0;
-  return {source,doc,lines,views,pages:views.length,phase,revision,objects,frames,areas,rules:[],
-    fontSize,width:W,left:0,top:0};
-}
-
-// Never identify a paragraph by its printed text. Require the same block
-// structure and exactly one changed source region. Rebind all object
-// identities through the current parser before making the new ink clickable.
-function unchanged(base,source,doc,changed){
-  const before=fields(base.doc),after=fields(doc);
-  if(before.length!==after.length||doc.blocks.length!==base.doc.blocks.length)return;
-  const map=new Map();
-  for(let i=0;i<before.length;i++){
-    const a=before[i],b=after[i];
-    if(a.type!==b.type)return;
-    if(changed.has(b))continue;
-    if(source.slice(b.from,b.to)!==base.source.slice(a.from,a.to))return;
-    map.set(a,b);
-  }
-  const blocks=new Map(base.doc.blocks.map((b,i)=>[b,doc.blocks[i]]));
-  return remap(base,map,blocks);
-}
-function remap(base,map,blocks){
-  const result=[];
-  for(const line of base.lines){
-    const part=map.get(line.part);
-    if(!part)continue;
-    const block=blocks.get(line.block),d=part.from-line.part.from;
-    if(!block||block.type!==line.block.type)return;
-    if(line.hasObject===false){
-      // Plain native rows retain their verified geometry. A splice before
-      // the row changes only its addresses, not every glyph on every page.
-      if(!d)result.push({...line,part,block,cells:line.cells,stops:line.stops});
-      else result.push(new ShiftedRow(line,part,block,d));
-      continue;
-    }
-    const cells=[];
-    for(const c of line.cells){
-      const from=c.from+d,to=c.to+d;
-      const atom=c.atom&&(part.runs?.find(r=>r.from===from&&r.to===to)??part);
-      if(c.atom&&(!atom||atom.type!==c.atom.type||atom.from!==from||atom.to!==to))return;
-      cells.push({...c,from,to,atom});
-    }
-    result.push({...line,part,block,from:line.from+d,to:line.to+d,cells,
-      stops:line.stops.map(s=>({pos:s.pos+d,x:s.x}))});
-  }
-  return result;
-}
-
-class ShiftedRow{
-  constructor(line,part,block,delta){
-    const {cells,stops,...geometry}=line;
-    Object.assign(this,geometry,{part,block,from:line.from+delta,to:line.to+delta});
-    this.originalCells=cells;this.originalStops=stops;this.delta=delta;
-  }
-  get cells(){
-    return this.movedCells??=this.originalCells.map(c=>({...c,from:c.from+this.delta,to:c.to+this.delta}));
-  }
-  set cells(value){this.movedCells=value;}
-  get stops(){
-    return this.movedStops??=this.originalStops.map(s=>({...s,pos:s.pos+this.delta}));
   }
 }
 
@@ -360,10 +265,13 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
       if(store!==full?.store)store?.close();
       store=null;session=frame.sessionId;prepared=new WeakSet();
     }
-    return store??=displayResources({
+    if(store)return store;
+    store=displayResources({
       getRaster:file=>project.assets.get(stagedRasterPath(file)),
       getFont:frame.getFont,getTypeOneFont:frame.getTypeOneFont
     });
+    store.cache=displayLifetime(store.close);
+    return store;
   }
   const prefetched=new WeakSet(),queues=new WeakMap();
   function prefetch(dl,resources,wholePage=false){
@@ -384,7 +292,7 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
   }
   function inkView(dl,index,resources,rows,replacementDl){
     const position=dimensions(dl,index);
-    return {...position,dl,draw(ctx,ratio){
+    return {...position,dl,cache:resources.cache,draw(ctx,ratio){
       const k=CSS_PER_SP*position.scale*ratio;
       const painter=new Painter(ctx,[k,0,0,k,0,0],resources.fonts,resources.images);
       painter.draw(dl,dl.other??[]);
@@ -496,7 +404,7 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
       recent.version=layout.versions.layout_version;
       recent.session=frame.sessionId;
       if(!warm){
-        if(full&&full.store!==resources)full.store.close();
+        if(full&&full.store!==resources)full.store.cache.retire();
         full?.pdf?.retire();
         recent.pdf=pdf;
         recent.store=resources;
@@ -590,300 +498,11 @@ export function echo(base,m,compose){
   result.parent=base;
   return result;
 }
-// A resize is projected from the clean raster, never from a previous
-// scaled preview. Keep a single object hit target during reconciliation.
-export function imageVeil(base,m,plan){
-  const {source,doc,revision}=m;
-  const original=base?.doc.blocks.find(b=>b.type==='image'&&b.from===plan.from);
-  if(!original)return;
-  const block=doc.blocks[base.doc.blocks.indexOf(original)];
-  if(block?.type!=='image'||block.path!==original.path||block.from!==original.from||
-      source.slice(0,block.from)!==base.source.slice(0,original.from)||
-      source.slice(block.to)!==base.source.slice(original.to))return;
-  const first=base.lines.find(l=>l.block===original&&l.cells.some(c=>c.atom===original));
-  if(!first)return;
-  const {page}=first,view=base.views?.[page-1];
-  if(!view||view.ready===false)return;
-  const old=first.cells.find(c=>c.atom===original);
-  const {x,y,width,height}=plan;
-  const cell={...old,x,y,width,height,ascent:height,local:true,atom:block,from:block.from,to:block.to};
-  const line={...first,block,part:block,local:true,x,y,width,height,base:y+height,ascent:height,
-    from:block.from,to:block.to,cells:[cell],stops:[{pos:block.from,x},{pos:block.to,x:x+width}]};
-  const mask=new Map([[page,[{...old,erase:true}]]]),lines=[];
-  for(const l of base.lines){
-    if(l===first)continue;
-    if(l.page<page||l.page===page&&l.y+l.height<=old.y){
-      if(l.block.from<original.from)lines.push(l);
-    }else{
-      if(!mask.has(l.page))mask.set(l.page,[]);
-      mask.get(l.page).push({x:l.x,y:l.y,width:l.width,height:l.height});
-    }
-  }
-  lines.push(line);
-  const result=assemble(source,doc,lines,base.views,'draft',revision,base.fontSize);
-  result.frames=[];
-  result.veil={kind:'image',base,first,mask,dirtyPages:new Set([page]),
-    boxes:new Map([[block,{...old,page}]]),from:block.from,to:block.to};
-  return result;
-}
-
-// The table owns the overlay only while its original native envelope
-// and both source neighbours can be proved. Rebuild from the same base
-// on every edit, never from a resampled draft.
-export function tableVeil(base,m,compositor){
-  const {source,doc,selection,revision}=m;
-  const {block,part}=inside(doc,selection.head);
-  if(block?.type!=='table'||!part||part===block.caption||!base?.views)return;
-  const original=base.doc.blocks[doc.blocks.indexOf(block)];
-  if(original?.type!=='table'||original.from!==block.from||
-    base.source.slice(0,original.from)!==source.slice(0,block.from)||
-    base.source.slice(original.to)!==source.slice(block.to))return;
-  const first=base.lines.find(l=>l.block===original&&l.grid);
-  if(!first||block.rows.some(row=>row.some(c=>c.runs.some(r=>r.type==='raw'))))return;
-  const {page,grid}=first,view=base.views[page-1];
-  if(!view?.dl||view.ready===false)return;
-  const width=Math.max(grid.width,block.centered?
-    2*Math.min(grid.x+grid.width/2-view.left,view.left+view.width-grid.x-grid.width/2)-64:
-    view.left+view.width-grid.x-32);
-  const x=block.centered?grid.x+(grid.width-width)/2:grid.x;
-  const local=compositor.layout(source,{...doc,blocks:[block]},{x,width,scale:view.scale,gridOnly:true});
-  if(local.pages!==1||!local.rules.length)return;
-  const dy=grid.y-local.rules[0].y;
-  const rules=local.rules.map(r=>({...r,y:r.y+dy}));
-  const bottom=rules.at(-1).y+rules.at(-1).height;
-  if(bottom>view.top+view.height)return;
-  const lines=[],mask=new Map([[page,[{...grid,erase:true}]]]);
-  for(const l of base.lines){
-    if(l.block===original&&l.part!==original.caption)continue;
-    if(l.block.from<original.from&&l.page<=page&&(l.page<page||l.y+l.height<=grid.y)){
-      lines.push(l);
-    }else if(l.page>page||l.page===page&&l.y>=grid.y){
-      if(!mask.has(l.page))mask.set(l.page,[]);
-      mask.get(l.page).push({x:l.x,y:l.y,width:l.width,height:l.height});
-    }
-  }
-  for(const row of local.lines)lines.push({...row,page,local:true,y:row.y+dy,base:row.base+dy,
-    stops:row.stops,cells:row.cells.map(c=>({...c,y:c.y+dy,local:true}))});
-  if(!lines.some(l=>l.local&&l.part===part&&l.stops.some(s=>s.pos===selection.head)))return;
-  const result=assemble(source,doc,lines,base.views,'draft',revision,local.fontSize);
-  result.frames=[];
-  result.rules=rules;
-  result.areas=local.areas.map(a=>({...a,y:a.y+dy}));
-  const edges=rules[0].edges;
-  result.veil={kind:'table',base,first,mask,dirtyPages:new Set([page]),boxes:new Map(),
-    from:block.from,to:block.to,cover:{x:edges[0],y:grid.y,width:edges.at(-1)-edges[0],height:bottom-grid.y}};
-  return result;
-}
-
-// Freeze the last native page geometry throughout a typing burst. The
-// compositor measures just the edited paragraph (or its split pieces).
-// No following source addresses are exposed until pagination converges.
-export function paragraphDraft(base,m,compositor){
-  const {doc,source,selection,revision}=m;
-  const {block,part}=inside(doc,selection.head);
-  if(!part||!base?.views)return;
-  const field=part===block.caption?'caption':block.type==='list'?'item':block.type==='heading'?'heading':null;
-  if(!field&&block.type!=='paragraph')return;
-  const old=base.doc.blocks,next=doc.blocks;
-  let index=next.indexOf(block);
-  const extra=next.length-old.length;
-  if(extra<0||field&&extra)return;
-  if(extra){
-    while(index>0&&(!old[index]||old[index].from!==next[index].from||
-          base.source.slice(0,old[index].from)!==source.slice(0,next[index].from)))index--;
-  }
-  const original=old[index],parts=next.slice(index,index+extra+1);
-  if(!original||original.type!==block.type||!parts.includes(block)||parts.some(b=>b.type!==block.type))return;
-  const previousPart=field==='caption'?original.caption:field==='item'?
-    original.items[block.items.indexOf(part)]:original;
-  const from=field?part.bodyFrom:parts[0].from,to=field?part.bodyTo:parts.at(-1).to;
-  if(!previousPart||from!==(field?previousPart.bodyFrom:original.from)||
-      base.source.slice(0,from)!==source.slice(0,from)||
-      base.source.slice(field?previousPart.bodyTo:original.to)!==source.slice(to))return;
-  const before=base.lines.filter(l=>l.block===original&&l.part===previousPart);
-  if(!before.length)return;
-  const first=field?{...before[0],keepLabel:true}:before[0];
-  const view=base.views[first.page-1];
-  if(!view?.dl?.lines)return;
-  const measure=measureAt(view,first)??{x:first.x,width:Math.max(...before.map(l=>l.width)),scale:view.scale};
-  if(field){
-    // Generated numbers and bullets are never part of the editable field.
-    measure.width=Math.max(first.width,measure.x+measure.width-first.x);
-    measure.x=first.x;
-    measure.field=part;
-  }
-  if(!(measure.width>0))return;
-  const profile=paragraphMetrics(source,doc);
-  const indents=new Map(parts.map((b,i)=>[b,i?paragraphInset(source,doc,index+i,profile)*view.scale:
-    Math.max(0,first.x-measure.x)]));
-  // Copy a reference or other opaque inline from the clean native bitmap.
-  // Pair by ordinal and exact spelling, never search for repeated labels.
-  const boxes=new Map(),raw=previousPart.runs.filter(r=>r.type==='raw');
-  let ordinal=0;
-  for(const segment of field?[part]:parts)for(const run of segment.runs){
-    if(run.type!=='raw')continue;
-    const oldRun=raw[ordinal++],literal=source.slice(run.from,run.to);
-    if(!oldRun||literal!==base.source.slice(oldRun.from,oldRun.to))return;
-    const row=before.find(l=>l.from<=oldRun.from&&l.to>=oldRun.to);
-    const cell=row?.cells.find(c=>c.from===oldRun.from&&c.to===oldRun.to);
-    if(cell)boxes.set(run,{page:row.page,x:cell.x,y:cell.y,width:cell.width,height:cell.height,ascent:cell.ascent});
-    else if(/^\\(?:clearpage|newpage|noindent|pagebreak|label\{[^{}]*\})$/.test(literal))
-      boxes.set(run,{width:0,height:0,ascent:0});
-    else return;
-  }
-  if(ordinal!==raw.length)return;
-  const local=compositor.layout(source,{...doc,blocks:parts},{...measure,indents,boxes});
-  if(!local.lines.length)return;
-  const views=base.views.slice(),lines=[],mask=new Map(),dirtyPages=new Set();
-  for(const row of base.lines){
-    const erase=row.block===original&&row.part===previousPart;
-    const earlier=row.page<first.page||row.page===first.page&&row.base<first.base-.1;
-    if(!erase&&row.to<=from&&(!field||earlier)){
-      lines.push(row);
-      continue;
-    }
-    if(field&&earlier&&!erase)continue;
-    if(!mask.has(row.page))mask.set(row.page,[]);
-    mask.get(row.page).push({x:row.x,y:row.y,width:row.width,height:row.height,erase});
-  }
-  let page=first.page,baseline=first.base,previous;
-  const leading=profile.leading*view.scale;
-  for(const [i,row] of local.lines.entries()){
-    const slot=before[i];
-    if(slot&&slot.page!==page){
-      page=slot.page;baseline=slot.base;
-    }else if(previous){
-      baseline+=Math.max(leading,previous.height-previous.ascent+row.ascent);
-    }
-    const sheet=views[page-1];
-    if(!slot&&baseline+row.height-row.ascent>sheet.top+sheet.height-48){
-      page++;
-      if(!views[page-1])views.push({width:view.width,height:view.height,scale:view.scale,
-        left:view.left,top:(page-1)*PITCH,draw(){}});
-      baseline=views[page-1].top+Math.max(48,first.base-view.top>view.height/2?72:first.base-view.top);
-    }
-    dirtyPages.add(page);
-    const dy=baseline-row.base;
-    const line={...row,page,base:baseline,y:row.y+dy,local:true,stops:row.stops,
-      cells:row.cells.map(c=>({...c,y:c.y+dy,local:true}))};
-    lines.push(line);
-    previous=line;
-  }
-  if(!lines.some(l=>l.local&&l.stops.some(s=>s.pos===selection.head)))return;
-  const result=assemble(source,doc,lines,views,'draft',revision,local.fontSize);
-  result.paragraph=result.veil={kind:field??'paragraph',mask,boxes,base,dirtyPages,first,from,to};
-  result.frames=[];
-  result.left=measure.x;result.width=measure.width;
-  return result;
-}
-
-// For a split, promotion to display math or list insertion, retain the
-// surrounding native ink. The temporary band and all hit targets move by
-// the same amount. Only horizontal, single-page bands with room are safe.
-export function blockDraft(base,m,compositor){
-  const {source,doc,revision}=m,old=base.doc.blocks,next=doc.blocks;
-  const equal=(a,b)=>a.type===b.type&&base.source.slice(a.from,a.to)===source.slice(b.from,b.to);
-  let first=0,tail=0;
-  const limit=Math.min(old.length,next.length);
-  while(first<limit&&equal(old[first],next[first]))first++;
-  while(tail<limit-first&&equal(old.at(-1-tail),next.at(-1-tail)))tail++;
-  if(old.length===next.length&&first===old.length){
-    const lines=unchanged(base,source,doc,new Set());
-    if(lines)return assemble(source,doc,lines,base.views,'draft',revision,base.fontSize);
-    return;
-  }
-  // Appending a paragraph after an unchanged one should not reshape the
-  // preceding lines with a different font or line breaker.
-  const append=first+tail===old.length&&first>0&&next.length>old.length&&
-    old[first-1].type==='paragraph'&&next.slice(first,next.length-tail).every(b=>b.type==='paragraph');
-  if(first+tail===limit&&!append){
-    // A pure insertion can use either neighbouring text block for its
-    // origin. Never reshape opaque TeX just to anchor a new empty table.
-    const prior=old[first-1];
-    if(tail&&prior&&(!base.lines.some(l=>l.block===prior)||prior.runs?.some(r=>r.type==='raw')))tail--;
-    else if(first)first--;
-    else if(tail)tail--;
-    else return;
-  }
-  const from=old.slice(first,old.length-tail),to=next.slice(first,next.length-tail);
-  if(!append&&!from.length||!to.length)return;
-  const before=base.lines.filter(line=>append?line.block===old[first-1]:from.includes(line.block));
-  const page=before[0]?.page;
-  if(!page||before.some(line=>line.page!==page)||new Set(before.map(l=>l.block)).size!==(append?1:from.length))return;
-  const view=base.views[page-1];
-  const bottom=Math.max(...before.map(l=>l.y+l.height));
-  const top=append?bottom:Math.min(...before.map(l=>l.y));
-  const map=new Map(),blocks=new Map();
-  for(let i=0;i<old.length;i++){
-    if(i>=first&&i<old.length-tail)continue;
-    const a=old[i],b=next[i<first?i:i+next.length-old.length];
-    const parts=fields({blocks:[a]}),mapped=fields({blocks:[b]});
-    if(parts.length!==mapped.length)return;
-    blocks.set(a,b);
-    parts.forEach((part,j)=>map.set(part,mapped[j]));
-  }
-  const rest=remap(base,map,blocks);
-  if(!rest)return;
-  const scale=view.scale*CSS_PER_SP;
-  let measure=measureAt(view,before[0]);
-  if(!measure){
-    const line=view.dl.lines.filter(l=>l.w>0&&l.w*scale<=view.width).sort((a,b)=>b.w-a.w)[0];
-    if(!line)return;
-    measure={x:view.left+scale*line.x,width:line.w*scale,scale:view.scale};
-  }
-  const {x,width}=measure,profile=paragraphMetrics(source,doc);
-  const indents=new Map(to.map((b,i)=>[b,paragraphInset(source,doc,first+i,profile)*view.scale]));
-  if(!append&&from[0].type==='paragraph'&&to[0].type==='paragraph'&&!to[0].wrapper&&
-    source.slice(0,to[0].from)===base.source.slice(0,from[0].from))
-    indents.set(to[0],before[0].x-x);
-  const local=compositor.layout(source,{...doc,blocks:to},{...measure,indents});
-  if(local.pages!==1||!local.lines.length)return;
-  const oldLast=before.at(-1),newLast=local.lines.at(-1);
-  const sameProse=from.every(b=>b.type==='paragraph')&&to.every(b=>b.type==='paragraph');
-  const origin=append?oldLast.base+profile.leading*view.scale:before[0].base;
-  const dy=sameProse?origin-local.lines[0].base:top-local.lines[0].y;
-  const end=Math.max(...local.lines.map(l=>l.y+l.height+dy));
-  // The draft rows include line leading. Compare baselines to avoid
-  // moving every following object by that extra padding on a split.
-  const lower=rest.filter(l=>l.page===page&&l.y>=bottom);
-  let shift=Math.ceil(end-bottom);
-  if(sameProse){
-    const intervals=before.slice(1).map((l,i)=>l.base-before[i].base);
-    const even=intervals.length&&intervals.every(n=>Math.abs(n-intervals[0])<.05);
-    const delta=even&&!append?(local.lines.length-before.length)*intervals[0]:newLast.base+dy-oldLast.base;
-    // A tall following box uses TeX's line skip. Its top tracks the
-    // actual depth of the final text row, unlike a normal baseline.
-    const depth=Math.max(0,...newLast.cells.map(c=>c.inkDepth??c.height-c.ascent));
-    shift=Math.round(delta+(lower[0]?.block.type==='image'?depth-(bottom-oldLast.base):0));
-  }else if(Math.abs(shift)<4)shift=0;
-  if(rest.some(l=>l.page===page&&l.y<bottom-.1&&l.y+l.height>top+.1))return;
-  if(lower.length&&shift>0&&!sameProse){
-    const gap=Math.min(...lower.map(l=>l.y))-bottom;
-    shift=Math.max(0,shift-Math.max(0,Math.floor(gap-3)));
-  }
-  const nativeEnd=Math.max(...view.dl.lines.map(l=>view.top+(l.y+l.d)*scale));
-  const last=Math.max(end,nativeEnd+shift,...lower.map(l=>l.y+l.height+shift));
-  if(last>view.top+view.height-24)return;
-  for(const line of lower){
-    line.y+=shift;line.base+=shift;
-    line.cells=line.cells.map(c=>({...c,y:c.y+shift}));
-  }
-  for(const line of local.lines){
-    rest.push({...line,page,y:line.y+dy,base:line.base+dy,local:true,stops:line.stops,
-      cells:line.cells.map(c=>({...c,y:c.y+dy,local:true}))});
-  }
-  const result=assemble(source,doc,rest.sort((a,b)=>a.from-b.from),base.views,'draft',revision,local.fontSize);
-  result.band={page,top,bottom,end,shift};
-  result.left=x;result.width=width;
-  result.parent=base;
-  result.rules=local.rules.map(r=>({...r,y:r.y+dy}));
-  return result;
-}
 
 // Reserve space for a live inline field without changing the authored math
 // or drawing a second copy of its TeX glyphs beneath it.
 export function reserveField(layout,atom,measurement){
-  if(!layout.views||layout.band||atom.display)return layout;
+  if(!layout.views||layout.veil?.kind==='structure'||atom.display)return layout;
   const row=layout.lines.find(l=>l.hasObject!==false&&l.cells.some(c=>c.atom===atom));
   if(!row||row.block.type==='table'||row.cells.find(c=>c.atom===atom)?.local)return layout;
   const c=row.cells.find(c=>c.atom===atom);

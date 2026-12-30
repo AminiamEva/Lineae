@@ -128,7 +128,7 @@ export function pendingInk(base,model,previous){
   const context=typingContext(base,model,anchor,part,extending,previous);
   const typing=extending||context?lines[0]:null;
   return {source,doc,revision,phase:'pending',typing,context,showContext:!!context&&extending&&previous.showContext,held:base,anchor,firstPending,preview,patch:base.patch,
-    views:base.views,band:base.band,pages:base.pages,width:base.width,fontSize:base.fontSize,
+    views:base.views,pages:base.pages,width:base.width,fontSize:base.fontSize,
     left:base.left,top:base.top,lines,frames:[],areas:[],rules:[],
     // Only retained for observing which images are on the frozen page.
     objects:base.objects.filter(c=>c.atom.type==='image')};
