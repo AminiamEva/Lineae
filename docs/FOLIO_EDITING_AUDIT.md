@@ -16,7 +16,7 @@
 |2 输入|中英文、组合取消、空格、软换行、段落分合、跨页移动|操作系统候选窗、连续标点和长时间跨页输入|
 |3 行内格式|字号、字体族、颜色、高亮、清除格式及嵌套样例|所有嵌套组合与自定义字体回显|
 |4 段落|列表、缩进、摘要、已识别的定理类与证明、引用环境正文，保护环境边界|复杂盒子、多栏嵌套、任意自定义环境|
-|5 表格|默认 2×2、Tab、行列、对齐、页宽、首行竖线、简单表题及撤销|拖分隔线、合并单元格、跨页长表、复杂表题|
+|5 表格|默认 2×2、Tab、行列、对齐、页宽、首行竖线、简单表题及撤销|已支持简单跨列表头的文字修改。仍缺拖分隔线、拆合单元格、跨页长表、复杂表题|
 |6 图片|单图替换、八向等比缩放、取消、宽高、环绕位置及宽度、简单标题与标签。松手单次写回，预览不移动正文和页码|裁剪、变换、子图、多图及复杂浮动体|
 |7 数学|行内与行间、占位符、首次进入多行环境、分式和矩阵样例、取消与重新进入|矩阵全部命令、编号和标签组合、完整数学键位|
 |8 引用|已有引用和脚注对话框，简单文档标题、作者、日期及定理声明|跨文件引用、完整索引与大纲联动|
@@ -43,6 +43,7 @@ node tests/folio-math-browser.mjs
 node tests/folio-native-prose.mjs
 node tests/folio-native-wrap-image.mjs
 node tests/folio-native-structure.mjs
+node tests/folio-native-grid-text.mjs
 node tests/folio-desktop-browser.mjs --ribbon --inventory
 node tests/folio-desktop-browser.mjs --ribbon --inventory --native
 ```

@@ -72,7 +72,17 @@ function assemble(source,doc,lines,views,phase,revision,fontSize){
     if(!frame){
       frame={block:line.block,x:line.x,width:line.width,y:line.y,bottom:line.y+line.height,first:line};
       groups.set(line.block,frame);frames.push(frame);
-    }else frame.bottom=Math.max(frame.bottom,line.y+line.height);
+    }else{
+      // A centered caption can start well inside the first column.
+      // Anchor the move grip outside the union of all visible cells.
+      if(line.block.type==='table'){
+        const right=Math.max(frame.x+frame.width,line.x+line.width);
+        frame.x=Math.min(frame.x,line.x);
+        frame.width=right-frame.x;
+        frame.y=Math.min(frame.y,line.y);
+      }
+      frame.bottom=Math.max(frame.bottom,line.y+line.height);
+    }
     if(line.block.type==='table'&&line.part!==line.block.caption)areas.push({...line});
   }
   // Drag/drop requires every original block to have a visible drop target.

@@ -1,5 +1,5 @@
 import {parse,referenceAt} from './parse.mjs';
-import {paragraphFrame} from '../src/typesetting/rtex/paragraph-geometry.mjs';
+import {paragraphFrame,texQuote} from '../src/typesetting/rtex/paragraph-geometry.mjs';
 import {placedRow,placedRowIndex} from '../src/typesetting/rtex/placed-rows.mjs';
 import {CSS_PER_SP} from '../src/typesetting/rtex/page-pixels.mjs';
 import {registeredRasterHits} from '../src/typesetting/rtex/raster-assets.mjs';
@@ -120,8 +120,12 @@ function referenceBoxes(source,block,rows){
   for(const r of block.runs){
     if(r.type==='text'||r.type==='math'){
       const text=r.type==='math'?object:r.text.replace(/\s/gu,'');
-      if(!printed.startsWith(text,at))return;
-      at+=text.length;
+      for(let j=0;j<text.length;j++){
+        // TeX can add a discretionary hyphen at the physical line end.
+        if(printed[at]==='-'&&text[j]!=='-'&&edges.includes(at+1))at++;
+        if(printed[at]!==text[j]&&!texQuote(text[j],printed[at]))return;
+        at++;
+      }
       continue;
     }
     const ref=referenceAt(source,r);
@@ -321,7 +325,29 @@ function blankRowBases(source,block,rows,line,dy){
 // every printed entry against its column before exposing blank hit targets.
 function fillBlankCells(source,block,rows,page,line,dx,dy){
   const n=block.align.length;
-  if(rows.every(r=>r.cells.length===n)||block.stretch||/[^lcr\s]/.test(block.columns))return;
+  if(rows.every(r=>r.cells.length===n)||block.stretch)return;
+  if(/[^lcr\s]/.test(block.columns)){
+    // In a ruled grid, a blank row heading can inherit the verified
+    // left edge of the other headings, even below spanning headers.
+    if(block.align[0]!=='l'||rows.some(r=>!r.cells.length))return;
+    const anchors=[];
+    for(const [i,r] of rows.entries()){
+      const part=block.rows[i][0];
+      if(part.colspan||part.firstRowFormat)return;
+      if(r.cells[0].part===part)anchors.push(r.cells[0].x);
+      else if(part.bodyFrom!==part.bodyTo)return;
+    }
+    if(anchors.length<2||Math.max(...anchors)-Math.min(...anchors)>px(2))return;
+    for(const [i,r] of rows.entries()){
+      const part=block.rows[i][0],x=anchors[0];
+      if(r.cells[0].part===part||r.cells[0].x<=x)continue;
+      const blank=lineBox(block,part,page,x,0,Math.min(12,r.cells[0].x-x),0,r.base);
+      blank.from=blank.to=part.bodyFrom;
+      blank.stops.push({pos:part.bodyFrom,x,estimated:true});
+      r.cells.unshift(blank);
+    }
+    return;
+  }
   const start=line.items[0],end=line.items.at(-1);
   if(start?.[0]!=='m'||start[1]!=='on'||end?.[0]!=='m'||end[1]!=='off')return;
   if(rows.some(row=>!row.cells.length)&&!blankRowBases(source,block,rows,line,dy))return;
@@ -382,13 +408,14 @@ function table(source,block,place,record){
   const [row]=paragraph.rows;
   // A row made entirely of formulas can still be located if one of
   // them is a single native baseline. Do not guess from a fraction.
-  const mathLevels=[];
+  const mathLevels=[],scriptBases=[];
   let ys;
   for(const item of items){
     if(item[0]==='m'&&item[1]==='on')ys=new Set();
     else if(item[0]==='g'&&ys)ys.add(px(item[5]+dy));
     else if(item[0]==='m'&&item[1]==='off'){
       mathLevels.push(ys?.size===1?[...ys][0]:null);
+      scriptBases.push(ys?.size===2?[...ys][0]:null);
       ys=null;
     }
   }
@@ -411,7 +438,12 @@ function table(source,block,place,record){
           if(!stop)continue;
           stops.set(i,stop);
           if(entry.text[i]===object){
-            const y=mathLevels[formula++];
+            // A single scripted letter prints its base first. Do not
+            // infer baselines from arbitrary multi-level math (fractions).
+            const atom=entry.runs.find(r=>r.start===i)?.run;
+            const scripted=atom?.type==='math'&&/^[a-zA-Z][_^](?:\d|\{\d+\})$/.test(source.slice(atom.bodyFrom,atom.bodyTo));
+            const y=mathLevels[formula]??(scripted?scriptBases[formula]:null);
+            formula++;
             if(y!=null)mathY.add(y);
           }else if(i<end&&!/\s/.test(entry.text[i]))textY.add(stop.y*px(dl.page_height));
         }
@@ -719,8 +751,11 @@ function groupedProse(source,blocks,place,pages){
   if(runs.length!==units.length||runs.some((r,i)=>(r.par===0)!==units[i].display))return [];
   const result=[];
   for(const [i,{par,rows}] of runs.entries()){
-    if(!par)continue;
-    const mapped=placed(source,units[i].blocks,portion(place,rows),pages);
+    const unit=units[i].blocks;
+    // A contiguous group of display rows has a unique owner only if
+    // there is one source display between these verified boundaries.
+    if(!par&&(unit.length!==1||unit[0].type!=='math'))continue;
+    const mapped=placed(source,unit,portion(place,rows),pages);
     result.push(...mapped);
   }
   return result;
@@ -850,7 +885,9 @@ function placed(source,blocks,place,pages,warm,unlabelled=false){
       const [record]=candidates;
       const rows=graphic?picture(block,record):table(source,block,portion(place,candidates),record);
       if(!rows.length)return [];
-      const caption=captionRows(source,block,place,pages,records.filter(r=>r!==record));
+      const others=records.filter(r=>r!==record);
+      const caption=captionRows(source,block,place,pages,block.noteAfter?
+        records.slice(0,records.indexOf(record)):others);
       return rows.concat(caption);
     }
     if(records.length>1)return [];
@@ -897,6 +934,12 @@ function placed(source,blocks,place,pages,warm,unlabelled=false){
     const {entry,rows}=paragraph;
     if(entry.block.type==='math'){
       if(rows.length===1)result.push(...display(source,entry.block,rows[0],pages));
+      else if(single&&rows.length&&rows.every(r=>r.page===rows[0].page)&&
+          /^\\begin\{(?:align|gather|multline)\*?\}/.test(source.slice(entry.block.from,entry.block.to))){
+        const box={...rows[0],left:Math.min(...rows.map(r=>r.left)),right:Math.max(...rows.map(r=>r.right)),
+          top:Math.min(...rows.map(r=>r.top)),bottom:Math.max(...rows.map(r=>r.bottom))};
+        result.push(...display(source,entry.block,box,pages));
+      }
     }else result.push(...prose(paragraph,pages));
   }
   if(!warm&&!result.length){
@@ -1022,7 +1065,7 @@ export function nativeRows(input){
     rows.push(...mapped);
     if(!warm&&blocks.length>1){
       const covered=new Set(mapped.map(r=>r.block));
-      if(blocks.some(b=>b.type==='paragraph'&&!covered.has(b))){
+      if(blocks.some(b=>(b.type==='paragraph'||b.type==='math')&&!covered.has(b))){
         for(const row of groupedProse(source,blocks,region,pages)){
           if(!covered.has(row.block))rows.push(row);
         }

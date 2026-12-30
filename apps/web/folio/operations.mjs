@@ -415,12 +415,12 @@ export function tableAction(m,action){
 export function tableOptions(source,block){
   if(block?.type!=='table')return {fitPage:false,canFitPage:false,verticalFirstRow:null};
   const specs=block.columnRanges??[],fixed=paragraphColumnWidths(block.columns);
-  const canFitPage=!block.stretch&&specs.length>0&&specs.every(spec=>{
+  const canFitPage=!block.spanned&&!block.stretch&&specs.length>0&&specs.every(spec=>{
     const raw=source.slice(spec.from,spec.to);
     return ['l','c','r'].includes(raw)||/^p\{\d+(?:\.\d+)?pt\}$/.test(raw);
   });
   const first=block.rows[0];
-  const verticalFirstRow=first.some(cell=>!cell.firstRowFormat&&cell.runs.some(run=>run.type==='raw'))?
+  const verticalFirstRow=block.spanned||first.some(cell=>!cell.firstRowFormat&&cell.runs.some(run=>run.type==='raw'))?
     null:block.verticalFirstRow??null;
   const caption=block.caption;
   const tableCaption=caption?source.slice(caption.argumentFrom,caption.argumentTo):null;

@@ -2086,3 +2086,29 @@ outside writable ranges. A new math field must start navigation at its
 first slot. The paper chord expires after the configured timeout (default
 1500 ms) and auto-repeat cannot complete it. See tests/folio-basics-browser.mjs
 and the [Folio audit](FOLIO_EDITING_AUDIT.md) for coverage and open items.
+
+Folio's native text map accepts TeX-shaped apostrophes and opening quotes
+at their original single-character positions. When matching multiple
+references, ignore discretionary hyphens only at a printed line end.
+A mismatched letter still invalidates the mapping. See
+`tests/folio-native-rows.test.mjs`.
+
+For theorem-like prose containing displays, pair the complete sequence
+of native paragraph and display groups before binding a unique formula
+to a display group. Same-page multiline align rows share one field.
+Preserve leading and trailing literal labels on equation, equation* and
+displaymath environments outside the MathLive expression. Exercise
+click, typing, commit, exact source preservation and undo with
+`tests/folio-native-prose.mjs`. This does not cover labels inside
+individual alignment rows or displays spanning pages.
+
+Folio preserves empty @{} separators, zero-width row struts and simple
+multicolumn wrappers when editing table text. The spanning grid keeps
+text and formula interaction, while row/column operations and column
+formatting stay unavailable. Small-print notes after a tabular remain
+outside the editable grid. Test source preservation, re-entry after
+native reflow and undo in tests/folio-native-grid-text.mjs and
+tests/folio-v04.test.mjs. The block grip must stay outside the first
+column after a centered caption or a change in column width. A blank
+left-aligned row heading may use the shared edge of two or more
+verified non-spanning headings on measured rows.

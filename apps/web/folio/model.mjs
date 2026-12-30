@@ -88,6 +88,7 @@ export class Manuscript{
 }
 
 export function tableEdit(source,table,cell,action,eol){
+  if(table.spanned)return;
   const i=table.rows.findIndex(r=>r.includes(cell));
   if(i<0)return;
   const j=table.rows[i].indexOf(cell),n=table.rows[0].length;

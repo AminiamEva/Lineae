@@ -44,7 +44,7 @@ const familyDisplay={roman:'Latin Modern Roman',sans:'Arial',mono:'Latin Modern 
 const presentation=new Set(['page','pages','phase','status','zoom','linked','cjk','native','canEnableCtex','sourceFocused','tableCreations']);
 const owner=new Map([['canExport','files'],['canUndo','home'],['canRedo','home'],['graphic','image'],
   ['graphicNaturalWidth','image'],['graphicNaturalHeight','image'],['graphicTextWidth','image'],
-  ['verticalFirstRow','table'],['fitPage','table'],['canFitPage','table']]);
+  ['spanned','table'],['verticalFirstRow','table'],['fitPage','table'],['canFitPage','table']]);
 export function changedFolioGroups(next,previous){
   if(!next||!previous)return;
   const groups=new Set();
@@ -123,7 +123,7 @@ function resolve(group,control,refs,state){
   if(tableCommands[action]){
     if(state.math&&matrixCommands[action])return {key:matrixCommands[action],disabled:!state.inArray};
     const key=tableCommands[action];
-    return {key,disabled:state.math||!state.table||key==='removeRow'&&state.rows<=1||key==='removeColumn'&&state.cols<=1};
+    return {key,disabled:state.math||!state.table||!!state.spanned&&key!=='deleteTable'||key==='removeRow'&&state.rows<=1||key==='removeColumn'&&state.cols<=1};
   }
   let key=commands[action];
   if(group==='home'&&!key){

@@ -603,3 +603,25 @@ test('a split formula can have a single verified punctuation mark after it',()=>
   const rows=nativeRows({source,spans:[span(source,0)],layout:update([page(1,a,b)],location(0,fragment(1,1,a,b)))});
   assert.deepEqual(rows.map(text),['验证公式','。']);
 });
+
+test('TeX apostrophes and line-end hyphenation keep referenced prose editable',()=>{
+  const source="See~\\ref{tab:a} and~\\eqref{eq:b}. I don't forget.";
+  const lines=[row(50000,'See1and(1.5).Idon’tfor-'),row(80000,'get.')];
+  const load=()=>nativeRows({source,sourceSpans:{'main.tex':[span(source,1)]},
+    event:update([page(1,...lines)],location(1,fragment(1,1,...lines)))});
+  const mapped=load();
+  assert.equal(mapped.length,2);
+  assert.equal(mapped.at(-1).to,source.length);
+  assert.ok(mapped[0].cells.some(c=>c.from===source.indexOf("'")&&c.to===c.from+1));
+  lines[1]=row(80000,'got.');
+  assert.equal(load().length,0);
+});
+
+test('edge labels are outside the MathLive edit range, including CRLF',()=>{
+  for(const [head,end] of [['\\label{eq:a}\r\n  ',''],['','  \\label{eq:b}\r\n']]){
+    const source='\\begin{equation}'+head+'x+y'+end+'\\end{equation}';
+    const [b]=parse(source).blocks;
+    assert.equal(source.slice(b.bodyFrom,b.bodyTo),'x+y');
+    assert.equal(source.slice(0,b.bodyFrom)+'z'+source.slice(b.bodyTo),source.replace('x+y','z'));
+  }
+});

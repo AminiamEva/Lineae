@@ -512,3 +512,31 @@ test('eight resize directions preserve aspect, edge, bounds and remove explicit 
   m.apply(change.edits,change.next);
   assert.equal(m.source,'\\includegraphics[width=0.400\\textwidth,clip]{file.png}');
 });
+
+test('edge padding, header spans and trailing notes survive cell text edits',()=>{
+  for(const [columns,header] of [
+    ['@{}lcc@{}','Name & Left & Right'],
+    ['|l|cc|','\\rule{0pt}{3ex}\\textbf{Name} & \\multicolumn{2}{c|}{Left $x$}']
+  ]){
+    const source=['\\begin{table}[htbp]','\\centering','\\caption{Test}\\label{tbl:test}',
+      '\\begin{tabular}{'+columns+'}',header+' \\\\','Circle $S^1$ & 2 & 3 \\\\',
+      '\\end{tabular}','\\smallskip','{\\small Note: $x$.}','\\end{table}'].join('\r\n');
+    const m=new Manuscript(source),block=m.doc.blocks[0];
+    assert.equal(block.type,'table');
+    assert.equal(block.align.length,3);
+    const cell=block.rows[0][1];
+    assert.equal(source.slice(cell.bodyFrom,cell.bodyFrom+4),'Left');
+    m.selection={anchor:cell.bodyFrom,head:cell.bodyFrom};
+    if(columns.startsWith('|')){
+      assert.equal(cell.colspan,2);
+      assert.equal(tableAction(m,'column'),undefined);
+      assert.equal(tableOptions(source,block).canFitPage,false);
+    }
+    const at=cell.bodyFrom;
+    m.apply([{from:at,to:at,insert:'A'}],{anchor:at+1,head:at+1});
+    assert.equal(m.source,source.replace('Left','ALeft'));
+    assert.equal(m.doc.blocks[0].type,'table');
+    m.history(false);
+    assert.equal(m.source,source);
+  }
+});

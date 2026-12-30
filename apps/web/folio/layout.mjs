@@ -311,10 +311,10 @@ export class Compositor{
     for(const [index,block] of doc.blocks.entries()){
       const start=lines.length;
       if(block.type==='table'){
-        const n=block.rows[0].length;
+        const n=block.align?.length??block.rows[0].length;
         // Ordinary l/c/r columns use the widest cell. If they exceed the
         // measure, wrap only the oversize columns within the remaining space.
-        const natural=!block.stretch&&/^[lcr|\s]+$/.test(block.columns);
+        const natural=!block.spanned&&!block.stretch&&/^[lcr|\s]+$/.test(block.columns);
         const measured=natural?block.rows.map(row=>row.map(c=>compose(c,width-18))):null;
         const widths=Array(n).fill(width/n);
         if(measured){
@@ -333,9 +333,12 @@ export class Compositor{
           bars[i]=source.slice(start,block.columnRanges[i]?.from??block.columnTo).includes('|');
         }
         for(const [j,row] of block.rows.entries()){
+          let column=0;
+          const starts=row.map(c=>{const start=column;column+=c.colspan??1;return start;});
+          const cellWidth=i=>edges[starts[i]+(row[i].colspan??1)]-edges[starts[i]];
           const groups=row.map((c,i)=>{
             const group=measured?.[j][i];
-            const available=Math.max(1,widths[i]-18);
+            const available=Math.max(1,cellWidth(i)-18);
             return group&&group.every(l=>l.width<=available+.1)?group:compose(c,available);
           });
           const gap=3*pxPerPt*scale;
@@ -344,9 +347,9 @@ export class Compositor{
           const rowHeight=4+Math.max(...heights);
           fit(rowHeight);
           row.forEach((part,i)=>{
-            const cx=edges[i],colWidth=widths[i];
+            const cx=edges[starts[i]],colWidth=cellWidth(i);
             areas.push({x:cx,y,width:colWidth,height:rowHeight,part});
-            const align=block.align?.[i]??'l';
+            const align=part.cellAlign??block.align?.[starts[i]]??'l';
             const stackWidth=part.stacked?Math.max(...groups[i].map(l=>l.width)):0;
             let cy=row.some(p=>p.stacked)?y+rowHeight-2-heights[i]:y+2;
             for(const line of groups[i]){

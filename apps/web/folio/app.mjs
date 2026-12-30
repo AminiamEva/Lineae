@@ -454,7 +454,7 @@ function paint(reveal=false){
       image:!!graphic,graphic,
       graphicNaturalWidth:graphicImage?.naturalWidth??0,graphicNaturalHeight:graphicImage?.naturalHeight??0,
       graphicTextWidth:graphic?columnWidth(graphicNode):0,
-      rows:table?block.rows.length:0,cols:table?block.rows[0].length:0,hasSelection:a!==b};
+      spanned:table&&!!block.spanned,rows:table?block.rows.length:0,cols:table?block.align.length:0,hasSelection:a!==b};
   }else{
     $('pages').textContent=t('Page ','页 ')+page+' / '+layout.pages;
     const names={paragraph:['Paragraph','段落'],heading:['Heading','标题'],math:['Equation','公式'],image:['Image','图片'],raw:['Source','源码'],source:['Source','源码'],caption:['Caption','题注'],table:['Table','表格'],list:['List','列表']};

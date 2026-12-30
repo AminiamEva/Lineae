@@ -173,6 +173,8 @@ export function installContext({stack,paper,pages,pick,resizeColumn,select,read,
         if(block?.type==='list'){
           separator();
           item('indent','Indent item','增加列表缩进');item('outdent','Outdent item','减少列表缩进');
+        }else if(block?.type==='table'&&part!==block.caption&&block.spanned){
+          separator();item('deleteTable','Delete table','删除表格');
         }else if(block?.type==='table'&&part!==block.caption){
           separator();
           const cells=block.rows.find(row=>row.includes(part));

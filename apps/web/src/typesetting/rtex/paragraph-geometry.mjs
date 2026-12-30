@@ -1,6 +1,9 @@
 // rtex placement IDs refer to source spans. Display-list line.par and line.unit
 // belong to the output routine and are deliberately never treated as source IDs.
 const ligatures = new Map([...'\uFB00\uFB01\uFB02\uFB03\uFB04\uFB05\uFB06'].map((c,i) => [c,['ff','fi','fl','ffi','ffl','st','st'][i]]));
+// TeX's tlig substitution consumes one source character. Do not
+// normalize the source, the underlying glyph, or any neighbouring text.
+export const texQuote=(typed,ink)=>typed==="'"&&ink==='’'||typed==='`'&&ink==='‘';
 export const glyphText=char=>ligatures.get(char)??char;
 const space = c => Boolean(c && /\s/u.test(c));
 const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
@@ -105,7 +108,7 @@ function caretStops(rows,entry) {
     const {g,row}=glyphs[i];
     while(space(text[offset])) offset++;
     let consumed=g.char.length,end=g;
-    if (!g.char || !text.startsWith(g.char,offset)) {
+    if (!g.char || !text.startsWith(g.char,offset)&&!texQuote(text[offset],g.char)) {
       if (g.char==='-' && glyphs[i+1]?.row!==row && offset>0) continue;
       const authored=segments?.containing(offset);
       if(!g.char || authored?.index!==offset)return null;

@@ -348,6 +348,9 @@ function table(s,env){
   for(let i=columnFrom;i<columnTo;){
     const name=s[i],from=i++;
     if(/[|\s]/.test(name))continue;
+    // Empty intercolumn material removes padding but contributes no
+    // glyph or cell. Keep it outside column ranges for source edits.
+    if(name==='@'&&s.startsWith('{}',i)&&i+2<=columnTo){i+=2;continue;}
     if(name==='>'){
       const group=argument(s,i),raw=group&&s.slice(from,group.to+1);
       prefixAlign=raw==='>{\\centering\\arraybackslash}'?'c':raw==='>{\\raggedleft\\arraybackslash}'?'r':undefined;
@@ -367,7 +370,7 @@ function table(s,env){
   }
   if(prefixFrom!=null||!align.length)return;
   const rows=[],rowRanges=[],rules=[],dividers=[];
-  let cells=[],start=index+1,cellFrom=spec.to,wordEnd;
+  let cells=[],start=index+1,cellFrom=spec.to,wordEnd,spanned=false,column=0;
   for(let i=start;i<=tokens.length;i++){
     const token=tokens[i];
     if(!cells.length&&i===start&&token&&
@@ -388,7 +391,11 @@ function table(s,env){
     if(token&&!amp&&!(token.type==='command'&&['\\','tabularnewline'].includes(token.name)))continue;
     if(!token&&i===start&&!cells.length)break;
     const to=token?.from??env.bodyTo;
-    const content=editable(s,tokens.slice(start,i),cellFrom);
+    // A zero-width strut changes row height, never the cell text.
+    const strut=/^\s*\\rule\{0(?:pt|mm|cm)\}\{\d+(?:\.\d+)?(?:ex|em|pt|mm|cm)\}/.exec(s.slice(cellFrom,to));
+    const body=strut?cellFrom+strut[0].length:cellFrom;
+    const content=editable(s,strut?scan(s,body,to,env.profile):tokens.slice(start,i),body);
+    const span=/^\\multicolumn\{([1-9]\d*)\}\{(\|?[lcr]\|?)\}\{/.exec(s.slice(content.bodyFrom,content.bodyTo));
     let wrapper;
     const formats=firstRowFormats(columns),format=rows.length===0?formats?.[cells.length]:null;
     if(format&&content.runs.length===1&&content.runs[0].type==='raw'){
@@ -396,6 +403,12 @@ function table(s,env){
       if(s.startsWith(prefix,content.bodyFrom)&&groupEnd(s,open)===content.bodyTo)
         wrapper={firstRowFormat:format,wrapperFrom:content.bodyFrom,wrapperTo:content.bodyTo,
           wrapperBodyFrom:open+1,wrapperBodyTo:content.bodyTo-1};
+    }
+    if(!wrapper&&span&&groupEnd(s,content.bodyFrom+span[0].length-1)===content.bodyTo){
+      spanned=true;
+      wrapper={colspan:Number(span[1]),cellAlign:span[2].replaceAll('|',''),
+        wrapperFrom:content.bodyFrom,wrapperTo:content.bodyTo,
+        wrapperBodyFrom:content.bodyFrom+span[0].length,wrapperBodyTo:content.bodyTo-1};
     }
     if(wrapper){
       const inner=editable(s,scan(s,wrapper.wrapperBodyFrom,wrapper.wrapperBodyTo,env.profile),wrapper.wrapperBodyFrom);
@@ -405,8 +418,10 @@ function table(s,env){
     // The preceding control word is outside the cell's editable runs.
     if(cellFrom===wordEnd)cell.afterControl=true;
     cells.push(cell);
+    column+=cell.colspan??1;
     if(!amp){
-      if(cells.length!==align.length)return;
+      if(column!==align.length)return;
+      column=0;
       rows.push(cells);
       rowRanges.push({from:cells[0].from,to:token?.to??to,bodyFrom:cells[0].from,bodyTo:to});
       if(token?.name==='tabularnewline'&&!token.option)wordEnd=token.to;
@@ -419,7 +434,7 @@ function table(s,env){
   const overrides=rows[0].filter(cell=>cell.firstRowFormat).length;
   const verticalFirstRow=firstRowFormats(columns)?overrides===0?true:overrides===rows[0].length?false:null:null;
   return {type:'table',from:env.from,to:env.to,bodyFrom:spec.to,bodyTo:env.bodyTo,
-    rows,rowRanges,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,stretch:env.name==='tabularx',verticalFirstRow};
+    rows,rowRanges,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,...(spanned?{spanned}:{}),stretch:env.name==='tabularx',verticalFirstRow};
 }
 
 function environment(s,env,depth=0){
@@ -434,10 +449,17 @@ function environment(s,env,depth=0){
     case 'tabular':case 'tabularx':return table(s,env);
     case 'align':case 'align*':case 'gather':case 'multline':
       return {type:'math',display:true,macros:env.profile?.macros,from:env.from,to:env.to,bodyFrom:env.from,bodyTo:env.to};
-    case 'displaymath':case 'equation':case 'equation*':
-      return {type:'math',display:true,macros:env.profile?.macros,from:env.from,to:env.to,bodyFrom:env.bodyFrom,bodyTo:env.bodyTo};
+    case 'displaymath':case 'equation':case 'equation*':{
+      // Only the editable expression belongs to MathLive. Preserve edge
+      // labels and their whitespace verbatim in the manuscript.
+      const body=s.slice(env.bodyFrom,env.bodyTo);
+      const prefix=/^(?:\s*\\label\s*\{[^{}%\\\r\n]+\}\s*)+/.exec(body)?.[0]??'';
+      const suffix=/(\s*\\label\s*\{[^{}%\\\r\n]+\}\s*)+$/.exec(body.slice(prefix.length))?.[0]??'';
+      return {type:'math',display:true,macros:env.profile?.macros,from:env.from,to:env.to,
+        bodyFrom:env.bodyFrom+prefix.length,bodyTo:env.bodyTo-suffix.length};
+    }
     case 'wrapfigure':case 'figure*':case 'figure':case 'table':case 'center':{
-      let tokens=env.tokens,fixedWrap=false;
+      let tokens=env.tokens,fixedWrap=false,noteAfter=false;
       if(env.name==='wrapfigure'){
         const wrap=wrapEnvironmentParts(s.slice(env.from,env.to));
         if(!wrap)return;
@@ -445,6 +467,17 @@ function environment(s,env,depth=0){
         const start=env.from+wrap.bodyFrom;
         tokens=tokens.filter(t=>t.to>start);
         if(tokens[0]?.from<start)return;
+      }
+      // A trailing small-print note is separate ink. Do not interpret its
+      // content as a grid cell or combine it with the table caption.
+      const grid=tokens.find(t=>env.name==='table'&&t.type==='environment'&&t.name==='tabular');
+      const note=grid&&/^\s*\\smallskip\s*\{\\small\b/.exec(s.slice(grid.to,env.bodyTo));
+      if(note){
+        const open=grid.to+note[0].indexOf('{');
+        const close=groupEnd(s,open);
+        if(close>open&&close<=env.bodyTo&&!s.slice(close,env.bodyTo).trim()){
+          noteAfter=true;tokens=tokens.filter(t=>t.to<=grid.to);
+        }
       }
       let object,caption;
       const labels=tokens.filter(t=>t.type==='command'&&t.name==='label');
@@ -464,7 +497,7 @@ function environment(s,env,depth=0){
       const centered=env.name==='center'||tokens.some(t=>t.type==='command'&&t.name==='centering');
       const figure=['figure','figure*'].includes(env.name);
       const float=figure||env.name==='wrapfigure'||env.name==='table';
-      return {...object,from:env.from,to:env.to,caption,...(centered?{centered:true}:{}),
+      return {...object,from:env.from,to:env.to,caption,...(noteAfter?{noteAfter}:{}),...(centered?{centered:true}:{}),
         ...(float?{float:env.name,labels,placement:figure?argument(s,env.from+8+env.name.length,'['):null}:{}),
         ...(fixedWrap?{fixedWrap}: {})};
     }
