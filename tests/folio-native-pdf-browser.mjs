@@ -95,7 +95,7 @@ try{
       }
       el.folioHost={
         data:{name:'main.tex',language:'en',embedded:true,view:'paper',zoom:100,source,assets:new Map(),project:mode==='registered'},
-        runtime:{invoke,windowOwner:'test'},ready(c){window.client=c;},
+        runtime:{invoke,windowOwner:'test'},ready(c){window.client=c;},state(s){window.latest=s;},
         sync(text){window.saved=text;return true;}
       };
       el.src='/folio/index.html?inspect';
