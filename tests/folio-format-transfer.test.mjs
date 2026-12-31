@@ -113,14 +113,15 @@ test('select all spans visible endpoints without erasing unobserved content',()=
   const m=doc(body);
   const lines=m.doc.blocks.map(part=>({part,cells:part.runs}));
   m.selection={anchor:lines[0].cells[0].from,head:lines.at(-1).cells.at(-1).to};
-  const layout={revision:m.revision,lines};
+  const layout={xe:true,doc:m.doc,revision:m.revision,lines};
   assert.equal(wholeParagraphs(m,layout).body,body);
+  assert.equal(wholeParagraphs(m,{...layout,doc:doc(body).doc}),undefined);
   assert.equal(wholeParagraphs(m,{...layout,inputOnly:true}),undefined);
   assert.equal(wholeParagraphs(m,{...layout,revision:4}),undefined);
   assert.equal(wholeParagraphs(m,{...layout,lines:lines.slice(1)}),undefined);
   const plain=doc('One\n\nTwo');
   plain.selection={anchor:plain.source.indexOf('One'),head:plain.source.indexOf('Two')+3};
-  assert.equal(textChange(plain,{revision:0,lines:[]},'Z'),undefined);
+  assert.equal(textChange(plain,{xe:true,doc:plain.doc,revision:0,lines:[]},'Z'),undefined);
   const expected=m.source.replace(body,'Z');
   verify(m,textChange(m,layout,'Z'));
   assert.equal(m.source,expected);
@@ -128,7 +129,7 @@ test('select all spans visible endpoints without erasing unobserved content',()=
     const guarded=doc('First'+hidden+'\n\nSecond');
     const lines=guarded.doc.blocks.map(part=>({part,cells:part.runs??[]}));
     guarded.selection={anchor:guarded.source.indexOf('First'),head:guarded.source.indexOf('Second')+6};
-    const layout={revision:0,lines};
+    const layout={xe:true,doc:guarded.doc,revision:0,lines};
     assert.equal(wholeParagraphs(guarded,layout),undefined);
     assert.equal(textChange(guarded,layout,'Z'),undefined);
   }

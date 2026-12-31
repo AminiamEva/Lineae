@@ -217,7 +217,7 @@ function spansParagraphs(m,a,b){
 }
 export function wholeParagraphs(m,layout){
   const {blocks}=m.doc,[a,b]=bounds(m.selection);
-  if(!spansParagraphs(m,a,b)||layout.inputOnly||layout.revision!==m.revision)return;
+  if(!spansParagraphs(m,a,b)||layout.inputOnly||layout.doc!==m.doc||layout.revision!==m.revision)return;
   const cells=new Map();
   for(const line of layout.lines){
     if(!cells.has(line.part))cells.set(line.part,[]);
@@ -249,13 +249,13 @@ export function textChange(m,layout,text,marks=[]){
     (text.includes('\t')||a!==b&&inside(m.doc,b).part!==part))
     return pasteCells(m,layout,text);
   let insert=escapeText(text);
-  if(spansParagraphs(m,a,b)){
+  if(layout?.xe&&spansParagraphs(m,a,b)){
     const all=wholeParagraphs(m,layout);
     if(!all)return;
     insert=pastedParagraphs(encodeSpaces(insert),m.eol);
     return patch(all.from,all.to,insert||empty,all.from+typedLength(insert));
   }
-  if((!m.xe||m.doc.blocks.length===1)&&a===m.doc.from&&b===m.doc.to&&b>a&&(!part?.runs||b>part.bodyTo)){
+  if((!layout?.xe||m.doc.blocks.length===1)&&a===m.doc.from&&b===m.doc.to&&b>a&&(!part?.runs||b>part.bodyTo)){
     insert=pastedParagraphs(encodeSpaces(insert),m.eol);
     const lead=a?m.eol:'',tail=b<s.length?m.eol:'';
     return settleSpaces(m,null,patch(a,b,lead+(insert||empty)+tail,a+lead.length+typedLength(insert)));
