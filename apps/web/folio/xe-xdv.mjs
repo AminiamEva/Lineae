@@ -1,9 +1,10 @@
+import {cellMetrics,markerPattern} from './xe-table-metrics.mjs';
 import {SP_PER_BP} from '../src/typesetting/rtex/page-pixels.mjs';
 
 const utf8=new TextDecoder('utf-8',{fatal:true});
 const utf16=new TextDecoder('utf-16be',{fatal:true,ignoreBOM:true});
 const origin=72*SP_PER_BP;
-const marker=/^pdf:content \/Lnx(\d+)([AB])H(\d+)D(\d+)F(\d+)W(\d+) BMC EMC$/;
+const marker=new RegExp('^pdf:content /'+markerPattern+' BMC EMC$');
 const paper=/^pdf:pagesize width (\d+(?:\.\d+)?)pt height (\d+(?:\.\d+)?)pt$/;
 
 // A single, self-contained XDV7 page. The host checks the preamble and
@@ -85,10 +86,10 @@ export function xeXdv(bytes,{width,height}){
     }
     const m=marker.exec(value);
     check(m);
-    const [up,down,em,measure]=m.slice(3).map(v=>v/SP_PER_BP);
+    const [up,down,em,measure]=m.slice(3,7).map(v=>v/SP_PER_BP);
     check(Number.isFinite(up+down+em+measure)&&up+down>0&&em>0&&measure>0);
     marks.push({key:m[1]+m[2],at:ink.length,rule:0,x:(origin+s.h)/SP_PER_BP,
-      y:(origin+s.v)/SP_PER_BP,up,down,em,width:measure});
+      y:(origin+s.v)/SP_PER_BP,up,down,em,width:measure,...(m[7]?{grid:cellMetrics(m)}:{})});
   }
   for(;;){
     const op=read(1);

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {Manuscript,bounds,caret,inside} from '../apps/web/folio/model.mjs';
 import {capturePaint,applyPaint,copyTypography,pasteTypography} from '../apps/web/folio/format-transfer.mjs';
 
+import {textChange,wholeParagraphs} from '../apps/web/folio/operations.mjs';
+
 const raw=String.raw;
 function doc(body){
   return new Manuscript('\\documentclass{article}\n\\usepackage{xcolor,soul}\n\\usepackage[normalem]{ulem}\n\\begin{document}\n'+body+'\n\\end{document}',{xe:true});
@@ -12,7 +14,7 @@ function select(m,word){
   assert.notEqual(anchor,-1);
   m.selection={anchor,head:anchor+word.length};
   const {part}=inside(m.doc,anchor);
-  return {lines:[{part,cells:part.runs.flatMap(r=>r.offsets?[r]:
+  return {lines:[{part,cells:part.runs.flatMap(r=>r.type==='math'?[{from:r.from,to:r.to,atom:r}]:r.offsets?[r]:
     Array.from(r.text??'',(c,i)=>({from:r.from+i,to:r.from+i+1,text:c})))}]};
 }
 function verify(m,op){
@@ -70,4 +72,65 @@ test('mixed formatted clipboard content retains source escapes and repeated expl
   m.selection=caret(m.selection.head);
   verify(m,pasteTypography(m,layout,chunks,'keep'));
   assert.ok(m.source.includes(raw`Target\textbf{A\&B}\space{}\space{}\textit{Two}`));
+});
+
+test('paste only complete mapped inline formulas, leaving adjacent delimiters unambiguous',()=>{
+  const m=doc(raw`A $x$ and $y$ then $a$Target$b$`);
+  const word='A $x$ and $y$';
+  const layout=select(m,word);
+  const chunks=copyTypography(m,layout,word);
+  assert.ok(chunks);
+  assert.equal(capturePaint(m,layout),undefined);
+  const selected=select(m,'Target');
+  verify(m,pasteTypography(m,selected,chunks,'keep'));
+  assert.ok(m.source.includes(raw`$a$A $x$ and \(y\)$b$`),m.source);
+  assert.equal(m.selection.head,m.source.indexOf('$b$'));
+});
+
+test('clipboard never reconstructs partial formulas, labels or missing native geometry',()=>{
+  const m=doc(raw`A $x$ and $y\label{y}$ end`);
+  const layout=select(m,'A $x$');
+  layout.lines[0].cells=layout.lines[0].cells.filter(c=>!c.atom);
+  assert.equal(copyTypography(m,layout,'A $x$'),undefined);
+  for(const range of ['A $x',raw`and $y\label{y}$`]){
+    assert.equal(copyTypography(m,select(m,range),range),undefined);
+  }
+});
+
+test('a mixed phrase beside another formula retains both endpoints and its text',()=>{
+  for(const [phrase,inserted] of [['$x$ note','$x$ note'],['note $x$',raw`note \(x\)`]]){
+    const m=doc(phrase+' then $b$.');
+    const chunks=copyTypography(m,select(m,phrase),phrase);
+    const layout=select(m,'$b$');
+    m.selection=caret(m.selection.anchor);
+    verify(m,pasteTypography(m,layout,chunks,'keep'));
+    assert.ok(m.source.includes('then '+inserted+'$b$.'),m.source);
+  }
+});
+
+test('select all spans visible endpoints without erasing unobserved content',()=>{
+  const body='\\textbf{First} $x$\r\n\r\nSecond.';
+  const m=doc(body);
+  const lines=m.doc.blocks.map(part=>({part,cells:part.runs}));
+  m.selection={anchor:lines[0].cells[0].from,head:lines.at(-1).cells.at(-1).to};
+  const layout={xe:true,doc:m.doc,revision:m.revision,lines};
+  assert.equal(wholeParagraphs(m,layout).body,body);
+  assert.equal(wholeParagraphs(m,{...layout,doc:doc(body).doc}),undefined);
+  assert.equal(wholeParagraphs(m,{...layout,inputOnly:true}),undefined);
+  assert.equal(wholeParagraphs(m,{...layout,revision:4}),undefined);
+  assert.equal(wholeParagraphs(m,{...layout,lines:lines.slice(1)}),undefined);
+  const plain=doc('One\n\nTwo');
+  plain.selection={anchor:plain.source.indexOf('One'),head:plain.source.indexOf('Two')+3};
+  assert.equal(textChange(plain,{xe:true,doc:plain.doc,revision:0,lines:[]},'Z'),undefined);
+  const expected=m.source.replace(body,'Z');
+  verify(m,textChange(m,layout,'Z'));
+  assert.equal(m.source,expected);
+  for(const hidden of ['\\label{keep}','% comment','\\unknown{keep}']){
+    const guarded=doc('First'+hidden+'\n\nSecond');
+    const lines=guarded.doc.blocks.map(part=>({part,cells:part.runs??[]}));
+    guarded.selection={anchor:guarded.source.indexOf('First'),head:guarded.source.indexOf('Second')+6};
+    const layout={xe:true,doc:guarded.doc,revision:0,lines};
+    assert.equal(wholeParagraphs(guarded,layout),undefined);
+    assert.equal(textChange(guarded,layout,'Z'),undefined);
+  }
 });

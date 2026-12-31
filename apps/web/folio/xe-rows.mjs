@@ -40,7 +40,7 @@ function indexPages(clean,probe,views,old){
     };
     for(const rule of original.rules??[])rules.push(project(rule));
   }
-  return {ink,prepare({a,b}){
+  return {ink,scale:page=>views[page-1].scale*96/72,prepare({a,b}){
     for(let i=a.page-1;i<b.page;i++){
       deferred[i]?.();
       deferred[i]=null;
@@ -67,7 +67,9 @@ function box(atom,{a,b,rules},ink){
     top=Math.min(top,g.y-g.up);bottom=Math.max(bottom,g.y+g.down);
   }
   if(!Number.isFinite(end-x+bottom-top)||bottom<=top)return;
-  return {atom,kind:atom.type,...(items[0]?.axes?{axes:items[0].axes}:{}),from:atom.from,to:atom.to,text:'',page:a.page,
+  return {atom,kind:atom.type,
+    ...(a.viewport&&atom.type==='image'&&!items[0].orientation?{viewport:a.viewport}:{}),
+    ...(items[0]?.axes?{axes:items[0].axes}:{}),from:atom.from,to:atom.to,text:'',page:a.page,
     x,y:top,width:end-x,height:bottom-top,base:a.y,ascent:a.y-top,size:a.em,measure:a.width};
 }
 
@@ -248,6 +250,13 @@ function prose(range,{a,b},index){
     if(a.page!==b.page||Math.abs(a.y-b.y)>.01||!emptyLine(a,part.bodyFrom))return;
   }else if(line.cells.at(-1)?.hard&&!emptyLine(b,line.to))return;
   flush(b.x);
+  if(a.grid&&block.tableRange&&a.page===b.page){
+    const {column,padding,rule,up,down}=a.grid;
+    const k=index.scale(a.page);
+    const factor=k*72/72.27*(block.tableAttrs?.tableScale??1);
+    rows[0].grid={factor,from:a.x,to:b.x,measure:a.width,em:a.em,column:column*k,
+      padding:padding*k,rule:rule*k,up:up*k,down:down*k};
+  }
   for(let parent=block.container;parent;parent=parent.parent){
     if(!['multicols','multicols*'].includes(parent.name)||!(a.width>0))continue;
     for(const l of rows)l.boxRight=l.x+a.width;

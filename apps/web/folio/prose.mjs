@@ -33,8 +33,8 @@ export const afterBreak=(s,part,at)=>part.runs.some(r=>r.text==='\n'&&r.to<=at&&
 // to an optional label or row height. A starred break can also take [..].
 export function optionalBoundary(s,block,part,at){
   return at===part.bodyFrom&&(block.type==='list'||block.type==='table')||
-    part.runs.some(r=>r.text==='\n'&&r.to<=at&&s.startsWith('\\\\',r.from)&&
-      s[r.to-1]!==']'&&skipTrivia(s,r.to)>=at);
+    part.runs.some(r=>r.text==='\n'&&r.to<=at&&s[r.to-1]!==']'&&
+      (s.startsWith('\\\\',r.from)||s.startsWith('\\strut{}\\\\',r.from))&&skipTrivia(s,r.to)>=at);
 }
 
 // Unicode TeX engines consume following letters as part of a control word. Terminate

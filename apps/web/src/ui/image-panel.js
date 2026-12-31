@@ -26,7 +26,11 @@ function spacingNumber(value) {
   return String(value ?? '').match(/\d+(?:\.\d+)?/)?.[0] ?? '';
 }
 
-export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, onCrop, onGroup, onUngroup, onInsertFigure}) {
+export function installImagePanel({getFolio,onUpdate, onReplace, onSpacing, getSpacing, onCrop, onGroup, onUngroup, onInsertFigure}) {
+  const foreground=()=>{
+    const folio=getFolio?.();
+    return folio?.active?folio:null;
+  };
   const panel = document.createElement('div');
   panel.className = 'tools home-ribbon image-tools';
   panel.hidden = true;
@@ -177,14 +181,22 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
   const borderWidth=document.createElement('select');for(const value of ['0.2pt','0.4pt','0.8pt','1pt'])borderWidth.append(new Option(value,value));
   const borderColor=document.createElement('button');borderColor.type='button';borderColor.className='image-color-button';
   setColorButton(borderColor,'#000000');
-  borderColor.addEventListener('click',()=>openColorPalette({anchor:borderColor,value:borderColor.dataset.hex,
-    onPick:hex=>{setColorButton(borderColor,hex);update({borderColor:hex});}}));
+  function chooseColor(anchor,apply){
+    const folio=foreground(),owner=folio?.command('editTarget');
+    openColorPalette({anchor,value:anchor.dataset.hex,onPick:hex=>{
+      if(folio!==foreground()||folio&&!owner?.current())return;
+      setColorButton(anchor,hex);
+      apply(hex);
+    }});
+  }
+  borderColor.addEventListener('click',()=>chooseColor(borderColor,hex=>update({borderColor:hex})));
   const backgroundField=document.createElement('label');backgroundField.className='image-field';
   const bgCaption=document.createElement('span');labelText(bgCaption,'背景色','Background');
   const background=document.createElement('button');background.type='button';background.className='image-color-button';
   setColorButton(background,'#ffffff');
-  background.addEventListener('click',()=>openColorPalette({anchor:background,value:background.dataset.hex,
-    onPick:hex=>{setColorButton(background,hex);if(useBackground.checked)update({background:hex});}}));
+  background.addEventListener('click',()=>chooseColor(background,hex=>{
+    if(useBackground.checked)update({background:hex});
+  }));
   const useBackground=document.createElement('input');useBackground.type='checkbox';
   backgroundField.append(bgCaption,useBackground,background);
   appearanceGrid.append(cropButton,borderField,borderWidth,borderColor,backgroundField);
@@ -406,7 +418,7 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
     scale.value=next.scale?String(Math.round(Number(next.scale)*100)):'100';scaleOutput.textContent=scale.value+'%';
     angle.value=next.angle??'';
     origin.value=next.origin??'c';
-    keep.checked=next.keepAspect!==false;
+    keep.checked=foreground()?!!next.keepAspect:next.keepAspect!==false;
     flipH.setAttribute('aria-pressed',String(Boolean(next.flipH)));flipV.setAttribute('aria-pressed',String(Boolean(next.flipV)));
     figure.checked=Boolean(next.figure);
     const captionOn=Boolean(next.captionEnabled ?? (next.caption !== null && next.caption !== undefined));
@@ -459,7 +471,11 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
       const clamped=clampWidthNumber(number.value,unit.value);
       if(clamped!==number.value)number.value=clamped;
     }
-    const synced=syncAspect(which);
+    // One dimension is sufficient for a proportional graphicx inclusion.
+    // A derived height in textwidth can be wrong inside a narrower column.
+    const synced=foreground()&&keep.checked
+      ?{[which]:number.value+unit.value,[which==='width'?'height':'width']:null}
+      :syncAspect(which);
     const patch=synced??{[which]:number.value+unit.value};
     if(which==='width'&&attrs?.wrap&&patch.width&&exceedsWrapWidth(patch.width,wrapWidthValue())){
       patch.wrapWidth=patch.width;
@@ -474,16 +490,23 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
     if(clamped!==wrapWidth.number.value)wrapWidth.number.value=clamped;
     update({wrapWidth:wrapWidthValue()});
   }
-  width.number.addEventListener('input',()=>updateDimension('width'));width.unit.addEventListener('change',()=>updateDimension('width'));
-  height.number.addEventListener('input',()=>updateDimension('height'));height.unit.addEventListener('change',()=>updateDimension('height'));
-  wrapWidth.number.addEventListener('input',updateWrapWidth);wrapWidth.unit.addEventListener('change',updateWrapWidth);
-  scale.addEventListener('input',()=>{
+  // The paper engine needs one complete dimension, never a partial
+  // numeric prefix (which would move focus back to the paper mid-edit).
+  function fieldChange(input,apply){
+    input.addEventListener('input',()=>{if(!foreground())apply();});
+    input.addEventListener('change',()=>{if(foreground()&&!input.disabled)apply();});
+  }
+  fieldChange(width.number,()=>updateDimension('width'));width.unit.addEventListener('change',()=>updateDimension('width'));
+  fieldChange(height.number,()=>updateDimension('height'));height.unit.addEventListener('change',()=>updateDimension('height'));
+  fieldChange(wrapWidth.number,updateWrapWidth);wrapWidth.unit.addEventListener('change',updateWrapWidth);
+  fieldChange(scale,()=>{
     scaleOutput.textContent=scale.value+'%';
     if(scale.value===''){update({scale:null});return;}
-    const synced=syncAspect('scale');
+    const synced=foreground()?{width:null,height:null,scale:scale.value==='100'?null:String(Number(scale.value)/100)}
+      :syncAspect('scale');
     update(synced??{scale:scale.value==='100'?null:String(Number(scale.value)/100)});
   });
-  angle.addEventListener('input',()=>update({angle:angle.value===''?null:angle.value}));
+  fieldChange(angle,()=>update({angle:angle.value===''?null:angle.value}));
   origin.addEventListener('change',()=>update({origin:origin.value}));
   keep.addEventListener('change',()=>update({keepAspect:keep.checked}));
   flipH.addEventListener('click',()=>{const value=!attrs?.flipH;update({flipH:value});flipH.setAttribute('aria-pressed',String(value));});
@@ -501,7 +524,7 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
   placement.addEventListener('change',()=>update({placement:placement.value==='H'?null:placement.value||null,fixed:placement.value==='H'}));
   align.addEventListener('change',()=>update({align:align.value||null,centered:align.value==='center'}));
   captionPosition.addEventListener('change',()=>update({captionPosition:captionPosition.value}));
-  label.addEventListener('input',()=>update({label:label.value||null}));
+  fieldChange(label,()=>update({label:label.value||null}));
   wrapEnabled.addEventListener('change',()=>{
     for(const control of wrapDetails)control.disabled=!wrapEnabled.checked;
     update({wrap:wrapEnabled.checked,figure:wrapEnabled.checked?false:undefined});
@@ -524,7 +547,26 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
     if(panel.hidden)return;
     setDimensions(event.detail?.width,event.detail?.wrapWidth);
   });
-  return {panel,setValues,setPath,setDimensions,setMultiSelection,setGroupState,setGroupMode,setSpacing(values){for(const [name,input] of Object.entries(spacingInputs))input.value=spacingNumber(values[name]);}};
+  function enabledForPicture(control,{picture,canCrop}){
+    const {attrs,appearance,canFloat,subfigure,group,spacing}=picture;
+    if(control===cropButton)return canCrop;
+    if(control===groupingButton)return group!=='none';
+    if(control===insertFigure)return subfigure;
+    if(control===figure)return canFloat||attrs.figure&&picture.canUnwrap;
+    if(control===wrapEnabled)return canFloat||attrs.wrap&&picture.canUnwrap;
+    if(control===align)return attrs.wrap||attrs.figure;
+    if(control===captionEnabled)return !attrs.caption&&!attrs.label&&(canFloat||attrs.wrap||attrs.figure);
+    if(control===placement)return attrs.figure&&!subfigure;
+    if(control===captionNumbered)return attrs.captionEnabled&&!attrs.label;
+    if(control===label)return attrs.captionEnabled&&attrs.captionNumbered!==false;
+    if(control===captionPosition)return attrs.captionEnabled;
+    if(wrapDetails.includes(control))return attrs.wrap;
+    if(control===resetSpacing||Object.values(spacingInputs).includes(control))return !!spacing;
+    if(control===borderWidth||control===borderColor)return appearance&&attrs.border;
+    if([flipH,flipV,border,background,useBackground].includes(control))return appearance;
+    return [replace,keep,width.number,width.unit,height.number,height.unit,scale,angle,origin].includes(control);
+  }
+  return {panel,enabledForPicture,setValues,setPath,setDimensions,setMultiSelection,setGroupState,setGroupMode,setSpacing(values){for(const [name,input] of Object.entries(spacingInputs))input.value=spacingNumber(values[name]);}};
 }
 
 const IMAGE_DEFAULTS = Object.freeze({textfloatsep:'20pt plus 2pt minus 4pt',intextsep:'12pt plus 2pt minus 2pt',floatsep:'12pt plus 2pt minus 2pt'});

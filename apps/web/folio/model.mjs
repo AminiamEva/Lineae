@@ -98,6 +98,7 @@ export class Manuscript{
     this.revision++;
     const after=next??caret(reverse.at(-1).to);
     this.selection={anchor:Math.min(after.anchor,out.length),head:Math.min(after.head,out.length)};
+    if(history&&this.xe&&after.cellRange)this.selection.cellRange=after.cellRange;
     if(!history){
       const last=this.undo.at(-1),time=Date.now();
       const entry={edits:sorted,reverse,before,after:this.selection};
@@ -160,8 +161,29 @@ export function fitSize(count,rules){
 
 // Recompute only our own fit expression when the grid changes. A user
 // supplied paragraph width or a custom preamble remains byte-for-byte.
-function fitChange(source,t,edit,delta){
+function fitChange(source,t,edit,delta,grid){
   const n=t.align.length,rules=t.columns.split('|').length-1;
+  // A dragged grid owns explicit paragraph widths. Keep its total width
+  // across structural edits, using this revision's actual TeX cell padding.
+  if(grid&&!t.columns.includes('@')&&t.columnRanges.every(c=>/^>\{\\(?:centering|raggedright|raggedleft)\\arraybackslash\}p\{\d+\.\d{3,4}pt\}$/.test(source.slice(c.from,c.to)))){
+    const width=/p\{(\d+\.\d{3,4})pt\}/g;
+    const total=s=>Array.from(s.matchAll(width)).reduce((sum,m)=>sum+Number(m[1]),0);
+    const before=total(t.columns);
+    const added=edit.insert?.replace('c','>{\\centering\\arraybackslash}p{'+(before/n).toFixed(3)+'pt}')??'';
+    const next=source.slice(t.columnFrom,edit.from)+added+source.slice(edit.to??edit.from,t.columnTo);
+    const newRules=next.split('|').length-1;
+    const budget=before+((rules-newRules)*grid.rule-2*delta*grid.padding)/grid.factor;
+    if(!(budget>=n+delta&&budget<=16000*(n+delta)))return;
+    const min=Math.min(12,budget/(n+delta)),spare=budget-min*(n+delta);
+    const slack=Array.from(next.matchAll(width),m=>Math.max(0,Number(m[1])-min));
+    const room=slack.reduce((a,b)=>a+b,0);
+    let j=0;
+    const insert=next.replace(width,()=>{
+      const ratio=room?slack[j++]/room:1/(n+delta);
+      return 'p{'+(min+spare*ratio).toFixed(3)+'pt}';
+    });
+    return {from:t.columnFrom,to:t.columnTo,insert};
+  }
   const old=fitSize(n,rules);
   if(!t.columnRanges.every(c=>source.slice(c.from,c.to).endsWith(old)))return edit;
   const added=edit.insert?.replace('c','>{\\centering\\arraybackslash}'+old)??'';
@@ -169,7 +191,7 @@ function fitChange(source,t,edit,delta){
   return {from:t.columnFrom,to:t.columnTo,insert:insert.replaceAll(old,fitSize(n+delta,insert.split('|').length-1))};
 }
 
-export function tableEdit(source,table,cell,action,eol){
+export function tableEdit(source,table,cell,action,eol,grid){
   if(table.fixedGrid)return;
   const i=table.rows.findIndex(r=>r.includes(cell));
   if(i<0)return;
@@ -216,7 +238,8 @@ export function tableEdit(source,table,cell,action,eol){
   }
   if(action==='columnLeft'){
     if(!spec)return;
-    const edit=fitChange(source,table,{from:spec.from,insert:bars?'c|':'c'},1);
+    const edit=fitChange(source,table,{from:spec.from,insert:bars?'c|':'c'},1,grid);
+    if(!edit)return;
     const separator=edit.to==null?' & ':'&';
     return {edits:[edit,...table.rows.map(row=>({from:row[j].from,insert:separator}))],
       at:cell.from+edit.insert.length-((edit.to??edit.from)-edit.from)+separator.length*i};
@@ -262,7 +285,8 @@ export function tableEdit(source,table,cell,action,eol){
     if(!add&&(n===1||table.rows.some(row=>hidden(row[j]))))return;
     const edits=[add?{from:spec.to,insert:bars?'|c':'c'}:
       {from:j?table.columnRanges[j-1].to:spec.from,to:j?spec.to:table.columnRanges[1].from}];
-    edits[0]=fitChange(source,table,edits[0],add?1:-1);
+    edits[0]=fitChange(source,table,edits[0],add?1:-1,grid);
+    if(!edits[0])return;
     const separator=add&&edits[0].to!=null?'&':' & ';
     for(const row of table.rows){
       if(add){edits.push({from:row[j].to,insert:separator});continue;}

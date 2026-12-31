@@ -55,7 +55,7 @@ if (portable) await pack(Object.keys(metafile.inputs));
 async function pack(inputs) {
   const entries = [];
   const copy = async (path, name = path) => entries.push([name, new Blob([await readFile(path)])]);
-  for (const path of ['folio/folio.js', 'folio/folio.css', 'folio/formula.css', 'folio/focus.css', 'folio/find.css',
+  for (const path of ['folio/folio.js', 'folio/folio.css', 'folio/formula.css', 'folio/xe-table-tools.css', 'folio/focus.css', 'folio/find.css',
     'assets/brand/lineae-icon.svg', 'assets/brand/theme.css', 'vendor/mathlive/mathlive.min.js'])
     await copy(web + path, path);
 

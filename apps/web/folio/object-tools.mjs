@@ -13,7 +13,7 @@ import {labelTaken} from './prose.mjs';
 import {encodeSpaces} from './spaces.mjs';
 
 const directions={l:'raggedright',c:'centering',r:'raggedleft'};
-const columnPrefix=dir=>'>{\\'+directions[dir]+'\\arraybackslash}';
+export const columnPrefix=dir=>'>{\\'+directions[dir]+'\\arraybackslash}';
 const colKeys={leftCell:'l',centerCell:'c',rightCell:'r'};
 
 // Verify the whole source region consumed by the command. An unobserved
@@ -142,9 +142,33 @@ function gridEdit(m,selected,key){
   return around(m,edits,'array');
 }
 
+// Only discard a wrapper whose entire body is the selected graphic and
+// optional alignment. A caption, label, comment or custom macro owns text.
+function barePicture(m,node){
+  if(node.subfigure||!node.commandFrom||!node.commandTo)return;
+  const prefix=m.source.slice(node.from,node.commandFrom);
+  const suffix=m.source.slice(node.commandTo,node.to);
+  const match=/^\\begin\{(figure\*?|wrapfigure)\}([\s\S]*)$/.exec(prefix);
+  if(!match||suffix.trim()!=='\\end{'+match[1]+'}')return;
+  const header=match[2].trim().replace(/\\(?:centering|raggedright|raggedleft)$/,'').trim();
+  if(match[1]==='wrapfigure'?!/^\{[rlioRLIO]\}\s*\{[^{}%]+\}$/.test(header):
+      header&&!/^\[[htbpH!]+\]$/.test(header))return;
+  return m.source.slice(node.commandFrom,node.commandTo);
+}
+
 export function objectState(m,layout,active){
   if(!m.xe||!layout||layout.inputOnly||layout.revision!=null&&layout.revision!==m.revision)return {};
-  if(active?.type==='image')return {canImageSettings:!!imageFields(m,layout,active)};
+  if(active?.type==='image'){
+    const fields=imageFields(m,layout,active);
+    if(!fields)return {canImageSettings:false};
+    const cell=layout.objects.find(c=>c.atom===active);
+    const {attrs,appearance,canFloat,frame}=fields;
+    return {canImageSettings:true,picture:{
+      attrs,appearance,canFloat,canUnwrap:!!barePicture(m,active),subfigure:!!frame,measure:cell.measure,viewport:cell.viewport,
+      group:objectEdit(m,layout,active,'groupPictures')?frame?'ungroup':'group':'none',
+      spacing:m.doc.from?readImageSpacing(m.source.slice(0,m.doc.from)):null,
+    }};
+  }
   const selection=tableSelection(m,layout);
   if(!selection)return {};
   const fit=gridEdit(m,selection,'fitTable');
@@ -157,6 +181,31 @@ export function objectEdit(m,layout,active,key,value){
   if(key==='groupPictures')return active?.subfigure?ungroup(m,layout,active):groupPictures(m,layout);
   if(key==='subfigures')return insertGroup(m,layout,value?.paths);
   if(key==='addSubfigure'||key==='removeSubfigure')return editGroup(m,layout,active,key,value?.path);
+  if(key==='imagePatch'){
+    const fields=imageFields(m,layout,active);
+    if(!fields||!value)return;
+    const {attrs}=fields;
+    const {centered,fixed,figure,wrap,captionEnabled,...patch}=value;
+    if(wrap===false&&attrs.wrap||figure===false&&attrs.figure&&captionEnabled==null){
+      const insert=barePicture(m,active);
+      if(!insert)return;
+      const {from,to}=active;
+      return {edits:[{from,to,insert}],next:{anchor:from,head:from+insert.length}};
+    }
+    if(wrap&&!attrs.wrap)patch.mode='wrap';
+    else if(figure&&!attrs.figure&&!attrs.wrap)patch.mode='figure';
+    if(attrs.scale&&(patch.width||patch.height))patch.scale=null;
+    if(fixed)patch.placement='H';
+    if(captionEnabled!=null){
+      if(!captionEnabled&&(attrs.caption||attrs.label))return;
+      patch.caption=captionEnabled?'':null;
+    }
+    if('spacing' in patch){
+      const before=readImageSpacing(m.source.slice(0,m.doc.from));
+      patch.spacing=Object.fromEntries(Object.entries(patch.spacing).filter(([k,v])=>before[k]!==v));
+    }
+    return pictureEdit(m,layout,active,patch);
+  }
   if(key==='imageSettings')return pictureEdit(m,layout,active,value);
   if(['row','column','removeRow','removeColumn'].includes(key)){
     const selection=tableSelection(m,layout);
@@ -174,7 +223,7 @@ const dimension=value=>imageWidthPattern.test(value)&&(!/^[.\d]/.test(value)||pa
   (!value.includes('\\')||value[0]==='\\'||parseFloat(value)<=1);
 const decimal=v=>/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(v);
 const choices={
-  align:['left','center','right'],placement:['htbp','tbp','h','t','b','p','H'],
+  captionPosition:['above','below'],align:['left','center','right'],placement:['htbp','tbp','h','t','b','p','H'],
   origin:['c','l','r','t','b','lt','lb','rt','rb'],wrapSide:['l','r','i','o'],
 };
 const limits={
@@ -405,7 +454,9 @@ function editImage(m,layout,node,values){
   for(const [key,value] of Object.entries(changes)){
     if(key.startsWith('wrap')&&!attrs.wrap||key==='placement'&&!attrs.figure||
        ['align','caption','label'].includes(key)&&!floating)return;
-    if(Object.hasOwn(choices,key)||Object.hasOwn(limits,key)){
+    if(key==='captionNumbered'){
+      if(!attrs.captionEnabled||typeof value!=='boolean')return;
+    }else if(Object.hasOwn(choices,key)||Object.hasOwn(limits,key)){
       if(value!==null&&(typeof value!=='string'||!(choices[key]?.includes(value)??limits[key](value))))return;
       if(value===null&&['wrapWidth','wrapSide'].includes(key))return;
     }else if(fields.appearance&&['flipH','flipV','border'].includes(key)){
@@ -430,7 +481,7 @@ function editImage(m,layout,node,values){
   if('align' in changes)target.centered=target.align==='center';
   if('placement' in changes)target.fixed=target.placement==='H';
   if('trim' in changes)target.clip=true;
-  if('caption' in changes)target.captionEnabled=true;
+  if('caption' in changes)target.captionEnabled=changes.caption!=null;
   if(target.label&&(!target.captionEnabled||target.captionNumbered===false))return;
   const style=fields.appearance&&(node.decorated||['flipH','flipV','border','background','borderColor','borderWidth'].some(k=>k in changes));
   const text=floating?serializeSourceFigure(target):style?serializeImage({...target,imageSource:null}).trimEnd():serializeImage(target);
@@ -445,7 +496,7 @@ function editImage(m,layout,node,values){
     if(key==='trim'?value.join(' ')!==actual?.join(' '):actual!==value)return;
   }
   if(fields.frame)return frameEdit(m,node.subfigure,fields.frame,text,subWidth,pos);
-  const pkg=style&&(target.background||target.borderColor)?'xcolor':mode==='wrap'?'wrapfig':changes.placement==='H'?'float':undefined;
+  const pkg=changes.captionNumbered===false?'caption':style&&(target.background||target.borderColor)?'xcolor':mode==='wrap'?'wrapfig':changes.placement==='H'?'float':undefined;
   const op=around(m,[{from:node.from,to:node.to,insert:text}],pkg);
   if(!op)return;
   const start=node.from+(op.edits.length>1?op.edits[0].insert.length:0);

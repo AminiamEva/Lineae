@@ -193,7 +193,8 @@ export function surface(formulas,metrics,embedded=false){
     const line=at?.line;
     entry.hide();
     if(!line){
-      cursor.hidden=true;$('grip').style.display=$('handle').style.display='none';
+      cursor.hidden=true;$('grip').style.display='none';
+      if(!layout.xe)$('handle').style.display='none';
       formulas.end(layout.inputOnly);viewport();return;
     }
     // TeX reports ink height, drafts include leading. Use the font em on
@@ -244,10 +245,10 @@ export function surface(formulas,metrics,embedded=false){
     grip.style.display=frame&&layout.frames.length>1?'block':'none';
     if(frame)box(grip,frame.x-41,frame.y,26,28);
     const handle=$('handle');
-    handle.style.display='none';
+    if(!layout.xe)handle.style.display='none';
     for(const c of layout.objects){
       const node=c.atom;
-      if(active===node&&node.type==='image'){
+      if(!layout.xe&&active===node&&node.type==='image'){
         box(handle,c.x+c.width-6,c.y+c.height-6,13,13);handle.style.display='block';
       }
       if(node.type==='math'){

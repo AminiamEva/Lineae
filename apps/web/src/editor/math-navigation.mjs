@@ -120,6 +120,9 @@ export function clearEmptyScripts(field, keepActive = false, preserve) {
     const previous=caret?.leftSibling ?? fallback?.leftSibling;
     for (const [owner,branch] of empty) owner.removeBranch(branch);
     for (const owner of new Set(empty.map(([owner])=>owner))) {
+      // MathLive regards an explicit empty branch and a missing one as
+      // equally empty. Removing their common owner can erase authored TeX.
+      if (preserve && ['subscript','superscript'].some(name=>preserve.has(owner.branch(name)?.[0]))) continue;
       if (owner.type==='subsup' && owner.hasEmptyBranch('subscript') &&
           owner.hasEmptyBranch('superscript') && owner.parent) owner.parent.removeChild(owner);
     }

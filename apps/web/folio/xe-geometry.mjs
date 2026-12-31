@@ -1,4 +1,7 @@
+import {cellMetrics,markerPattern} from './xe-table-metrics.mjs';
 import {SP_PER_BP} from '../src/typesetting/rtex/page-pixels.mjs';
+
+const marker=new RegExp('^'+markerPattern+'$');
 
 // Read the shipout in its native PDF coordinate system. Advances come from
 // embedded font widths, TJ adjustments and text matrices, never browser
@@ -95,13 +98,21 @@ export async function xePage(api,page){
         limits.push({name,at:ink.length,mark:marks.length});
         continue;
       }
-      const token=/^Lnx(\d+)([AB])H(\d+)D(\d+)F(\d+)W(\d+)$/.exec(name);
-      if(!token)continue;
+      const token=marker.exec(name);
+      if(!token){
+        const image=/^Lnx(\d+)I(\d+)J(\d+)$/.exec(name);
+        const open=marks.at(-1);
+        if(image&&open?.key===image[1]+'A'&&open.at===ink.length){
+          const width=image[2]/65536,height=image[3]/65536;
+          open.viewport=!('viewport' in open)&&width>0&&height>0&&Number.isFinite(width+height)?{width,height}:null;
+        }
+        continue;
+      }
       const [sx,b,c,sy,x,y]=s.ctm;
       if(b||c||sx<=0||sy>=0)continue;
       marks.push({key:token[1]+token[2],at:ink.length,rule:rules.length,x,y,
         up:-sy*token[3]/SP_PER_BP,down:-sy*token[4]/SP_PER_BP,
-        em:-sy*token[5]/SP_PER_BP,width:sx*token[6]/SP_PER_BP});
+        ...(token[7]?{grid:cellMetrics(token,sx,-sy)}:{}),em:-sy*token[5]/SP_PER_BP,width:sx*token[6]/SP_PER_BP});
     }else if(k===op.setLineWidth)s.pen=a[0];
     else if(k===op.setLineCap)s.cap=a[0];
     else if(k===op.setTextRenderingMode)s.mode=a[0];

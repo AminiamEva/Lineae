@@ -1,3 +1,4 @@
+import {selectionBox} from './xe-table-selection.mjs';
 import {H,PITCH} from './layout.mjs';
 import {bounds} from './model.mjs';
 
@@ -24,6 +25,11 @@ export function nativeDamage(sheet,prior,state){
     const row=view.echo?.row;
     if(row?.page===page)include(row.y,row.y+row.height);
     if(selection.anchor===selection.head)continue;
+    if(selection.cellRange){
+      const box=selectionBox(view,selection);
+      if(box?.page===page)include(box.y,box.y+box.height);
+      continue;
+    }
     const [a,b]=bounds(selection);
     for(const line of view.lines)
       if(line.page===page&&line.to>a&&line.from<b)include(line.y,line.y+line.height);
