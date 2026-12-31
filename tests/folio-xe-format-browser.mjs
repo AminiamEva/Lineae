@@ -29,7 +29,9 @@ const boxed=base.replace('x+y','\\boxed{x+y}');
 const colored=base.replace('x+y','x+\\textcolor{red}{y}');
 const bmat=base.replaceAll('pmatrix','bmatrix');
 const selectedMatrix=base.replace('x+y','\\begin{pmatrix}x+y\\end{pmatrix}');
-const allowed=new Set([base,styled,merged,pasted,plain,indented,bold,italic,boxed,colored,bmat,selectedMatrix].flatMap(t=>[t,xeProbe(t)]));
+const formulaPaste=base.replace('Target','$x+y$');
+const mixedPaste=base.replace('Target','Last $x$');
+const allowed=new Set([base,formulaPaste,mixedPaste,styled,merged,pasted,plain,indented,bold,italic,boxed,colored,bmat,selectedMatrix].flatMap(t=>[t,xeProbe(t)]));
 const host=createXeHost({trust:job=>job.source===base});
 const server=spawn(process.execPath,['scripts/serve.mjs','apps/web','0'],{windowsHide:true,stdio:['ignore','pipe','inherit']});
 let browser;
@@ -86,6 +88,13 @@ try{
   await select('Original');await action('copy');
   for(const [mode,expected] of [['keep',pasted],['merge',merged],['text',plain]]){
     await select('Target');await action('paste',mode);await wait(expected);
+    await action('undo');await wait(base);
+  }
+  for(const [text,expected] of [['$x+y$',formulaPaste],['Last $x$',mixedPaste]]){
+    await select(text);await action('copy');
+    await select('Target');await action('paste','keep');await wait(expected);
+    await action('undo');await wait(base);
+    await action('redo');await wait(expected);
     await action('undo');await wait(base);
   }
   const drag=async()=>{

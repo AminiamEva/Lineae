@@ -12,7 +12,7 @@ function select(m,word){
   assert.notEqual(anchor,-1);
   m.selection={anchor,head:anchor+word.length};
   const {part}=inside(m.doc,anchor);
-  return {lines:[{part,cells:part.runs.flatMap(r=>r.offsets?[r]:
+  return {lines:[{part,cells:part.runs.flatMap(r=>r.type==='math'?[{from:r.from,to:r.to,atom:r}]:r.offsets?[r]:
     Array.from(r.text??'',(c,i)=>({from:r.from+i,to:r.from+i+1,text:c})))}]};
 }
 function verify(m,op){
@@ -70,4 +70,38 @@ test('mixed formatted clipboard content retains source escapes and repeated expl
   m.selection=caret(m.selection.head);
   verify(m,pasteTypography(m,layout,chunks,'keep'));
   assert.ok(m.source.includes(raw`Target\textbf{A\&B}\space{}\space{}\textit{Two}`));
+});
+
+test('paste only complete mapped inline formulas, leaving adjacent delimiters unambiguous',()=>{
+  const m=doc(raw`A $x$ and $y$ then $a$Target$b$`);
+  const word='A $x$ and $y$';
+  const layout=select(m,word);
+  const chunks=copyTypography(m,layout,word);
+  assert.ok(chunks);
+  assert.equal(capturePaint(m,layout),undefined);
+  const selected=select(m,'Target');
+  verify(m,pasteTypography(m,selected,chunks,'keep'));
+  assert.ok(m.source.includes(raw`$a$A $x$ and \(y\)$b$`),m.source);
+  assert.equal(m.selection.head,m.source.indexOf('$b$'));
+});
+
+test('clipboard never reconstructs partial formulas, labels or missing native geometry',()=>{
+  const m=doc(raw`A $x$ and $y\label{y}$ end`);
+  const layout=select(m,'A $x$');
+  layout.lines[0].cells=layout.lines[0].cells.filter(c=>!c.atom);
+  assert.equal(copyTypography(m,layout,'A $x$'),undefined);
+  for(const range of ['A $x',raw`and $y\label{y}$`]){
+    assert.equal(copyTypography(m,select(m,range),range),undefined);
+  }
+});
+
+test('a mixed phrase beside another formula retains both endpoints and its text',()=>{
+  for(const [phrase,inserted] of [['$x$ note','$x$ note'],['note $x$',raw`note \(x\)`]]){
+    const m=doc(phrase+' then $b$.');
+    const chunks=copyTypography(m,select(m,phrase),phrase);
+    const layout=select(m,'$b$');
+    m.selection=caret(m.selection.anchor);
+    verify(m,pasteTypography(m,layout,chunks,'keep'));
+    assert.ok(m.source.includes('then '+inserted+'$b$.'),m.source);
+  }
 });

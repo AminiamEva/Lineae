@@ -16,7 +16,7 @@ import {namedFontSizes} from '../latex/typeset-layout.mjs';
 import {documentOpening} from '../latex/source-structure.mjs';
 import {packageDeclarations} from '../latex/packages.mjs';
 import {createNativeLayout,echo,blockDraft,bodyDraft,reserveField} from './native-layout.mjs';
-import {Manuscript,bounds,caret,inside,moveBlock,blockStart,fields,slices} from './model.mjs';
+import {Manuscript,bounds,caret,hasLabel,inside,moveBlock,blockStart,fields,slices} from './model.mjs';
 import {Compositor,PITCH,W,nativeHit,locate} from './layout.mjs';
 import {textChange,split,remove,format,blockStyle,cellMove,tableAction,insertObject,resizeImage,navigate,replaceWithBlank,patch} from './operations.mjs';
 import {surface} from './surface.mjs';
@@ -1335,17 +1335,20 @@ function copyContent(){
   const [from,to]=bounds(m.selection);
   copiedObject=null;
   const table=m.doc.blocks.find(b=>b.type==='table'&&b.from===from&&b.to===to);
-  const formula=layout.objects.find(o=>o.from===from&&o.to===to&&o.atom.type==='math')?.atom;
-  const grid=!table&&!formula&&copyCells(m,layout);
+  const atom=layout.objects.find(o=>o.from===from&&o.to===to)?.atom;
+  const picture=xe&&atom?.type==='image'&&!atom.subfigure;
+  const object=table||picture||atom?.type==='math';
+  const grid=!object&&copyCells(m,layout);
   if(m.selection.cellRange&&!grid)return {text:''};
-  const text=grid?grid.text:table||formula?m.source.slice(from,to):copiedText();
-  const chunks=xe&&!table&&!formula&&!grid&&copyTypography(m,layout,text);
-  if(!table&&!formula&&!grid&&!chunks)return {text};
-  if(!crypto.randomUUID)return {text};
+  const text=grid?grid.text:object?m.source.slice(from,to):copiedText();
+  if(!crypto.randomUUID||xe&&!table&&object&&hasLabel(text))return {text};
+  const chunks=xe&&!table&&!picture&&!grid&&copyTypography(m,layout,text);
+  if(!object&&!grid&&!chunks)return {text};
   const span=document.createElement('span');
   span.dataset.folioObject=crypto.randomUUID();
   span.textContent=text;
-  copiedObject={text,chunks,id:span.dataset.folioObject,cells:grid?.cells,inline:!!formula&&!formula.display,
+  copiedObject={text,chunks,id:span.dataset.folioObject,cells:grid?.cells,
+    inline:picture?!m.doc.blocks.includes(atom):atom?.type==='math'&&!atom.display,
     offset:table?table.rows[0][0].bodyFrom-from:text.length};
   return {text,html:span.outerHTML};
 }

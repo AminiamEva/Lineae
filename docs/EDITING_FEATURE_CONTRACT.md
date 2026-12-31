@@ -2287,6 +2287,12 @@ is explicit. There is no JS layout or Draft switch in this mode.
   and whole-table source. External text is always escaped. A partial
   range, merged grid, hidden label or ambiguous placement cannot authorize
   a bulk overwrite. Check undo, redo and paste after changing documents.
+- In Xe, copy a complete inline formula or a formatted phrase containing
+  math and paste over mapped text. Keep the formula editable, including
+  beside a second formula. Copying a standalone cropped picture in the
+  same document preserves its dimensions and crop and reuses the asset.
+  Plain-text paste must never interpret clipboard text as a TeX command.
+  Check undo and redo against the exact source and selection.
 - Shift+Enter in prose and Enter in a simple table cell leave a writable
   blank line. Take its baseline from the verified native endpoints or the
   observation between consecutive breaks. End stays before the break.

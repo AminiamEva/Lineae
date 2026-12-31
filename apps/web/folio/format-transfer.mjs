@@ -1,4 +1,4 @@
-import {bounds,coversRuns,escapeText,inside} from './model.mjs';
+import {bounds,coversRuns,escapeText,hasLabel,inside} from './model.mjs';
 import {markOpen,scopesAt,withPackages} from './prose.mjs';
 import {insertStyledText} from './operations.mjs';
 import {characterWrapper,paintCharacters} from './character-tools.mjs';
@@ -30,14 +30,18 @@ function typography(m,run){
   return [...marks];
 }
 
-function selectionRuns(m,layout){
+function selectionRuns(m,layout,allowMath=false){
   const [a,b]=bounds(m.selection),{part}=inside(m.doc,a);
   if(!part?.runs||!scopesAt(part,a)||!scopesAt(part,b)||layout.inputOnly)return;
   const cells=layout.lines.filter(l=>l.part===part).flatMap(l=>l.cells);
   if(!coversRuns(part,cells,a,b))return;
   const runs=part.runs.filter(r=>a===b?r.from<=a&&r.to>=a:r.to>a&&r.from<b);
-  if(!runs.length||runs.some(r=>r.type!=='text'||r.text==='\n'))return;
-  return runs;
+  for(const run of runs){
+    if(run.type==='text'&&run.text!=='\n')continue;
+    if(!allowMath||run.type!=='math'||run.display||run.from<a||run.to>b||
+       hasLabel(m.source.slice(run.from,run.to)))return;
+  }
+  if(runs.length)return runs;
 }
 
 export function capturePaint(m,layout){
@@ -52,32 +56,46 @@ export function applyPaint(m,layout,marks){
 }
 
 export function copyTypography(m,layout,text){
-  const runs=selectionRuns(m,layout);
+  const runs=selectionRuns(m,layout,true);
   if(!runs)return;
   const [a,b]=bounds(m.selection);
   const chunks=[];
   for(const run of runs){
+    if(run.type==='math'){
+      chunks.push({math:true,text:m.source.slice(run.from,run.to),marks:typography(m,run)});
+      continue;
+    }
     const text=run.offsets?run.text:run.text.slice(Math.max(a-run.from,0),b-run.from);
     const marks=typography(m,run),prior=chunks.at(-1);
-    if(prior&&marks.length===prior.marks.length&&marks.every((k,i)=>prior.marks[i]===k))prior.text+=text;
+    if(prior&&!prior.math&&marks.length===prior.marks.length&&marks.every((k,i)=>prior.marks[i]===k))prior.text+=text;
     else chunks.push({text,marks});
   }
-  if(chunks.some(c=>c.marks.length)&&chunks.map(c=>c.text).join('')===text)return chunks;
+  if(chunks.some(c=>c.math||c.marks.length)&&chunks.map(c=>c.text).join('')===text)return chunks;
 }
 
 export function pasteTypography(m,layout,chunks,mode){
   const [a,b]=bounds(m.selection),{part}=inside(m.doc,a);
-  if(a!==b&&!selectionRuns(m,layout))return;
+  if(a!==b&&!selectionRuns(m,layout,true))return;
   if(scopesAt(part,a)?.some(t=>t.mark.startsWith('highlight:')))return;
   const all=new Set();
   let body='';
-  for(const {text,marks} of chunks){
+  for(const [i,chunk] of chunks.entries()){
+    const {text,marks,math}=chunk;
     const kept=mode==='merge'?marks.filter(k=>emphasis.has(k.split(':')[0])):marks;
     const [open,close]=characterWrapper(kept);
     for(const key of kept)all.add(key);
-    body+=open+encodeSpaces(escapeText(text))+close;
+    // A separator next to math is not a leading or trailing blank.
+    const left=!open&&chunks[i-1]?.math?body:'';
+    const right=!close&&chunks[i+1]?.math?chunks[i+1].text:'';
+    let value=math?text:encodeSpaces(escapeText(text),left,right);
+    // Adjacent dollar delimiters would start display math. Change only
+    // the touching formula, never the surrounding text or later formulas.
+    const adjacent=i===0&&m.source[a-1]==='$'||i===chunks.length-1&&m.source[b]==='$';
+    if(math&&!open&&value.startsWith('$')&&adjacent)
+      value='\\('+value.slice(1,-1)+'\\)';
+    body+=open+value+close;
   }
-  if(!all.size)return;
+  if(!all.size&&!chunks.some(c=>c.math))return;
   const profile=m.doc.inherited??declarations(m.source.slice(0,m.doc.from),m.xe);
   if([...body.matchAll(/\\([a-zA-Z]+)/g)].some(([,name])=>profile.shadowed?.has(name)))return;
   return withPackages(m,insertStyledText(m,layout,body),[...all]);

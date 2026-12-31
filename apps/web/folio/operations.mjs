@@ -685,9 +685,15 @@ export function insertStyledText(m,layout,body){
   if(a===b){
     const guard=controlPrefix(m.source,part,a,body);
     if(guard===undefined)return;
-    return insertObject(m,guard+body,true,guard.length+body.length);
+    return insertInline(m,block,part,a,b,guard+body,guard.length+body.length);
   }
   return replaceCells(m,block,part,cellsOf(layout,part),a,b,body);
+}
+
+function insertInline(m,block,part,a,b,body,offset){
+  const prefix=itemSpace(m.source,block,part,a);
+  return settleSpaces(m,part,keepJoins(m.source,part,
+    patch(a,a===b?typingEnd(m.source,part,a):b,prefix+body,a+prefix.length+offset)));
 }
 
 export function insertObject(m,body,inline=false,offset=0){
@@ -716,8 +722,7 @@ export function insertObject(m,body,inline=false,offset=0){
       if(offset===body.length)offset+=2;
       body='\\('+body.slice(1,-1)+'\\)';
     }
-    const prefix=itemSpace(s,block,part,a);
-    return settleSpaces(m,part,keepJoins(s,part,patch(a,a===b?typingEnd(s,part,a):b,prefix+body,a+prefix.length+offset)));
+    return insertInline(m,block,part,a,b,body,offset);
   }
   if(block.paragraphAttrs){
     if(a!==b)return;
