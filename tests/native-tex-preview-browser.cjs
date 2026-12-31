@@ -2110,6 +2110,8 @@ const server=createServer(async(req,res)=>{
       await page.locator('[data-source-mode=body]').click();
       const blank='\\documentclass{article}\n\\begin{document}\n\n\\end{document}\n';
       await page.locator('input#file').setInputFiles({name:'empty-workspace.tex',mimeType:'text/plain',buffer:Buffer.from(blank)});
+      await page.waitForFunction(expected=>nativeProbe.source===expected&&
+        document.querySelector('#native-tex-preview').dataset.state==='current',blank);
       await page.getByRole('button',{name:'Start typing',exact:true}).click();
       await page.keyboard.type('$$');
       await panel.getByText('Type a display formula',{exact:true}).waitFor();
