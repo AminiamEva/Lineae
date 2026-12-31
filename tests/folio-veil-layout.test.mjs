@@ -1,7 +1,7 @@
 import {displayLifetime} from '../apps/web/folio/native-residency.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Manuscript,caret} from '../apps/web/folio/model.mjs';
+import {Manuscript,caret,tableEdit,inside} from '../apps/web/folio/model.mjs';
 import {Compositor,locate,nativeHit} from '../apps/web/folio/layout.mjs';
 import {CSS_PER_SP} from '../apps/web/src/typesetting/rtex/page-pixels.mjs';
 import {composeVeil,restoreBacking,structuralVeil} from '../apps/web/folio/veil-layout.mjs';
@@ -115,4 +115,63 @@ test('grid overflow moves complete rows with their text, masks, rules and hits',
   const area=next.areas.find(a=>a.part===pos.line.part);
   assert.equal(area.y,next.rules[1].y);
   assert.equal(nativeHit(next,pos.x-.1,pos.line.base).pos,model.selection.head);
+});
+
+test('measured grid rows retain local TeX spacing and literal length options',()=>{
+  const source=String.raw`\begin{table}\centering
+\renewcommand{\arraystretch}{1.4}
+\setlength{\tabcolsep}{9pt}
+\begin{tabular}{lc}
+A & B \\
+C & D \\
+\end{tabular}\end{table}`;
+  const {base,insert}=fixture(source);
+  const b=base.doc.blocks[0];
+  assert.equal(b.tabcolsep,'9pt');
+  assert.equal(b.arraystretch,1.4);
+  base.lines[0].grid={x:100,y:200,width:100,height:82};
+  for(const [i,l] of base.lines.entries()){
+    l.y=i<2?200:244;l.base=l.y+25;l.height=i<2?44:38;
+  }
+  const next=insert(source.indexOf('D'),'中');
+  assert.deepEqual(next.rules.map(r=>r.height),[44,38]);
+  assert.deepEqual(next.lines.map(l=>l.base),[225,225,269,269]);
+  assert.equal(fixture(source.replace('9pt','\\mywidth')).model.doc.blocks[0].type,'raw');
+});
+
+test('a single column operation expands repeated rules and one undo restores the expression',()=>{
+  const source=String.raw`\begin{tabular}{|l|*{2}{c|}}
+A & B & C \\
+D & E & F \\
+\end{tabular}`;
+  for(const [action,expected] of [['rightCell','|l|r|c|'],['removeColumn','|l|c|'],
+    ['column','|l|c|c|c|'],['columnLeft','|l|c|c|c|'],['row','|l|*{2}{c|}']]){
+    const {model}=fixture(source);
+    const grid=model.doc.blocks[0];
+    assert.deepEqual(grid.align,['l','c','c']);
+    const result=tableEdit(source,grid,grid.rows[1][1],action,'\n');
+    model.apply(result.edits,caret(result.at));
+    const {block,part}=inside(model.doc,result.at);
+    assert.equal(block.columns,expected);
+    assert.ok(part&&block.rows.some(row=>row.includes(part)));
+    model.history();
+    assert.equal(model.source,source);
+  }
+  for(const spec of ['*{99999}{c}','*{3}{c@{X}}','*{4}{l}'])
+    assert.equal(fixture(source.replace('|l|*{2}{c|}',spec)).model.doc.blocks[0].type,'raw');
+});
+
+test('a live paragraph uses the wider measure below a wrap and keeps its native baselines',()=>{
+  const source='word '.repeat(43)+'end';
+  const {base,insert}=fixture(source);
+  const k=CSS_PER_SP;
+  base.views[0].dl.lines=base.lines.map((row,i)=>{
+    row.x=i<2?200:100;
+    row.base=160+i*24;row.width=i<2?160:400;
+    return {x:row.x/k,y:row.base/k,w:row.width/k};
+  });
+  const draft=insert(1,'a');
+  assert.deepEqual(draft.lines.slice(0,3).map(l=>Math.round(l.x)),[200,200,100]);
+  assert.deepEqual(draft.lines.slice(0,3).map(l=>l.base),[160,184,208]);
+  assert.ok(draft.lines[2].width>300);
 });

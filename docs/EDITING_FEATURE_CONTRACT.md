@@ -577,6 +577,15 @@ therefore places its table on page 2 in Lua and page 3 in Xe.
 - For a non-wrapped centered/right image the preview anchors at center/right;
   left otherwise.
 
+Folio native mode exposes the same eight handles on a standalone TikZ
+picture and on a uniquely owned figure drawing next to a verified caption.
+The first width drag wraps the drawing in a proportional graphicx resizebox.
+Further drags patch only its literal width. The drawing commands, caption
+and float source must survive byte for byte. A single undo restores the
+original wrapper or removes the newly added one. Ambiguous compositions,
+macro-generated diagrams and non-proportional wrappers stay protected.
+See tests/folio-native-vector-resize.mjs.
+
 ### 6.3 Crop, appearance, transforms
 
 - Crop mode shows a crop layer; drag handles/rectangle update the crop

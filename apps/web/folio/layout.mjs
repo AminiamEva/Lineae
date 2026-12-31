@@ -1,7 +1,10 @@
 import {containsCjk,isCjk,isOpening,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {punctuationBreakRules} from '../src/typesetting/cjk-punctuation.mjs';
+import {columnModel} from '../latex/table-spans.mjs';
 import {listMarker} from './lists.mjs';
-import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
+import {paragraphPlan} from './paragraph-plan.mjs';
+import {luaCjk} from '../src/typesetting/lua-jfm.mjs';
+import {texDimension,paragraphParameters} from '../src/typesetting/paragraph-parameters.mjs';
 import {namedFontSizes,typesetProfile} from '../latex/typeset-layout.mjs';
 
 const pxPerPt=96/72.27;
@@ -68,8 +71,10 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 // Minimize raggedness across the paragraph. Only feasible preceding lines
 // participate. An otherwise unbreakable token may break between clusters.
-export function breaks(items,width,firstIndent=0){
+export function breaks(items,width,firstIndent=0,measures){
   const n=items.length,cost=new Float64Array(n+1),prev=new Int32Array(n+1);
+  const count=measures&&new Int32Array(n+1);
+  const widest=measures?.reduce((w,r)=>Math.max(w,r?.width??0),width);
   for(let end=1;end<=n;end++){
     const penalty=penaltyAt(items[end-1],items[end]);
     cost[end]=Infinity;
@@ -77,12 +82,15 @@ export function breaks(items,width,firstIndent=0){
     for(let j=end-1;j>=0;j--){
       if(j<end-1&&items[j].hard)break;
       used+=items[j].width+(items[j].pad??0)+(j+1<end?items[j+1].kern:0);
-      const measure=j===0?width-firstIndent:width;
-      if(used>measure+.1&&j!==end-1)break;
+      const measure=(measures?.[count[j]]?.width??width)-(j===0?firstIndent:0);
+      if(used>measure+.1&&j!==end-1){
+        if(measures&&used<=widest+.1)continue;
+        break;
+      }
       const gap=1-used/measure;
       const ragged=end===n||items[end-1].hard?0:gap*gap;
       const candidate=cost[j]+ragged+penalty+.006;
-      if(candidate<cost[end]){cost[end]=candidate;prev[end]=j;}
+      if(candidate<cost[end]){cost[end]=candidate;prev[end]=j;if(count)count[end]=count[j]+1;}
     }
   }
   const plan=[];
@@ -126,22 +134,34 @@ function dimension(value,width,scale,em){
   return px>0?px:0;
 }
 function tableGrid(source,block,compose,left,width,scale,fontSize){
-  const n=block.columnRanges.length,pads=[],bars=[];
+  const n=block.align.length,pads=[],bars=[];
+  // Share the editor's column model, including @{} and repeated rules.
+  // X columns are specific to tabularx and still use Folio's flexible grid.
+  const model=columnModel(block.columns);
+  const tabcolsep=(texDimension(block.tabcolsep??'6pt',fontSize)??6*pxPerPt)*scale;
   for(let i=0;i<=n;i++){
-    const start=i?block.columnRanges[i-1].to:block.columnFrom;
-    const sep=source.slice(start,block.columnRanges[i]?.from??block.columnTo);
-    bars.push(sep.includes('|'));
-    pads.push(sep.includes('@{}')?0:6*pxPerPt*scale);
+    const boundary=model?.boundaries[i];
+    if(boundary){
+      bars.push(boundary.rules>0);
+      pads.push(boundary.tabcolsep?tabcolsep:0);
+    }else{
+      const sep=source.slice(i?block.columnRanges[i-1].to:block.columnFrom,
+        block.columnRanges[i]?.from??block.columnTo);
+      bars.push(sep.includes('|'));
+      pads.push(sep.includes('@{}')?0:tabcolsep);
+    }
   }
   const prefix=source.slice(block.from,block.columnFrom-1);
   const centered=block.centered;
   const target=block.stretch&&/\\begin\s*\{tabularx\}\s*\{([^{}]*)\}\s*$/.exec(prefix);
   const limit=target?Math.min(width,dimension(target[1],width,scale,fontSize)||width):width;
-  const columns=block.columnRanges.map(({from,to},i)=>{
-    const col=source.slice(from,to).replace(/^>\{[^{}]*\}\s*/,'');
-    const dim=/^[pmb]\{([^{}]+)\}$/.exec(col);
-    const fixed=dim&&dimension(dim[1],width,scale,fontSize);
-    return {natural:/^[lcr]$/.test(col),requested:fixed>0?fixed+pads[i]+pads[i+1]:0};
+  const specs=model?.specs??block.columnRanges.map(({from,to})=>{
+    const raw=source.slice(from,to);
+    return {width:raw==='X'?'':/^[pmb]\{([^{}]+)\}$/.exec(raw)?.[1]??null};
+  });
+  const columns=specs.map((spec,i)=>{
+    const fixed=spec.width&&dimension(spec.width,width,scale,fontSize);
+    return {natural:spec.width===null,requested:fixed>0?fixed+pads[i]+pads[i+1]:0};
   });
   const rows=block.rows.map(row=>{
     let index=0;
@@ -220,6 +240,8 @@ export class Compositor{
     };
     if(this.preamble!==preamble){
       this.sizes=namedFontSizes(preamble);
+      this.parameters=paragraphParameters(preamble);
+      this.jfm=luaCjk.assess(preamble,luaCjk.family).metric;
       this.preamble=preamble;
     }
     const sizes=this.sizes,fontSize=sizes.normalsize*pxPerPt;
@@ -230,7 +252,7 @@ export class Compositor{
       let dim;
       if(nativeMeasure?.boxes?.has(node)){
         const {width,height,ascent}=nativeMeasure.boxes.get(node);
-        dim={width,height,ascent};
+        dim={width,height,ascent,nativeBox:true};
       }else if(node.type==='math'){
         const {width,height,ascent}=metrics.math(node,source.slice(node.bodyFrom,node.bodyTo),size,mathClass);
         dim={width,height,ascent};
@@ -265,7 +287,11 @@ export class Compositor{
         if(run.marks?.length)styles.push([run.from-part.bodyFrom,run.to-part.bodyFrom,run.marks]);
       }
       const justify=part.type==='paragraph'&&!part.wrapper;
-      const key=JSON.stringify([w,indent,size,leading,bold,justify,chinese&&metrics.cjkStyle,text,styles,objects]);
+      const optimize=!!nativeMeasure&&justify;
+      const jfm=optimize&&chinese&&metrics.cjkStyle==='song'&&this.jfm;
+      const measures=optimize?nativeMeasure.measures?.get(part):undefined;
+      const widthAt=i=>(measures?.[i]?.width??w)-(i?0:indent);
+      const key=JSON.stringify([w,indent,size,leading,bold,justify,optimize&&this.parameters,jfm,measures,chinese&&metrics.cjkStyle,text,styles,objects]);
       let shapedPart=cache.get(key)??this.cache.get(key);
       if(shapedPart)reused++;
       else{
@@ -297,10 +323,14 @@ export class Compositor{
           const start=items.length;
           const segments=run.atomic?[{segment:run.text,index:0}]:segmenter.segment(run.text);
           for(const {segment:text,index} of segments){
-            const glyph=metrics.glyph(text,textSize,style,chinese);
+            const tie=text==='\u00a0'&&source[offset(index)+part.bodyFrom]==='~';
+            const glyph=metrics.glyph(tie?' ':text,textSize,style,chinese);
             const item={...glyph,shift,background,ascent:glyph.ascent-shift,from:offset(index),to:offset(index+text.length),
               ideograph:text.charCodeAt(0)>127&&isCjk(text),hard:text==='\n',color,strike:marks.includes('strike'),underline:marks.includes('underline')};
             if(run.glue){item.width=Math.max(0,length(run.glue));item.glue=true;}
+            else if(tie){item.text=text;item.tie=true;}
+            else if(text===' '&&/\s/.test(source[offset(index)+part.bodyFrom]))item.breakSpace=true;
+            if(scope)item.fixed=true;
             if(marks.includes('box'))item.box=true;
             item.kern=spacing(items.at(-1),item,size,metrics);
             items.push(item);
@@ -313,24 +343,26 @@ export class Compositor{
           if(!items[i-1]?.box){item.boxStart=true;item.pad=(item.pad??0)+3;}
           if(!items[i+1]?.box){item.boxEnd=true;item.width+=3;}
         }
-        shapedPart=breaks(items,w,indent).map(([a,b])=>{
-          const width=w-(a===0?indent:0);
+        const plan=optimize&&paragraphPlan(items,widthAt,this.parameters,jfm);
+        shapedPart=(plan||breaks(items,w,indent,measures)).map(([a,b,adjust],number)=>{
+          const width=widthAt(number);
           // The declared baseline skip already includes leading. Extra
           // clearance is needed only for protruding objects.
           let pen=0,asc=leading*.73,desc=leading-asc;
           const cells=[];
           for(let i=a;i<b;i++){
             const item=items[i];
-            if(i>a)pen+=item.kern;
+            if(i>a)pen+=adjust?adjust.kern(i):item.kern;
             if(item.pad)pen+=item.pad;
-            cells.push({...item,x:pen});
-            pen+=item.width;
-            if(item.kind||item.shift||item.size>size){
+            const advance=adjust?adjust.advance(i):item.width;
+            cells.push({...item,x:pen,width:advance,shiftX:adjust?adjust.shift(i):item.shiftX});
+            pen+=advance;
+            if(item.kind&&!item.nativeBox||item.shift||item.size>size){
               asc=Math.max(asc,item.ascent+1);
               desc=Math.max(desc,item.height-item.ascent+1);
             }
           }
-          if(justify&&b<items.length&&!items[b-1]?.hard&&width>pen){
+          if(!adjust&&justify&&b<items.length&&!items[b-1]?.hard&&width>pen){
             const flexible=cells.filter((c,i)=>i+1<cells.length&&!c.glue&&
               (c.text===' '||c.ideograph&&cells[i+1].ideograph));
             const extra=(width-pen)/flexible.length;
@@ -382,14 +414,18 @@ export class Compositor{
           const anchors=groups.map((group,i)=>row[i].part.stacked?
             heights[i]-group.at(-1).height+group.at(-1).ascent:group[0].ascent);
           const baseline=Math.max(...anchors);
-          const rowHeight=4+baseline+Math.max(...heights.map((h,i)=>h-anchors[i]));
+          const band=nativeMeasure?.bands?.[j];
+          const advance=sizes.baselines.normalsize*pxPerPt*scale*(block.arraystretch??1);
+          const offsetY=band?.ascent??Math.max(2+baseline,advance*.7);
+          const rowHeight=band?band.height+Math.max(0,...groups.map((group,i)=>heights[i]-group[0].height)):
+            offsetY+Math.max(advance*.3,2+Math.max(...heights.map((h,i)=>h-anchors[i])));
           fit(rowHeight);
           row.forEach(({part,start,end},i)=>{
             const cx=edges[start],colWidth=edges[end]-cx;
             areas.push({x:cx,y,width:colWidth,height:rowHeight,part});
             const align=part.cellAlign??block.align?.[start]??'l';
             const stackWidth=part.stacked?Math.max(...groups[i].map(l=>l.width)):0;
-            let cy=y+2+baseline-anchors[i];
+            let cy=y+offsetY-anchors[i];
             for(const line of groups[i]){
               const space=Math.max(0,colWidth-pads[start]-pads[end]-(stackWidth||line.width));
               const offset=stackWidth?(stackWidth-line.width)/2:0;
@@ -417,7 +453,8 @@ export class Compositor{
             fit(line.height);
             if(!j&&isList)line.marker=listMarker(part);
             const shift=block.wrapper==='center'?.5:block.wrapper==='flushright'?1:0;
-            place(line,block,left+inset+(j?0:indent)+Math.max(0,measure-line.width)*shift,y,measure);
+            const shape=nativeMeasure?.measures?.get(part)?.[j];
+            place(line,block,(shape?.x??left)+inset+(j?0:indent)+Math.max(0,measure-line.width)*shift,y,shape?.width??measure);
             y+=line.height;
           }
           if(isList)y+=3;

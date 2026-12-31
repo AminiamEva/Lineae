@@ -238,9 +238,16 @@ function singleRecord(place,pages,warm){
   if(record)return {page:frag.page,...record};
 }
 
+const vectorRow=line=>line.h+line.d>0&&line.items.some(i=>i[0]==='l'||i[0]==='u'&&i[1]==='cached_picture');
 function picture(block,record){
   if(!record)return [];
   const {page,dl,line}=record;
+  if(block.tikzSource){
+    if(!vectorRow(line))return [];
+    // TeX ships a full-width hbox around the vector literals. Resolve
+    // the horizontal ink bounds once its native page has been painted.
+    return objectLine(block,page,px(line.x),px(line.y-line.h),px(line.w),px(line.h+line.d),px(line.y));
+  }
   const images=line.items.filter(item=>item[0]==='i');
   if(images.length!==1)return [];
   const id=images[0][1],info=dl.images_info?.[id];
@@ -884,7 +891,7 @@ function placed(source,blocks,place,pages,warm,unlabelled=false){
     const records=recordsFor(place,pages);
     if(!records)return [];
     const graphic=block.type==='image';
-    const candidates=records.filter(r=>graphic?r.line.items.some(i=>i[0]==='i'):
+    const candidates=records.filter(r=>block.tikzSource?vectorRow(r.line):graphic?r.line.items.some(i=>i[0]==='i'):
       r.line.items[0]?.[0]==='m'&&r.line.items.at(-1)?.[0]==='m');
     if(candidates.length===1){
       const [record]=candidates;
@@ -997,7 +1004,7 @@ function scaleText(line){
 function scaledPages(pages){
   const result=new Map();
   for(const [number,page] of pages){
-    const lines=page.dl.lines.map(line=>scaleText(line)??{...line,items:[]});
+    const lines=page.dl.lines.map(line=>vectorRow(line)?line:scaleText(line)??{...line,items:[]});
     result.set(number,{...page,dl:{...page.dl,lines}});
   }
   return result;
@@ -1057,6 +1064,26 @@ export function nativeRows(input){
     if(duplicates.has(place.par_id)||warm&&warm.update.par_id!==place.par_id)continue;
     const blocks=groups.get(place.par_id);
     if(!blocks)continue;
+    // TeX can assign only the caption (and preceding prose) to a float
+    // placement. Bind the adjacent drawing only if that exact caption
+    // verifies, and never pair by document order or a guessed filename.
+    const diagram=blocks.at(-1);
+    if(!warm&&!input.prefix&&diagram.tikzSource&&diagram.caption&&diagram.float&&
+        blocks.slice(0,-1).every(b=>b.type==='paragraph')){
+      const records=recordsFor(place,pages),last=records?.at(-1);
+      const offset=diagram.caption.from<diagram.commandFrom?1:-1;
+      const line=last?.dl.lines[last.index+offset];
+      if(line&&vectorRow(line)&&!records.some(r=>r.line===line)){
+        const caption=captionRows(source,diagram,place,pages,[last]);
+        if(caption.length){
+          const preceding=blocks.slice(0,-1);
+          if(preceding.length&&records.length>1)
+            rows.push(...placed(source,preceding,portion(place,records.slice(0,-1)),pages));
+          rows.push(...picture(diagram,{...last,line}),...caption);
+          continue;
+        }
+      }
+    }
     let region=place;
     // article.cls emits a generated heading on its own paragraph. Strip
     // only that native group, then require exact body glyph alignment.

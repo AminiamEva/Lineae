@@ -143,7 +143,7 @@ function selectedImageState(){
     graphicNode=node;
     // Native pages bypass the draft compositor, which normally starts
     // the bitmap decode. The v0.4 panel still needs intrinsic dimensions.
-    if(node)metrics.image(node.path);
+    if(node?.path)metrics.image(node.path);
     graphicState=node?{...graphicValues(m.source,node),from:node.from,to:node.to}:null;
   }
   return graphicState;
@@ -1514,6 +1514,7 @@ function hostCommand(key,value){
     const current=selectedImageState();
     if(!current||current!==value?.target||sourceOnly||locked()||math)return false;
     if(value.replace){
+      if(graphicNode.tikzSource)return false;
       active=graphicNode;
       return action('replace');
     }

@@ -70,6 +70,16 @@ export function graphicEdit(m,node,changes){
   if(node?.type!=='image'||!changes||typeof changes!=='object')return;
   const {commandFrom:from,commandTo:to}=node;
   if(!Number.isInteger(from)||!Number.isInteger(to)||from<node.from||to>node.to)return;
+  if(node.tikzSource&&'width' in changes){
+    const {width}=changes;
+    const original=m.source.slice(from,to);
+    if(original!==node.tikzSource||!imageWidthPattern.test(width)||!(parseFloat(width)>0)||
+      Object.keys(changes).some(k=>k!=='width'&&!(k==='height'&&changes.height===null)))return;
+    const insert=node.width?original.replace(/^(\\resizebox\s*\{\s*)[^{}]*?(\s*\})/,
+      (_,start,end)=>start+width+end):'\\resizebox{'+width+'}{!}{'+original+'}';
+    if(original===insert)return;
+    return {edits:[{from,to,insert}],next:{anchor:node.from,head:node.to+insert.length-original.length}};
+  }
   const entries=Object.entries(changes);
   if(!entries.length)return;
   const edits=[],options={};
@@ -100,6 +110,7 @@ export function graphicEdit(m,node,changes){
     options[key]=value;
   }
   if(Object.keys(options).length){
+    if(node.tikzSource)return;
     const command=m.source.slice(from,to);
     const insert=serializeGraphicsCommand(command,options);
     if(!insert)return;
@@ -111,7 +122,7 @@ export function graphicEdit(m,node,changes){
 }
 
 export function graphicReplace(m,node,path){
-  if(node?.type!=='image'||typeof path!=='string'||!path||/[\\{}\r\n%]/.test(path))return;
+  if(node?.type!=='image'||node.tikzSource||typeof path!=='string'||!path||/[\\{}\r\n%]/.test(path))return;
   const {commandFrom:from,commandTo:to}=node;
   if(!Number.isInteger(from)||!Number.isInteger(to)||from<node.from||to>node.to)return;
   const command=m.source.slice(from,to),insert=serializeGraphicsCommand(command,{path});
@@ -129,6 +140,7 @@ export function selectedGraphic(m,block){
 }
 
 export function graphicValues(source,node){
+  if(node.tikzSource)return {path:'',tikzSource:node.tikzSource,width:node.width,keepAspect:true,...floatValues(source,node)};
   const {optionsFrom:a,optionsTo:b}=node;
   const {width,height,scale,keepAspect}=parseGraphicsOptions(a==null?'':source.slice(a,b));
   const wrap=wrapInfo(source,node);

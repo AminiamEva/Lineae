@@ -1,11 +1,12 @@
-import {wrapEnvironmentParts} from '../latex/images.mjs';
+import {environmentEnd,group,trivia as skipSpace} from '../latex/tblr.mjs';
+import {tikzDrawingRanges,imageWidthPattern,wrapEnvironmentParts} from '../latex/images.mjs';
 import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {declarations} from './declarations.mjs';
 import {groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
 import {mathSpan} from '../latex/math-delimiters.mjs';
 import {textCommands} from '../latex/inline.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
-import {firstRowFormats} from '../latex/table-spans.mjs';
+import {columnModel,firstRowFormats} from '../latex/table-spans.mjs';
 
 // All boundaries are half-open UTF-16 offsets into the original string. No
 // token carries a regenerated spelling, even when its visible label differs.
@@ -130,6 +131,25 @@ function command(s,from,end,name,profile){
   return raw(from,to);
 }
 
+// Keep vector source opaque. Only an entire, verified picture or a
+// width-only resizebox can participate in the ordinary image gesture.
+function vectorImage(s,from,after,name){
+  let to,width;
+  if(name)to=environmentEnd(s,from,name)?.end;
+  else{
+    const w=group(s,skipSpace(s,after));
+    const h=w&&group(s,skipSpace(s,w.end));
+    if(!h||h.value.trim()!=='!'||!imageWidthPattern.test(w.value.trim()))return;
+    width=w.value.trim();
+    to=group(s,skipSpace(s,h.end))?.end;
+  }
+  if(!to)return;
+  const tikzSource=s.slice(from,to);
+  const [span]=tikzDrawingRanges(tikzSource);
+  if(!span||span.from!==0||span.to!==tikzSource.length)return;
+  return {type:'image',from,to,commandFrom:from,commandTo:to,tikzSource,path:'',width};
+}
+
 function scan(s,start=0,end=s.length,profile){
   const pattern=/\\(begin|end)\{([^{}\r\n]+)\}|\\([A-Za-z@]+|[\s\S])|%[^\r\n]*(?:\r\n?|\n)?[ \t]*|\$\$|\$|[{}&~]|[ \t\r\n]+|[^\\%$\s{}&~]+|./gu;
   const root={tokens:[]},stack=[root];
@@ -142,7 +162,17 @@ function scan(s,start=0,end=s.length,profile){
     let token;
     const spacing=cmd==='renewcommand'&&parent.name==='table'&&
       /^\s*\{\s*\\arraystretch\s*\}\s*\{\s*(?:\d+(?:\.\d*)?|\.\d+)\s*\}/.exec(s.slice(to,end));
-    if(spacing)token={type:'command',name:'arraystretch',from,to:to+spacing[0].length};
+    const padding=cmd==='setlength'&&parent.name==='table'&&
+      /^\s*\{\s*\\tabcolsep\s*\}\s*\{\s*((?:\d+(?:\.\d*)?|\.\d+)(?:pt|bp|mm|cm|in|em|ex))\s*\}/.exec(s.slice(to,end));
+    if(env==='begin'&&['tikzpicture','circuitikz'].includes(name)||cmd==='resizebox')
+      token=vectorImage(s,from,to,name);
+    if(token){
+      parent.tokens.push(token);
+      pattern.lastIndex=token.to;
+      continue;
+    }
+    if(padding)token={type:'command',name:'tabcolsep',length:padding[1],from,to:to+padding[0].length};
+    else if(spacing)token={type:'command',name:'arraystretch',from,to:to+spacing[0].length};
     else if(env==='begin'){
       const close=literalEnvironmentClose(s,name,to);
       if(close)token={type:'opaque',from,to:close.end};
@@ -345,7 +375,17 @@ function table(s,env){
   const columns=s.slice(columnFrom,columnTo);
   const align=[],columnRanges=[];
   let prefixFrom,prefixAlign;
-  for(let i=columnFrom;i<columnTo;){
+  // Repeated columns share source offsets. Keep no individual writable
+  // ranges until a structural command explicitly expands the specification.
+  let repeated;
+  if(/\*\s*\{/.test(columns)){
+    if(!/^[\slcr|*{}\d]+$/.test(columns))return;
+    const model=columnModel(columns);
+    if(!model?.formats||model.formats.length>256)return;
+    repeated=model.boundaries.map((b,i)=>'|'.repeat(b.rules)+(model.formats[i]??'')).join('');
+    align.push(...model.formats);
+  }
+  for(let i=columnFrom;!repeated&&i<columnTo;){
     const name=s[i],from=i++;
     if(/[|\s]/.test(name))continue;
     // Empty intercolumn material removes padding but contributes no
@@ -434,7 +474,7 @@ function table(s,env){
   const overrides=rows[0].filter(cell=>cell.firstRowFormat).length;
   const verticalFirstRow=firstRowFormats(columns)?overrides===0?true:overrides===rows[0].length?false:null:null;
   return {type:'table',from:env.from,to:env.to,bodyFrom:spec.to,bodyTo:env.bodyTo,
-    rows,rowRanges,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,...(spanned?{spanned}:{}),stretch:env.name==='tabularx',verticalFirstRow};
+    rows,rowRanges,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,...(repeated?{repeated}:{}),...(spanned?{spanned}:{}),stretch:env.name==='tabularx',verticalFirstRow};
 }
 
 function environment(s,env,depth=0){
@@ -479,10 +519,15 @@ function environment(s,env,depth=0){
           noteAfter=true;tokens=tokens.filter(t=>t.to<=grid.to);
         }
       }
-      let object,caption;
+      let object,caption,tabcolsep,arraystretch;
       const labels=tokens.filter(t=>t.type==='command'&&t.name==='label');
       for(const token of tokens){
-        if(trivia(token)||token.type==='command'&&['label','centering','arraystretch'].includes(token.name))continue;
+        if(!object&&token.type==='command'&&token.name==='tabcolsep'){tabcolsep=token.length;continue;}
+        if(!object&&token.type==='command'&&token.name==='arraystretch'){
+          arraystretch=Number(s.slice(token.from,token.to).match(/[\d.]+/)[0]);
+          continue;
+        }
+        if(trivia(token)||token.type==='command'&&['label','centering','arraystretch','tabcolsep'].includes(token.name))continue;
         if(token.type==='command'&&token.name==='caption'&&!caption){
           const children=scan(s,token.bodyFrom,token.bodyTo,token.profile);
           caption={type:'caption',from:token.from,to:token.to,argumentFrom:token.bodyFrom,argumentTo:token.bodyTo,...editable(s,children,token.bodyFrom)};
@@ -497,7 +542,7 @@ function environment(s,env,depth=0){
       const centered=env.name==='center'||tokens.some(t=>t.type==='command'&&t.name==='centering');
       const figure=['figure','figure*'].includes(env.name);
       const float=figure||env.name==='wrapfigure'||env.name==='table';
-      return {...object,from:env.from,to:env.to,caption,...(noteAfter?{noteAfter}:{}),...(centered?{centered:true}:{}),
+      return {...object,from:env.from,to:env.to,caption,...(tabcolsep?{tabcolsep}:{}),...(arraystretch?{arraystretch}:{}),...(noteAfter?{noteAfter}:{}),...(centered?{centered:true}:{}),
         ...(float?{float:env.name,labels,placement:figure?argument(s,env.from+8+env.name.length,'['):null}:{}),
         ...(fixedWrap?{fixedWrap}: {})};
     }

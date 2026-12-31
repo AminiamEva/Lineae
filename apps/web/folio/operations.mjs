@@ -213,7 +213,7 @@ export function split(m){
   if(right.scopes.some(t=>comment(opening(s,t))&&!s.startsWith('\\href{',t.from)))return;
   if(block.type==='table'){
     const column=block.columnRanges[block.rows.find(r=>r.includes(part))?.indexOf(part)];
-    if(!column||!['l','c','r'].includes(s.slice(column.from,column.to))||
+    if(!block.repeated&&(!column||!['l','c','r'].includes(s.slice(column.from,column.to)))||
       part.runs.some(r=>r.type!=='text'&&r.type!=='math'||r.display||!part.stacked&&r.text==='\n')||
       comment(s.slice(part.bodyFrom,part.bodyTo)))return;
     const separator=close+'\\\\'+empty+open;

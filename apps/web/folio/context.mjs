@@ -180,7 +180,7 @@ export function installContext({stack,paper,pages,pick,resizeColumn,select,read,
           const cells=block.rows.find(row=>row.includes(part));
           const column=cells?.indexOf(part),spec=block.columnRanges?.[column];
           const current=spec&&m.source.slice(spec.from,spec.to),align=block.align?.[column];
-          if(spec&&['l','c','r'].includes(align)&&(['l','c','r'].includes(current)||/^p\{[^{}]+\}$/.test(current))){
+          if(block.repeated||spec&&['l','c','r'].includes(align)&&(['l','c','r'].includes(current)||/^p\{[^{}]+\}$/.test(current))){
             const group=document.createElement('div');
             group.setAttribute('role','group');
             group.setAttribute('aria-label',t('Column alignment','列对齐'));

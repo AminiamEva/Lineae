@@ -125,6 +125,20 @@ function bindPrefix(base,doc,source,lines,limit){
 function mapInlineBoxes(base,source,previousPart,segments,before,boxes){
   // Copy a reference or other opaque inline from the clean native bitmap.
   // Pair by ordinal and exact spelling, never search for repeated labels.
+  // MathLive measures its own DOM. Reuse the exact native ink for intact
+  // inline formulas instead, but only on the same resident sheet. A changed
+  // formula still uses the live field and never borrows another atom's box.
+  const math=previousPart.runs.filter(r=>r.type==='math');
+  let index=0;
+  for(const segment of segments)for(const run of segment.runs){
+    if(run.type!=='math')continue;
+    const old=math[index++];
+    if(!old||source.slice(run.from,run.to)!==base.source.slice(old.from,old.to))continue;
+    const row=before.find(l=>l.from<=old.from&&l.to>=old.to);
+    const cell=row?.cells.find(c=>c.atom===old);
+    if(cell?.width>0&&cell.height>0&&base.views[row.page-1]?.ready!==false)
+      boxes.set(run,{page:row.page,x:cell.x,y:cell.y,width:cell.width,height:cell.height,ascent:cell.ascent});
+  }
   const raw=previousPart.runs.filter(r=>r.type==='raw');
   let ordinal=0;
   for(const segment of segments)for(const run of segment.runs){
@@ -154,12 +168,30 @@ export function tableVeil(base,m,compositor){
     base.source.slice(original.to)!==source.slice(block.to))return;
   const first=base.lines.find(l=>l.block===original&&l.grid);
   if(!first)return;
-  const boxes=new Map();
+  const boxes=new Map(),measured=new Map(),bands=[];
+  for(const line of base.lines){
+    if(line.block!==original||line.page!==first.page)continue;
+    if(!measured.has(line.part))measured.set(line.part,[]);
+    measured.get(line.part).push(line);
+  }
+  // Native row bands include struts, booktabs skips and local font sizes.
+  // Keep those measurements only for the same grid topology. A newly
+  // wrapped cell can still grow its row without moving the next block.
+  const sameGrid=block.columns===original.columns&&block.rows.length===original.rows.length&&
+    block.rows.every((row,i)=>row.length===original.rows[i].length&&
+      row.every((part,j)=>part.colspan===original.rows[i][j].colspan));
+  if(sameGrid)for(const row of original.rows){
+    const cells=row.map(part=>measured.get(part));
+    const ref=cells[0]?.[0];
+    bands.push(ref&&ref.y>=first.grid.y-.1&&ref.y+ref.height<=first.grid.y+first.grid.height+.1&&
+      cells.every(group=>group?.length===1&&Math.abs(group[0].base-ref.base)<.1)?
+      {ascent:ref.base-ref.y,height:ref.height}:null);
+  }
   for(const [i,row] of block.rows.entries())for(const [j,part] of row.entries()){
-    if(!part.runs.some(r=>r.type==='raw'))continue;
-    const prior=original.rows[i]?.[j];
-    if(!prior||block.rows.length!==original.rows.length||row.length!==original.rows[i].length)return;
-    const before=base.lines.filter(l=>l.part===prior&&l.page===first.page);
+    const prior=original.rows[i]?.[j],before=measured.get(prior)??[];
+    const raw=part.runs.some(r=>r.type==='raw');
+    if(!raw&&(!sameGrid||!part.runs.some(r=>r.type==='math')))continue;
+    if(!sameGrid)return;
     if(!mapInlineBoxes(base,source,prior,[part],before,boxes))return;
   }
   const {page,grid}=first,view=base.views[page-1];
@@ -168,7 +200,7 @@ export function tableVeil(base,m,compositor){
     2*Math.min(grid.x+grid.width/2-view.left,view.left+view.width-grid.x-grid.width/2)-64:
     view.left+view.width-grid.x-32);
   const x=block.centered?grid.x+(grid.width-width)/2:grid.x;
-  const local=compositor.layout(source,{...doc,blocks:[block]},{x,width,scale:view.scale,gridOnly:true,boxes});
+  const local=compositor.layout(source,{...doc,blocks:[block]},{x,width,scale:view.scale,gridOnly:true,boxes,bands});
   if(!local.rules.length)return;
   // Keep the first row anchored. If typing grows a grid through the
   // bottom of the page, carry complete rows onto temporary sheets.
@@ -193,7 +225,7 @@ export function tableVeil(base,m,compositor){
     cover.height=y-cover.y;
   }
   // Copied atoms require their original raster to remain resident.
-  if(boxes.size&&covers.size>1)return;
+  if(covers.size>1&&[...boxes.keys()].some(r=>r.type!=='math'))return;
   const lines=[],mask=new Map([[page,[{...grid,erase:true}]]]);
   for(const l of base.lines){
     if(l.block===original&&l.part!==original.caption)continue;
@@ -270,6 +302,18 @@ export function paragraphDraft(base,m,compositor){
     Math.max(0,first.x-measure.x)]));
   const boxes=new Map();
   if(!mapInlineBoxes(base,source,previousPart,field?[part]:parts,before,boxes))return;
+  // A wrapfigure can change both margins midway through one paragraph.
+  // Only use declared hboxes, never a short final line's visible width.
+  if(!field&&!extra&&!block.wrapper&&before.length>1){
+    const rows=before.map(row=>{
+      const sheet=base.views[row.page-1];
+      if(!sheet?.dl?.lines)return;
+      const bounds=measureAt(sheet,row);
+      if(bounds&&bounds.width>=row.width-.5&&bounds.width>2*base.fontSize)return bounds;
+    });
+    if(rows.some(r=>r&&(Math.abs(r.x-measure.x)>.1||Math.abs(r.width-measure.width)>.1)))
+      measure.measures=new Map([[block,rows]]);
+  }
   const local=compositor.layout(source,{...doc,blocks:parts},{...measure,indents,boxes});
   if(!local.lines.length)return;
   const views=base.views.slice(),lines=[],mask=new Map(),dirtyPages=new Set();
@@ -292,7 +336,8 @@ export function paragraphDraft(base,m,compositor){
     if(slot&&slot.page!==page){
       page=slot.page;baseline=slot.base;
     }else if(previous){
-      baseline+=Math.max(leading,previous.height-previous.ascent+row.ascent);
+      const skip=slot&&!extra?slot.base-before[i-1].base:leading;
+      baseline+=Math.max(skip>0?skip:leading,previous.height-previous.ascent+row.ascent);
     }
     const sheet=views[page-1];
     if(!slot&&baseline+row.height-row.ascent>sheet.top+sheet.height-48){

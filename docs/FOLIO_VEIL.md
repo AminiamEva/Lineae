@@ -59,3 +59,10 @@
 - tests/folio-native-pdf-browser.mjs 验证被回收的页面、迟到的 PDF 和丢失映射时的焦点。
 - tests/folio-desktop-browser.mjs --native --ribbon 和 tests/folio-ime-browser.mjs --native 验证外壳与输入法。
 - tests/folio-context-browser.mjs、tests/folio-commands-browser.mjs 验证独立界面的菜单和命令。这些结果不能代替桌面原生模式验收。
+
+## R10 局部编辑
+
+- 正文复用 optimumParagraph、paragraphParameters、interwordGlue 和 luaCjk。仅在已有原生排版的活动段启用。保留源偏移和被折行空格的光标位置。计算超出预算、超长段落和特殊盒子沿用 Folio 原有快速断行。校正仍须静默三秒且原生结果已就绪。
+- 未改动的行内公式可取原生页的字形。活动公式仍交给 MathLive。表格复用 columnModel 和 alignTableColumn。普通重复列的内容编辑保留原始声明，改列时展开，撤销恢复原文。没有可靠原生映射的多行段落列仍可能只能在源码中编辑。
+- TikZ 复用 tikzDrawingRanges 和图片手柄。先验证源码归属，再在已挂载的背板上测量矢量图的可见横向范围。普通图、浮动图和已有等比缩放包装共用同一套拖动预览。复杂图组、裁剪、旋转和 TikZ Studio 内部编辑不在本次验收范围。
+- 回归入口为 tests/folio-native-veil-geometry.mjs 和 tests/folio-native-vector-resize.mjs。固定样例用于发现断行、编辑入口、手柄和撤销回归。局部预览允许与最终排版有差异。

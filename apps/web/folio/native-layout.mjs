@@ -67,15 +67,20 @@ function dimensions(dl,index){
 // A matching MediaBox does not validate a local PDF transform. Keep the
 // placement in the duplicate check, but withhold every fragment if a row
 // uses an opaque operator. The image mapper validates its own matrix stack.
-function pdfGeometry(frame){
+function pdfGeometry(frame,doc){
   const {layout,pages}=frame;
+  const groups=owners(frame.source,doc.blocks,frame.sourceSpans);
   const placements=(layout.placements??[]).map(place=>{
+    const blocks=groups.get(place.par_id);
+    const vector=blocks?.length===1&&blocks[0].tikzSource;
     const safe=place.fragments?.every(f=>{
       const dl=pages.get(f.page)?.dl;
       if(!dl||f.approximate||!f.xs?.length||f.xs.length!==f.baselines?.length)return false;
       return f.xs.every((x,i)=>{
         const line=placedRow(placedRowIndex(dl),x,f.baselines[i])?.line;
         if(!line)return false;
+        if(vector&&line.items.some(it=>it[0]==='l')&&
+          line.items.every(it=>['l','M','g','c','r','m'].includes(it[0])))return true;
         const allowed=line.items.some(it=>it[0]==='i')?['i','M','c']:['g','r','c','m'];
         return line.items.every(it=>allowed.includes(it[0]));
       });
@@ -382,7 +387,7 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
         if(pages.get(i+1).exact!==true)continue;
         view.prefetch=()=>prefetch(view.dl,resources,i<2);
       }
-      const geometry=pdf?(pdf.mapped?pdfGeometry(frame):null):frame;
+      const geometry=pdf?(pdf.mapped?pdfGeometry(frame,doc):null):frame;
       let lines=geometry?nativeRows({...geometry,doc,intermediate:frame.intermediate,
         warmFromIntermediate:warm&&full.phase==='intermediate',replacements:changes}).map(row=>projectRow(row,views[row.page-1])):[];
       if(!pdf){
@@ -400,7 +405,7 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
       recent.patch=patch;
       recent.pdfBacked=!!pdf||overPdf;
       recent.registered=!!pdf?.mapped;
-      recent.targets=geometry?sourceTargets(overPdf?pdfGeometry(geometry):geometry,doc,views,lines):[];
+      recent.targets=geometry?sourceTargets(overPdf?pdfGeometry(geometry,doc):geometry,doc,views,lines):[];
       recent.version=layout.versions.layout_version;
       recent.session=frame.sessionId;
       if(!warm){

@@ -1,4 +1,5 @@
 import {editParagraph,parse} from './parse.mjs';
+import {alignTableColumn} from '../src/editor/table-columns.mjs';
 import {applySourceRanges} from '../src/editor/source-eol.mjs';
 import {ChangeSet,Text} from '@codemirror/state';
 
@@ -92,6 +93,25 @@ export function tableEdit(source,table,cell,action,eol){
   const i=table.rows.findIndex(r=>r.includes(cell));
   if(i<0)return;
   const j=table.rows[i].indexOf(cell),n=table.rows[0].length;
+  if(table.repeated&&['column','columnLeft','removeColumn','leftCell','centerCell','rightCell'].includes(action)){
+    // Expand only for a column command. Run the normal operation on the
+    // equivalent grid, then fold the preamble patch back into one edit so
+    // undo restores the authored repeat expression byte for byte.
+    const {columnFrom:from,columnTo:to,repeated}=table;
+    const expanded=source.slice(0,from)+repeated+source.slice(to);
+    const grid=parse(expanded).blocks.find(b=>b.from===table.from&&b.type==='table');
+    const target=grid?.rows[i]?.[j];
+    if(!target||grid.repeated||grid.columns!==repeated)return;
+    const result=tableEdit(expanded,grid,target,action,eol);
+    if(!result)return;
+    const [spec,...rest]=result.edits;
+    const end=spec.to??spec.from;
+    if(spec.from<from||end>grid.columnTo||rest.some(e=>e.from<=grid.columnTo))return;
+    const insert=expanded.slice(from,spec.from)+(spec.insert??'')+expanded.slice(end,grid.columnTo);
+    const delta=to-grid.columnTo;
+    return {at:result.at,edits:[{from,to,insert},...rest.map(e=>({...e,from:e.from+delta,
+      ...(e.to==null?{}:{to:e.to+delta})}))]};
+  }
   const range=table.rowRanges[i];
   const spec=table.columnRanges?.[j];
   const bars=table.columnRanges?.every(c=>source[(c.prefixFrom??c.from)-1]==='|'&&source[c.to]==='|');
@@ -112,8 +132,10 @@ export function tableEdit(source,table,cell,action,eol){
     if(!spec)return;
     const raw=source.slice(spec.from,spec.to);
     if(!['l','c','r'].includes(raw)&&!/^p\{[^{}]+\}$/.test(raw))return;
-    const prefix=action==='leftCell'?'':action==='centerCell'?'>{\\centering\\arraybackslash}':'>{\\raggedleft\\arraybackslash}';
-    const insert=['l','c','r'].includes(raw)?action[0]:prefix+raw;
+    const aligned=alignTableColumn(table.columns,j,action.slice(0,-4));
+    if(!aligned)return;
+    const start=(spec.prefixFrom??spec.from)-table.columnFrom;
+    const insert=aligned.slice(start,aligned.length-(table.columnTo-spec.to));
     const edits=[{from:spec.prefixFrom??spec.from,to:spec.to,insert}];
     if(table.verticalFirstRow===false){
       const first=table.rows[0][j];

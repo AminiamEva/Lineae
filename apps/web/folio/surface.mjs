@@ -12,6 +12,35 @@ const $=id=>document.getElementById(id);
 const box=(el,x,y,w,h)=>{
   Object.assign(el.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
 };
+// Resolve an already source-owned drawing only. Never infer ownership
+// from pixels or scan other pages. This also works on lazy PDF pages.
+function measureDrawings(canvas,layout,page,sheet,ratio){
+  if(page.ready===false||layout.veil)return;
+  for(const line of layout.lines){
+    if(!line.block.tikzSource||line.part!==line.block||line.page!==sheet+1||line.vectorMeasured)continue;
+    const [cell]=line.cells;
+    if(cell?.atom!==line.block)continue;
+    const x=Math.max(0,Math.floor((cell.x-page.left)*ratio));
+    const y=Math.max(0,Math.floor((cell.y-page.top)*ratio));
+    const w=Math.min(canvas.width-x,Math.ceil(cell.width*ratio));
+    const h=Math.min(canvas.height-y,Math.ceil(cell.height*ratio));
+    if(w<=0||h<=0||w*h>16000000)continue;
+    const pixels=canvas.getContext('2d').getImageData(x,y,w,h).data;
+    let left=w,right=-1;
+    for(let i=0;i<pixels.length;i+=4){
+      if(!pixels[i+3]||pixels[i]>=248&&pixels[i+1]>=248&&pixels[i+2]>=248)continue;
+      const col=(i/4)%w;
+      left=Math.min(left,col);right=Math.max(right,col);
+    }
+    if(right<left)continue;
+    line.vectorMeasured=true;
+    cell.x=line.x=page.left+(x+left)/ratio;
+    cell.width=line.width=(right-left+1)/ratio;
+    line.stops[0].x=line.x;
+    line.stops.at(-1).x=line.x+line.width;
+  }
+}
+
 export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
   const paper=$('paper'),sheets=$('sheets'),stack=$('stack'),cursor=$('cursor'),input=$('input');
   const handles=['nw','n','ne','e','se','s','sw','w'].map(dir=>{
@@ -75,6 +104,7 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
         overlay.width=width;overlay.height=height;
       }
       if(nativeInk(canvas,overlay,sheet,ratio,state,prior)===false)return;
+      measureDrawings(canvas,layout,page,sheet,ratio);
       if(layout.held||!layout.veil&&!marks)return;
     }else if(canvas.native){overlay.width=0;canvas.native=null;prior=null;}
     const interval=page?[y,y+H]:damage(sheet,prior,state);
@@ -133,8 +163,8 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
           if(node.type==='rule'){
             ctx.fillStyle='#393b3d';ctx.fillRect(c.x,c.y+c.height/2,c.width,1);continue;
           }
-          if(node.type==='math')continue;
           const box=layout.veil?.boxes.get(node);
+          if(node.type==='math'&&(!box||box.page!==sheet+1||node===active))continue;
           if(box){
             const original=sheets.children[box.page-1],view=layout.views[box.page-1];
             if(box.width&&original?.native?.view===view){
@@ -361,7 +391,9 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
       }
       if(node.type==='math'){
         const latex=source.slice(node.bodyFrom,node.bodyTo);
-        const native=!!layout.views&&!c.local;
+        const box=layout.veil?.boxes.get(node);
+        const native=!!layout.views&&(!c.local||box&&c.y>=layout.views[box.page-1].top&&
+          c.y<layout.views[box.page-1].top+layout.views[box.page-1].height);
         const selected=a!==b&&active!==node&&c.to>a&&c.from<b;
         if(native)formulas.nativePosition(node,latex,c.x,c.y+c.ascent,layout.fontSize,selected);
         else formulas.place(node,latex,c.x,c.y,selected);
