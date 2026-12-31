@@ -18,7 +18,7 @@ export const paperCommands={
   toggleSuperscript:'superscript',toggleSubscript:'subscript',insertTable:'table',
   addRow:'row',addColumn:'column',deleteRow:'removeRow',deleteColumn:'removeColumn',
   formattingMarks:'marks',zoomIn:'in',zoomOut:'out',documentMode:'paper',splitMode:'split',sourceMode:'source',
-  save:'save',saveAs:'save-as',open:'open',newDocument:'new'
+  save:'save',saveAs:'save-as',open:'open',browse:'open',newDocument:'new'
 };
 
 export function toggleIndent(m){

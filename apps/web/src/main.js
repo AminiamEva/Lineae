@@ -9705,6 +9705,21 @@ if(desktopEngineToggle()){
       const documentName=()=>filename.split('/').at(-1);
       const data={name:documentName(),filename:documentName,source,current,language:getLanguage(),project:!!project,
         getBindings:()=>config.bindings,
+        // Keyboard events do not bubble out of the embedded editing surface.
+        // Route host commands here, without synthesizing a second keystroke.
+        globalShortcut(command){
+          if(!current()||!desktopFolio.active||!Object.hasOwn(shortcutActions.global,command))return false;
+          const invoke=()=>shortcutActions.global[command]({source:false},{repeat:false});
+          if(['filePage','settings','toggleRibbon','shortcutPriority','managePackages','manageDefinitions',
+              'manageBibliography','toggleFiles','newProject','openProject'].includes(command)){
+            invoke();
+            return true;
+          }
+          if(command!=='closeDocument'&&(!project||!['saveAll','closeProject','refreshProject',
+              'searchProject','editProjectIncludes','showOutline'].includes(command)))return false;
+          void desktopFolio.leave().then(ok=>{if(ok&&current())return invoke();}).catch(reportFileError);
+          return true;
+        },
         openTikz:()=>{if(current())tikzButton.click();},
         exitFile:()=>{
           if(current()&&desktopFolio.active)void desktopFolio.leave().then(ok=>{

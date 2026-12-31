@@ -1126,7 +1126,8 @@ function globalShortcut(command){
   }
   if(command==='codeLanguage')return action('codeBlock');
   if(command==='zoomReset'||command==='ignoreBrowserZoomReset')return action('zoom',100);
-  if(!Object.hasOwn(paperCommands,command))return false;
+  if(!Object.hasOwn(paperCommands,command))
+    return desktop?.data.globalShortcut?.(command)??false;
   action(paperCommands[command]);
 }
 // Keyboard events in the paper frame never bubble to the main ribbon.

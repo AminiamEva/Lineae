@@ -96,6 +96,8 @@ try{
       await page.keyboard.press('Control+y');await settled(written);
       // Preamble edits must enter the foreground history and reach Xe;
       // editing the parent Source mirror would leave this frame stale.
+      await page.keyboard.press('Alt+f');
+      await page.locator('[data-ribbon-page=files]').waitFor();
       await page.locator('[data-group=modules]').click();
       await page.locator('[aria-controls=package-manager]').click();
       const packages=page.locator('dialog[open]').first();
