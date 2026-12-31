@@ -31,7 +31,7 @@ function cellText(value){
   return lines[0];
 }
 
-// Only contiguous whole cells can be a clipboard rectangle. A linear
+// Only explicit cell gestures can span a subrectangle. A linear
 // selection spanning rows must include all columns, never unselected cells.
 function mappedCells(layout,table){
   if(!layout?.lines)return;
@@ -54,7 +54,8 @@ function rectangleOf(m,mapped,table,first,last){
   const i=table.rows.findIndex(row=>row.includes(first)),end=table.rows.findIndex(row=>row.includes(last));
   if(i<0||end<i)return;
   const left=table.rows[i].indexOf(first),right=table.rows[end].indexOf(last);
-  if(i!==end&&(left!==0||right!==table.rows[0].length-1))return;
+  const direct=m.xe&&m.selection.cellRange;
+  if(right<left||!direct&&i!==end&&(left!==0||right!==table.rows[0].length-1))return;
   const rows=table.rows.slice(i,end+1).map(row=>row.slice(left,right+1));
   if(rows.every(row=>row.every(c=>mapped.has(c)&&writable(m.source,c,true))))return rows;
 }
@@ -66,12 +67,20 @@ function writable(s,cell,selected){
     !/(?:^|[^\\])(?:\\\\)*(?:%|\\label(?![A-Za-z@]))/.test(s.slice(cell.from,cell.to));
 }
 
-export function copyCells(m,layout){
+function staleRange(m,layout){
+  return m.selection.cellRange&&(!m.xe||!layout?.xe||layout.inputOnly||layout.doc!==m.doc||layout.revision!==m.revision);
+}
+
+export function selectedCells(m,layout){
+  if(staleRange(m,layout))return;
   const [a,b]=bounds(m.selection);
   if(a===b)return;
   const {block,part}=inside(m.doc,a);
   if(block?.type!=='table')return;
-  const rows=rectangleOf(m,mappedCells(layout,block),block,part,inside(m.doc,b).part);
+  return rectangleOf(m,mappedCells(layout,block),block,part,inside(m.doc,b).part);
+}
+export function copyCells(m,layout){
+  const rows=selectedCells(m,layout);
   if(!rows)return;
   const s=m.source;
   const field=c=>{
@@ -84,6 +93,7 @@ export function copyCells(m,layout){
 }
 
 export function pasteCells(m,layout,text,original){
+  if(staleRange(m,layout))return;
   const [a,b]=bounds(m.selection);
   const {block:table,part:cell}=inside(m.doc,a);
   if(table?.type!=='table'||table.fixedGrid||!cell)return;

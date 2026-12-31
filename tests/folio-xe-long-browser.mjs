@@ -47,10 +47,11 @@ const indented=inline.replace('\\item Final item','\\begin{enumerate}\n\\item Fi
 const display=inline.replace('x^2+y^2','x^2+y^2z');
 const table=display.replace('A & B','A & R');
 const image=table.replace('18pt','0.120\\linewidth');
+const cropped=image.replace('\\linewidth]{stamp.png}','\\linewidth,clip,trim=48.1866pt 0pt 0pt 0pt]{stamp.png}');
 const post=image.replace('After image','QAfter image');
 const typed=post.replace('Last paragraph','JLast paragraph');
 const split=post.replace('Last paragraph.','Last paragraph.\n\nF');
-const allowed=new Set([source,nested,inline,indented,display,table,image,post,typed,split,
+const allowed=new Set([source,nested,inline,indented,display,table,image,cropped,post,typed,split,
   post.replace('Last paragraph.','Last paragraph.\n\n\\strut{}')].flatMap(t=>[t,xeProbe(t)]));
 const typing=process.argv.includes('--typing');
 const paragraph=('中文编辑和标点，沿着圆周运动。MixedText').repeat(5).slice(0,100);
@@ -167,10 +168,37 @@ try{
   await math('\\[x^2');await check('display math',display);
   await click('A & B');await key('Tab');await type('R');await check('table',table);
   await click('\\includegraphics');
-  const box=await frame.locator('#handle').boundingBox();
-  assert.ok(box);
-  await page.mouse.move(box.x+3,box.y+3);await page.mouse.down();await page.mouse.move(box.x+10,box.y+3);await page.mouse.up();
+  assert.equal(await frame.locator('.xe-picture [data-resize]:visible').count(),8);
+  const drag=async(dir,distance,before,cancel=false)=>{
+    const b=await frame.locator('.xe-picture [data-resize='+dir+']').boundingBox();
+    const [width,measure]=await frame.evaluate(()=>{
+      const c=folio.layout.objects.find(c=>c.atom.type==='image');
+      return [c.width*folio.scale,c.measure*folio.scale];
+    });
+    const x=b.x+b.width/2,y=b.y+b.height/2;
+    await page.mouse.move(x,y);await page.mouse.down();
+    await page.mouse.move(x+distance(width,measure),y,{steps:6});
+    assert.equal(await saved(),before,'no mutation during drag');
+    if(cancel)await key('Escape');
+    await page.mouse.up();
+  };
+  await drag('e',()=>30,table,true);
+  assert.equal(await saved(),table);
+  await drag('se',(w,m)=>m*.12-w,table);
   await check('resize',image);
+  const crop=async()=>{
+    const rect=await frame.locator('.xe-picture').boundingBox();
+    await page.mouse.click(rect.x+rect.width/2,rect.y+rect.height/2,{button:'right'});
+    await frame.locator('[data-action=cropImage]').click({timeout:5000});
+    await drag('w',w=>w*.25,image);
+  };
+  await crop();await key('Escape');assert.equal(await saved(),image);
+  await crop();
+  await frame.locator('.xe-crop-buttons button').first().click();
+  await check('crop',cropped);
+  await key('Control+z');await check('undo crop',image);
+  await key('Control+y');await check('redo crop',cropped);
+  await key('Control+z');await check('return to image',image);
   await click('After image');await type('Q');await check('leave image',post);
   await click('Last paragraph');await type('J');await check('last page',typed);
   await key('Backspace');await check('backspace',post);

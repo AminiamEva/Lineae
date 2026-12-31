@@ -45,6 +45,7 @@ export function installFolioLinks(panel,t){
 // by the parked Source toolbar need not have a safe Folio equivalent.
 export function folioControl(group,control,refs,state){
   const {sourceAction:action,style,documentAction,tool,symbolGroup,shortcut,zhTitle}=control.dataset;
+  if(group==='image'&&state.xe)return {key:'host',disabled:!state.picture||state.view==='source'||state.sourceFocused||!refs.imagePanel?.enabledForPicture(control,state)};
   if(group==='modules'&&control.hasAttribute('aria-controls'))return {key:'module'};
   if(group==='files'){
     if(tool==='language'||action==='导入 YAML'||action==='导出 YAML')return {key:'host'};

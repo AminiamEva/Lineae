@@ -8775,6 +8775,7 @@ const tikzButton=groupButton(insert,['TikZ','TikZ'],()=>{
   }catch(error){ console.error(error); alert('TikZ editor failed: '+(error?.message||error)); }
 });
 import { installMathFloatToolbar } from './ui/math-float-toolbar.js';
+import { xeTextToolbar } from './ui/xe-text-toolbar.mjs';
 import { installTextFloatToolbar } from './ui/text-float-toolbar.js';
 const files=header.querySelector('.tools');
 const attachFolder=groupButton(files,['关联资源目录','Attach asset folder'],()=>{
@@ -8884,19 +8885,24 @@ headerFooterPanel=installHeaderFooterPanel({
 });
 headerFooterPanel.refresh();
 imagePanel=installImagePanel({
-  getSpacing:()=>readImageSpacing(documentParts.start),
-  onSpacing:updateImageSpacing,
+  getFolio:()=>desktopFolio,
+  getSpacing:()=>desktopFolio?.state?.picture?.spacing??readImageSpacing(documentParts.start),
+  onSpacing:spacing=>desktopFolio?.active?desktopFolio.command('imagePatch',{spacing}):updateImageSpacing(spacing),
   onReplace:()=>{
+    if(desktopFolio?.active)return desktopFolio.command('replace');
     if(imageSelection===null)return;
     if(!nativeOnlyAcceptance())return replaceLocalImage(editor,imageSelection);
     const target=nativeDrawingTargets(rasterDrawingRanges).find(drawing=>drawing.position===imageSelection);
     if(target)return insertNativeImages(false,target);
   },
-  onCrop:()=>{if(imageSelection!==null)startImageCrop(editor,imageSelection);},
-  onGroup:groupSelectedImages,
-  onUngroup:ungroupSelectedImages,
-  onInsertFigure:()=>insertSubfigureImage(editor),
-  onUpdate:patch=>updateSelectedImageAttrs(patch),
+  onCrop:()=>{
+    if(desktopFolio?.active)return desktopFolio.command('cropImage');
+    if(imageSelection!==null)startImageCrop(editor,imageSelection);
+  },
+  onGroup:()=>desktopFolio?.active?desktopFolio.command('groupPictures'):groupSelectedImages(),
+  onUngroup:()=>desktopFolio?.active?desktopFolio.command('groupPictures'):ungroupSelectedImages(),
+  onInsertFigure:()=>desktopFolio?.active?desktopFolio.command('addSubfigure'):insertSubfigureImage(editor),
+  onUpdate:patch=>desktopFolio?.active?desktopFolio.command('imagePatch',patch):updateSelectedImageAttrs(patch),
 });
 groups.image=imagePanel.panel;
 let subfigurePanel=null;
@@ -9454,7 +9460,7 @@ function updateSelectedSubfigureAttrs(patch){
   subfigurePanel?.setValues(updated?.type.name==='documentImage'?updated.attrs:null);
 }
 function syncImageTab({activateRibbon=true}={}){
-  if(!imageTab)return;
+  if(!imageTab||desktopFolio?.active)return;
   const found=sourceView.hidden ? currentImageSelection() : null;
   imageSelection=found?.position??null;
   const subSel=sourceView.hidden&&editor.state.selection instanceof NodeSelection&&editor.state.selection.node.type.name==='subfigures'?editor.state.selection.node:null;
@@ -9519,7 +9525,7 @@ ribbon.append(tabs,...Object.values(groups));header.append(ribbon);tools.remove(
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
 const syncFolioLinks=installFolioLinks(referenceGroup,t);
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu,
-  getFolio:()=>desktopFolio,refs:{...homeRibbon.refs,colorControl,layoutBefore,layoutAfter,tableFitPage,tableRuleWidth,
+  getFolio:()=>desktopFolio,refs:{...homeRibbon.refs,imagePanel,colorControl,layoutBefore,layoutAfter,tableFitPage,tableRuleWidth,
     tableFields:new Map([[tableArrayStretch,'arrayStretch'],[tableFontSize,'fontSize'],[tableScale,'tableScale'],
       [tableRuleWidth,'borderWidth'],[tableTopRule,'topRule'],[tableBottomRule,'bottomRule'],[tableMidRule,'midRuleMode'],
       [tableLeftRule,'leftRule'],[tableRightRule,'rightRule'],[tableMiddleVerticalRule,'middleVerticalRule'],
@@ -9673,6 +9679,20 @@ if(desktopEngineToggle()){
     preview:nativeTexPreview,source:sourceView,setSourceMode,t,report:reportFileError,
     onState(state,previous){
       syncFolioLinks(state);
+      const foregroundImage=s=>s?.view!=='source'&&!s?.sourceFocused&&s?.picture;
+      const picture=foregroundImage(state);
+      if(picture!==foregroundImage(previous)||!state||!previous){
+        imageTab.hidden=!picture;
+        if(picture){
+          imagePanel.setMultiSelection(0);
+          imagePanel.setGroupMode(false);
+          imagePanel.setGroupState(picture.group);
+          const px=96/72.27;
+          imagePanel.setValues(picture.attrs,{naturalWidth:(picture.viewport?.width??0)*px,
+            naturalHeight:(picture.viewport?.height??0)*px,textWidth:picture.measure??0});
+          if(!foregroundImage(previous))selectGroup('image');
+        }else if(ribbon.dataset.ribbonPage==='image')selectGroup('home');
+      }
       if(!state){
         syncViewZoom();
         updateSourceButton();
@@ -9705,6 +9725,7 @@ if(desktopEngineToggle()){
       const documentName=()=>filename.split('/').at(-1);
       const data={name:documentName(),filename:documentName,source,current,language:getLanguage(),project:!!project,
         getBindings:()=>config.bindings,
+        xeTextToolbar,
         // Keyboard events do not bubble out of the embedded editing surface.
         // Route host commands here, without synthesizing a second keystroke.
         globalShortcut(command){

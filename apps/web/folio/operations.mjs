@@ -3,6 +3,7 @@ import {encodeSpaces,settleSpaces} from './spaces.mjs';
 import {parseImageBlock,serializeSourceFigure} from '../latex/images.mjs';
 import {imageWidth,joinsCjk} from './parse.mjs';
 import {readOptionList} from '../latex/packages.mjs';
+import {headingAt} from '../latex/headings.mjs';
 import {skipTrivia} from '../latex/source-structure.mjs';
 import {bounds,caret,escapeText,inside,literalBracket,guardInitial,hasLabel,coversRuns,tableEdit} from './model.mjs';
 
@@ -330,6 +331,26 @@ function blankAfter(m,block){
   return patch(block.to,block.to,gap+empty+asParagraphs(m,block,'').tail,block.to+gap.length);
 }
 
+function headingEnd(s,p){
+  return headingAt(s,p.from,p.level===5?'subparagraph':'paragraph')?.end??p.to;
+}
+
+// A generated paragraph after a heading or list is a real edit boundary.
+// Joining a heading keeps any short title and label with the same heading.
+function joinHeading(m,title,right){
+  if(right?.type!=='paragraph'||right.wrapper||right.paragraphAttrs||right.argument||
+      right.container!==title.container||right.indentation)return;
+  const s=m.source,end=headingEnd(s,title);
+  if(s.slice(end,right.from).trim()||hasLabel(s.slice(right.from,right.to))||comment(s.slice(right.from,right.to)))return;
+  if(right.emptyTo)return patch(end,right.to,'',title.bodyTo);
+  if(right.runs.some(r=>r.type!=='text'&&r.type!=='math'||r.text==='\n'||r.display))return;
+  const body=s.slice(right.bodyFrom,right.bodyTo);
+  const guard=controlPrefix(s,title,title.bodyTo,body);
+  if(guard===undefined)return;
+  const suffix=s.slice(title.emptyTo??title.bodyTo,end);
+  return patch(title.bodyTo,right.to,guard+body+suffix,title.bodyTo+guard.length);
+}
+
 export function split(m,hard=false){
   const [a,b]=bounds(m.selection),s=m.source,nl=m.eol,gap=nl+nl;
   const {part,block}=inside(m.doc,a);
@@ -338,7 +359,7 @@ export function split(m,hard=false){
     if(a!==b||a!==block.from&&a!==block.to)return;
     return blankAfter(m,block);
   }
-  if(block.type==='paragraph'&&(hard||a!==b&&!block.wrapper)||hard&&block.type==='list'){
+  if(block.type==='paragraph'&&(hard||a!==b&&!block.wrapper)||hard&&(block.type==='list'||m.xe&&block.type==='heading')){
     const last=inside(m.doc,b);
     if(last.part!==part||hard){
       if(last.block?.type!==block.type||block.type==='list'&&last.part!==part||last.block!==block&&(last.block.wrapper||block.wrapper)||
@@ -376,7 +397,9 @@ export function split(m,hard=false){
   }
   if(block.type==='list'){
     if(part.bodyFrom===part.bodyTo){
-      if(part.custom||itemAnchor(s,block,part))return;
+      const emptyTerm=m.xe&&part.group?.name==='description'&&!part.label&&
+        !s.slice(part.from+5,part.bodyFrom).trim();
+      if(part.custom&&!emptyTerm||itemAnchor(s,block,part))return;
       if(part.depth||part!==block.items.at(-1))return changeLevel(m,true);
       if(block.items.length===1){
         if(comment(s.slice(block.from,block.to)))return;
@@ -412,12 +435,20 @@ export function split(m,hard=false){
     return patch(at,end,prefix+(end===part.bodyTo?empty:''),at+prefix.length+padding);
   }
   if(block.type==='heading'){
-    if(at===part.bodyTo)return blankAfter(m,block);
-    if(comment(s.slice(part.bodyTo,block.to)))return;
-    const prefix=close+s.slice(part.bodyTo,block.to)+gap+open;
-    const {tail}=asParagraphs(m,block,'');
-    return patch(at,block.to,prefix+(s.slice(end,part.bodyTo)||empty)+tail,at+prefix.length+padding);
+    if(m.xe&&a===b&&at===part.bodyFrom&&part.bodyFrom<part.bodyTo){
+      const insert=asParagraphs(m,block,'').lead+empty+gap;
+      return patch(block.from,block.from,insert,a+insert.length);
+    }
+    const to=m.xe?headingEnd(s,block):block.to;
+    const title=to===block.to?block:{...block,to};
+    if(at===part.bodyTo)return blankAfter(m,title);
+    if(comment(s.slice(part.bodyTo,block.to))||m.xe&&hasLabel(s.slice(end,part.bodyTo)))return;
+    const prefix=close+s.slice(part.bodyTo,to)+gap+open;
+    const {tail}=asParagraphs(m,title,'');
+    return patch(at,to,prefix+(s.slice(end,part.bodyTo)||empty)+tail,at+prefix.length+padding);
   }
+  if(m.xe&&block.type==='paragraph'&&part.from===part.to)
+    return patch(at,at,empty+gap+empty,at+empty.length+gap.length);
   if(at===part.bodyTo){
     const p=part.emptyTo??at;
     return patch(p,p,gap+empty,p+gap.length);
@@ -444,15 +475,29 @@ export function remove(m,layout,back){
   if(block.type==='list'&&edge){
     const i=block.items.indexOf(part);
     const other=block.items[i+(back?-1:1)];
-    if(back&&part.depth)return changeLevel(m,true);
+    if(back&&part.depth&&!m.xe)return changeLevel(m,true);
     if(other&&other.group===part.group&&!part.custom&&!other.custom){
       const left=back?other:part,right=back?part:other;
       if(itemAnchor(m.source,block,right))return;
       if(/^\s*\\item\s*$/.test(m.source.slice(left.to,right.bodyFrom)))
         return join(m,left,left.bodyTo,right.emptyTo??right.bodyFrom,itemSpace(m.source,block,left,left.bodyTo));
     }
-    if(back&&!i)return changeLevel(m,true);
+    if(back&&(!i||part.depth))return changeLevel(m,true);
     return;
+  }
+  if(m.xe&&edge&&(block.type==='heading'||block.type==='paragraph')&&block===part){
+    const other=m.doc.blocks[m.doc.blocks.indexOf(block)+(back?-1:1)];
+    if(block.type==='heading'){
+      if(!back)return joinHeading(m,block,other);
+      if(other?.type==='paragraph'&&other.emptyTo&&other.container===block.container&&!other.wrapper&&
+        !other.paragraphAttrs&&!other.indentation&&!m.source.slice(other.to,block.from).trim())
+        return patch(other.from,block.from,'',a-block.from+other.from);
+      return blockStyle(m,'paragraph');
+    }
+    if(back&&other?.type==='heading')return joinHeading(m,other,block);
+    if(back&&other?.type==='list'&&block.emptyTo&&!block.wrapper&&!block.indentation&&
+        !block.paragraphAttrs&&block.container===other.container&&!m.source.slice(other.to,block.from).trim())
+      return patch(other.to,block.to,'',other.items.at(-1).bodyTo);
   }
   if(part.type==='paragraph'&&edge){
     const siblings=block.prose??m.doc.blocks;
@@ -510,9 +555,10 @@ export function format(m,mark){
     next:m.selection.anchor===a?{anchor:start,head:end}:{anchor:end,head:start}});
 }
 
-export function blockStyle(m,kind){
+export function blockStyle(m,kind,toggle=false){
   const [a,b]=bounds(m.selection),{block,part}=inside(m.doc,a),s=m.source,nl=m.eol;
   if(!block||part?.argument)return;
+  if(toggle&&block.type==='heading'&&headingAt(s,block.from,'paragraph')?.name===kind)kind='paragraph';
   const list=['enumerate','itemize'].includes(kind);
   if(block.type==='list'){
     if(!list&&kind!=='paragraph'||b>block.to||block.items.some(p=>p.depth||p.custom||p.group.options))return;
@@ -551,6 +597,7 @@ export function blockStyle(m,kind){
     return rewrap('\\'+command,block.bodyFrom+command.length+1-name.length,block.from+name.length);
   }
   const end=selected.at(-1).to;
+  if(m.xe&&selected.some(p=>p.type==='heading'&&(headingEnd(s,p)!==p.to||hasLabel(s.slice(p.from,p.to)))))return;
   if(selected.some(p=>hasLabel(s.slice(p.from,p.bodyFrom))||hasLabel(s.slice(p.bodyTo,p.to))))return;
   if(comment(s.slice(block.from,end))||selected.some(p=>p.type==='heading'&&s.slice(p.from,p.bodyFrom).includes('[')))return;
   if(list){
@@ -618,11 +665,13 @@ export function leaveEnvironment(m,all=false){
   const gap=m.eol.repeat(2);
   return patch(block.to,block.to,gap+empty+(next?gap:''),block.to+gap.length);
 }
-export function tableAction(m,action){
+export function tableAction(m,action,layout){
   const {part,block}=inside(m.doc,m.selection.head);
   if(block?.type!=='table'||part?.argument||m.selection.anchor<block.from||m.selection.anchor>block.to)return;
   if(action==='deleteTable')return replaceWithBlank(m,block);
-  const result=tableEdit(m.source,block,part,action,m.eol);
+  const grid=m.xe&&layout?.revision===m.revision&&layout.doc===m.doc&&!layout.inputOnly&&
+    layout.lines.find(l=>l.part===part&&l.grid)?.grid;
+  const result=tableEdit(m.source,block,part,action,m.eol,grid);
   if(result)return {edits:result.edits,next:caret(result.at)};
 }
 // Only the editor's own styled-text writer calls this with escaped

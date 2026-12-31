@@ -1,20 +1,25 @@
+import {cropInsets} from './xe-picture.mjs';
+import {installXeResize,xeGrids} from './xe-table-resize.mjs';
 import {objectState,objectEdit} from './object-tools.mjs';
+import {proseContext,rawContext} from './prose-context.mjs';
 import {bounds,caret,inside} from './model.mjs';
 
-export function installContext({stack,paper,pages,pick,select,read,action,t,copy,paste,erase,formulas,message,focusPaper}){
+export function installContext({stack,paper,pages,pick,select,read,transact,action,t,copy,paste,erase,editRaw,formulas,message,focusPaper}){
   const menu=document.createElement('div');
   menu.id='folio-context';menu.popover='auto';menu.setAttribute('role','menu');
   const handles=document.createElement('div');
   handles.id='table-tools';handles.hidden=true;
   document.body.append(menu,handles);
-  let target,timeout;
-  const hide=()=>{clearTimeout(timeout);handles.hidden=true;target=null;};
+  const resize=installXeResize({handles,pages,t,read,transact});
+  let target,timeout,published,grids;
+  const hide=()=>{clearTimeout(timeout);timeout=null;resize.clear();handles.hidden=true;target=null;};
   function handle(key,label,run){
     const button=document.createElement('button');
     button.dataset.action=key;button.textContent=label;
     button.onmousedown=e=>e.preventDefault();
     button.onclick=()=>{
-      if(target&&target.layout===read().layout)run(target);
+      const {layout,m,composing}=read();
+      if(target&&target.layout===layout&&!composing&&(!m.xe||m.revision===layout.revision))run(target);
       hide();
     };
     handles.append(button);
@@ -23,12 +28,14 @@ export function installContext({stack,paper,pages,pick,select,read,action,t,copy
   const add=key=>({part})=>{select(caret(part.bodyFrom),true,false);action(key);};
   const row=handle('row','+',add('row'));
   const col=handle('column','+',add('column'));
+  const above=handle('rowAbove','+',add('rowAbove'));
+  const before=handle('columnLeft','+',add('columnLeft'));
   const whole=handle('selectTable','⠿',({block})=>select({anchor:block.from,head:block.to}));
   function pin(button,x,y,label){
     button.title=label;button.setAttribute('aria-label',label);
     button.style.left=Math.round(x-10)+'px';button.style.top=Math.round(y-10)+'px';
   }
-  function delay(){if(!handles.hidden&&!timeout)timeout=setTimeout(hide,160);}
+  function delay(){if(!resize.dragging&&!handles.hidden&&!timeout)timeout=setTimeout(hide,160);}
   handles.onpointerenter=()=>{clearTimeout(timeout);timeout=null;};
   handles.onpointerleave=delay;
   stack.addEventListener('pointerleave',delay);
@@ -36,23 +43,30 @@ export function installContext({stack,paper,pages,pick,select,read,action,t,copy
   window.addEventListener('resize',hide);
   stack.addEventListener('pointermove',e=>{
     if(e.buttons||menu.matches(':popover-open'))return;
-    const {layout,composing}=read();
-    if(!layout||composing)return;
+    const {m,layout,composing}=read();
+    if(!layout||composing||m.xe&&(layout.inputOnly||layout.revision!==m.revision))return hide();
     if(!layout.areas.length)return hide();
     const {x,y}=pages.point(e);
-    const area=layout.areas.find(a=>x>=a.x&&x<=a.x+a.width&&y>=a.y&&y<=a.y+a.height);
+    if(layout!==published){published=layout;grids=xeGrids(m,layout);}
+    const grid=grids.find(g=>g.left<=x&&x<=g.right&&g.top<=y&&y<=g.bottom);
+    const area=(grid?.areas??layout.areas).find(a=>x>=a.x&&x<=a.x+a.width&&y>=a.y&&y<=a.y+a.height);
     if(!area)return delay();
     clearTimeout(timeout);timeout=null;
-    if(target?.area===area&&target.layout===layout)return;
+    if(!handles.hidden&&target?.area===area&&target.layout===layout&&target.scale===pages.scale)return;
     const {part}=area;
     const block=area.block??layout.lines.find(l=>l.part===part)?.block;
     if(block?.type!=='table')return hide();
-    target={area,part,block,layout};
-    const cells=new Set(block.rows.flat());
-    const areas=layout.areas.filter(a=>cells.has(a.part));
+    target={area,part,block,layout,scale:pages.scale};
+    const cells=!grid&&new Set(block.rows.flat());
+    const areas=grid?.areas??layout.areas.filter(a=>cells.has(a.part));
     const r=stack.getBoundingClientRect(),s=pages.scale;
     const left=r.x+s*Math.min(...areas.map(a=>a.x)),top=r.y+s*Math.min(...areas.map(a=>a.y));
-    pin(whole,left-12,top-12,t('Select table','选中表格'));
+    resize.show(grid,r,s);
+    above.hidden=!grid||!block.rows[0].includes(part);
+    before.hidden=!grid||!block.rows.some(cells=>cells[0]===part);
+    if(!above.hidden)pin(above,left-28,top,t('Insert row above','上方插入行'));
+    if(!before.hidden)pin(before,left,top-28,t('Insert column left','左侧插入列'));
+    pin(whole,left-(grid?28:12),top-(grid?28:12),t('Select table','选中表格'));
     pin(row,left-12,r.y+s*(area.y+area.height),t('Insert row below','下方插入行'));
     row.hidden=!!block.fixedGrid;
     col.hidden=block.fixedGrid||block.hasCline;
@@ -114,7 +128,7 @@ export function installContext({stack,paper,pages,pick,select,read,action,t,copy
       item('editMath','Edit formula','编辑公式',()=>edit());
       item('fraction','Fraction','分数',()=>edit('frac'));
       item('root','Square root','根式',()=>edit('sqrt'));
-      if(onField&&formulas.inArray){
+      if(!formulas.matrixMenu?.(formula,{item,message})&&onField&&formulas.inArray){
         item('addRow','Add matrix row','添加矩阵行');
         item('addColumn','Add matrix column','添加矩阵列');
       }
@@ -147,18 +161,25 @@ export function installContext({stack,paper,pages,pick,select,read,action,t,copy
           if(atom.subfigure)item('groupPictures','Ungroup pictures','解除组合');
           else item('groupPictures','Group with next picture','与下一张图片组合');
         }
-        if(objectState(m,state.layout,atom).canImageSettings)item('imageSettings','Picture…','图片设置…');
+        if(objectState(m,state.layout,atom).canImageSettings){
+          item('imageSettings','Picture…','图片设置…');
+          if(cropInsets(m.source,at?.cell))item('cropImage','Crop','裁剪');
+        }
         item('replace','Replace image','替换图片');
         item('remove','Delete image','删除图片');
       }else if(atom?.type==='raw'){
+        if(m.xe)rawContext(m,atom,item,editRaw);
         item('source','Edit source','编辑源码');
       }else{
         item('bold','Bold','加粗');
         item('italic','Italic','斜体');
         item('clear','Clear formatting','清除格式');
+        if(m.xe)proseContext({m,layout:state.layout,block,part,item,separator,menu,t,action,transact});
         if(block?.type==='list'){
-          separator();
-          item('indent','Indent item','增加列表缩进');item('outdent','Outdent item','减少列表缩进');
+          if(!m.xe){
+            separator();
+            item('indent','Indent item','增加列表缩进');item('outdent','Outdent item','减少列表缩进');
+          }
         }else if(block?.type==='table'&&part!==block.caption){
           separator();
           const cells=block.rows.find(row=>row.includes(part));
@@ -205,5 +226,5 @@ export function installContext({stack,paper,pages,pick,select,read,action,t,copy
     menu.style.left=Math.max(5,Math.min(e.clientX,innerWidth-menu.offsetWidth-6))+'px';
     menu.style.top=Math.max(5,Math.min(e.clientY,innerHeight-menu.offsetHeight-6))+'px';
   },true);
-  return {refresh(layout){if(target?.layout!==layout)hide();}};
+  return {refresh(layout){if(published!==layout){published=grids=null;hide();}}};
 }

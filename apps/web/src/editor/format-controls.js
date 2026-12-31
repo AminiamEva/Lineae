@@ -2,9 +2,7 @@ import {t} from '../ui/i18n.mjs';
 import {openColorPalette} from '../ui/color-palette.js';
 import {FONT_FAMILIES,selectionTypography} from './selection-typography.js';
 
-export function installFormatControls(editor, parent, {isUnavailable = () => false,isParked = () => false,
-  applyStyle=patch=>editor.chain().focus().setMark('textStyle',patch).run()} = {}) {
-  const unavailable = () => Boolean(isUnavailable());
+export function createFormatControls(parent, {unavailable,applyStyle,read,pickColor}) {
   const color = document.createElement('button');
   color.type = 'button';
   color.className = 'color-control';
@@ -19,9 +17,10 @@ export function installFormatControls(editor, parent, {isUnavailable = () => fal
   color.append(glyph);
   color.addEventListener('click',() => {
     if (unavailable()) return;
+    if (pickColor) return pickColor(color);
     openColorPalette({
       anchor: color,
-      value: selectionTypography(editor).color,
+      value: read().color,
       allowAuto: true,
       onPick: (hex, name) => { if (!unavailable()) applyStyle({color:hex, colorName:name ?? null}); },
       onAuto: () => { if (!unavailable()) applyStyle({color:null, colorName:null}); },
@@ -50,24 +49,33 @@ export function installFormatControls(editor, parent, {isUnavailable = () => fal
       if (unavailable()) return;
       // Choosing the document's own size back means "no override": null keeps
       // the textStyle mark free of a redundant \fontsize.
-      const value = definition.attribute === 'fontSize' && menu.value === selectionTypography(editor).defaultFontSize
+      const value = definition.attribute === 'fontSize' && menu.value === read().defaultFontSize
         ? null : menu.value;
       applyStyle({[definition.attribute]:value});
     });
     menus.set(definition.attribute,menu);
     parent.append(menu);
   }
-  let disposed = false;
-  let frame;
-  function synchronize() {
-    if (disposed||isParked()) return;
-    const format = selectionTypography(editor);
+  function update() {
+    const format = read();
     glyph.style.borderBottomColor = format.color;
     for (const [attribute,menu] of menus) {
       const value = format[attribute];
       if (!Array.from(menu.options).some(option => option.value === value)) appendOption(menu,attribute,value);
       menu.value = value;
     }
+  }
+  return {color,menus,update};
+}
+
+export function installFormatControls(editor, parent, {isUnavailable = () => false,isParked = () => false,
+  applyStyle=patch=>editor.chain().focus().setMark('textStyle',patch).run()} = {}) {
+  const unavailable = () => Boolean(isUnavailable());
+  const {color,menus,update} = createFormatControls(parent, {unavailable,applyStyle,read:()=>selectionTypography(editor)});
+  let disposed = false;
+  let frame;
+  function synchronize() {
+    if (!disposed&&!isParked()) update();
   }
   function schedule() {
     cancelAnimationFrame(frame);

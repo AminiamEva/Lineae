@@ -12,9 +12,11 @@ import {compileKeybindings} from '../apps/web/src/editor/keybindings.mjs';
 const settings=parse(readFileSync('apps/web/config.yaml','utf8')).keybindings;
 const bindings=compileKeybindings(settings);
 const base=String.raw`\documentclass{article}
-\usepackage{xcolor,soul}
+\usepackage{xcolor,soul,amsmath}
 \begin{document}
 \textbf{\textcolor{red}{Original}} and Target plus Last $x$.
+
+Math $x+y$ and $\begin{pmatrix}a&b\\c&d\end{pmatrix}$.
 \end{document}`;
 const styled=base.replace('Target','\\textbf{\\textcolor{red}{Target}}');
 const merged=base.replace('Target','\\textbf{Original}');
@@ -23,7 +25,11 @@ const plain=base.replace('Target','Original');
 const indented=base.replace('\\textbf','\\noindent \\textbf');
 const bold=base.replace('Target','\\textbf{Target}');
 const italic=base.replace('Target','\\textit{Target}');
-const allowed=new Set([base,styled,merged,pasted,plain,indented,bold,italic].flatMap(t=>[t,xeProbe(t)]));
+const boxed=base.replace('x+y','\\boxed{x+y}');
+const colored=base.replace('x+y','x+\\textcolor{red}{y}');
+const bmat=base.replaceAll('pmatrix','bmatrix');
+const selectedMatrix=base.replace('x+y','\\begin{pmatrix}x+y\\end{pmatrix}');
+const allowed=new Set([base,styled,merged,pasted,plain,indented,bold,italic,boxed,colored,bmat,selectedMatrix].flatMap(t=>[t,xeProbe(t)]));
 const host=createXeHost({trust:job=>job.source===base});
 const server=spawn(process.execPath,['scripts/serve.mjs','apps/web','0'],{windowsHide:true,stdio:['ignore','pipe','inherit']});
 let browser;
@@ -132,6 +138,31 @@ try{
   assert.match(await latex(),/\\sqrt/);
   await key('Control+z');assert.equal(await latex(),'x');
   await key('Control+Shift+j');await wait(base);
+  await select('$x+y$');await key('Control+e');await key('e');
+  await page.waitForFunction(()=>latest.math);
+  await key('End');await key('Shift+Home');await key('Control+m');
+  assert.equal(await latex(),'\\begin{pmatrix}x+y\\end{pmatrix}');
+  await page.keyboard.type('$');await wait(selectedMatrix);
+  await action('undo');await wait(base);
+  const bar=f.locator('.folio-math-tools');
+  await select('$x+y$');
+  await bar.locator('[data-command=boxed]').click();
+  await wait(boxed);
+  await action('undo');await wait(base);
+  await select('$x+y$');await page.keyboard.press('Control+e');await page.keyboard.press('e');
+  await page.waitForFunction(()=>latest.math,null);
+  await page.keyboard.press('End');await page.keyboard.press('Shift+ArrowLeft');
+  await bar.getByRole('button',{name:'red',exact:true}).click();
+  await page.keyboard.press('Control+Shift+j');await wait(colored);
+  await action('undo');await wait(base);
+  const rect=await f.evaluate(()=>{
+    const n=folio.layout.objects.find(c=>folio.model.source.startsWith('$\\begin{pmatrix}',c.from));
+    return document.querySelector('math-field[data-from="'+n.from+'"]').getBoundingClientRect().toJSON();
+  });
+  await page.mouse.click(rect.x+rect.width/2,rect.y+rect.height/2,{button:'right'});
+  await f.locator('#folio-context [data-action="matrix-bmatrix"]').click();
+  await wait(bmat);
+  await action('undo');await wait(base);
   assert.deepEqual(errors,[]);
   await page.evaluate(()=>client.close());
   console.log('Xe typography, clipboard, format painter and keyboard shortcuts passed.');

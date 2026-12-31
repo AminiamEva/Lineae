@@ -2,8 +2,10 @@ import {characterEdit,characterState} from './character-tools.mjs';
 import {alignParagraph,paragraphEdit} from './paragraph-tools.mjs';
 import {tableContinuation,tableContinuationEdit} from './table-continuation.mjs';
 import {tableSettings,tableSettingEdit} from './table-settings.mjs';
+import {cropInsets,installPictureTools} from './xe-picture.mjs';
 import {objectEdit,objectState,imageSettings} from './object-tools.mjs';
 import {capturePaint,applyPaint,copyTypography,pasteTypography} from './format-transfer.mjs';
+import {pickGrid,selectGrid,moveGrid,extendGrid} from './xe-table-selection.mjs';
 import {copyCells,pasteCells} from './table-paste.mjs';
 import {createXeSession} from './xe-session.mjs';
 import {createXeLayout} from './xe-layout.mjs';
@@ -91,7 +93,7 @@ function focusPaper(){
     input.setSelectionRange(0,0);
 }
 const formulas=createFormulas($('math'),{
-  engine:xe?'xelatex':'lualatex',getBindings:hostBindings,globalShortcut,
+  engine:xe?'xelatex':'lualatex',getBindings:hostBindings,globalShortcut,getModel:()=>m,t,
   ownsRows:node=>m.splitDisplays?.some(r=>r.from===node.from&&r.to===node.to),
   focus(node){
     sourceOnly=false;freshInline=null;active=node;math=true;pending=[];
@@ -123,13 +125,13 @@ const formulas=createFormulas($('math'),{
     insertMath(true);
     return true;
   },
-  commit(node,latex,splitDisplay){
+  commit(node,latex,splitDisplay,decorate){
     if(!layout.objects.some(c=>c.atom===node))return;
     math=false;active=null;
     const to=node.to+latex.length-node.bodyTo+node.bodyFrom;
     const change=patch(node.bodyFrom,node.bodyTo,latex,to);
     if(splitDisplay)change.splitDisplay={from:node.from,to};
-    transact(change,'',false,node.to);
+    transact(decorate?decorate(m,change):change,'',false,node.to);
   },
   leave(node,direction){
     math=false;active=null;
@@ -172,6 +174,7 @@ function publishState(){
       canExport:canRequestPdf(),native:!!native,
       phase:native?.error?'error':native?.incomplete?'draft':layout.phase??'draft',
       status:typesetter.textContent,canEnableCtex:!ctex.disabled&&ctex.style.display!=='none'};
+    textTools?.validate();
     if(lastState&&Object.keys(state).every(key=>state[key]===lastState[key]))return;
     lastState=state;
     desktop.state(state);
@@ -398,6 +401,9 @@ function paint(reveal=false){
   refresh?.({m,block,active,marks,pending,run,math,inArray:formulas.inArray,linked:linked.enabled,cjk:metrics.cjkStyle});
   const page=1+Math.floor((pos?.line.y??0)/PITCH);
   const [a,b]=bounds(m.selection);
+  if(xe&&!math)formulas.selectObject(!sourceOnly&&a!==b?a:null,b);
+  if(xe&&!active&&!sourceOnly&&a!==b&&layout.revision===m.revision)
+    active=layout.objects.find(c=>c.from===a&&c.to===b&&c.atom.type==='image')?.atom;
   const kind=active?.type??(part?.type==='caption'||block?.prose&&part?.runs?part.type:block?.type)??'source';
   if(embedded){
     const table=block?.type==='table'&&part!==block.caption;
@@ -416,6 +422,7 @@ function paint(reveal=false){
       ...fontSizeState(m,pending,block,sourceOnly||math?null:part,runs),
       ...xe&&characterState(m,pending,sourceOnly||math?null:part,runs),
       ...xe&&objectState(m,layout,active),
+      canCrop:xe&&active?.type==='image'&&!!cropInsets(m.source,layout.objects.find(c=>c.atom===active)),
       xe,canParagraph:xe&&!sourceOnly&&!input.disabled&&!math&&kind==='paragraph'&&!part?.argument,
       spaceBefore:block?.paragraphAttrs?.spaceBefore??'0pt',spaceAfter:block?.paragraphAttrs?.spaceAfter??'0pt',
       paragraphBorder:!!block?.paragraphAttrs?.border,
@@ -436,6 +443,7 @@ function paint(reveal=false){
   document.title=(dirty?'• ':'')+project.name+' · Lineae';
   reportLayout();
   pages.paint({layout,source:m.source,selection:m.selection,active,math,affinity,marks},reveal);
+  pictures?.update(m,layout,active);
   linked.update();
 }
 function select(selection,focus=true,scroll=true){
@@ -581,9 +589,15 @@ async function addPictures(files,{key,target,current}={key:'image',...editTarget
   const group=key==='subfigures'||key==='addSubfigure';
   const insertion=paths=>{
     if(group)return objectEdit(m,layout,target,key,{paths,path:paths[0]});
-    if(key==='replace')return patch(target.bodyFrom,target.bodyTo,paths[0],target.from);
+    if(key==='replace'){
+      const op=patch(target.bodyFrom,target.bodyTo,paths[0],target.from);
+      if(xe)op.next.head=target.to+paths[0].length-(target.bodyTo-target.bodyFrom);
+      return op;
+    }
     const cmd='\\includegraphics[width=0.6\\linewidth]{'+paths[0]+'}';
-    return withPackages(m,insertObject(m,cmd),['graphicx']);
+    const op=withPackages(m,insertObject(m,cmd),['graphicx']);
+    if(xe&&op)op.next.head=op.next.anchor+cmd.length;
+    return op;
   };
   try{
     if(!group&&key!=='replace'&&project.entry&&!packageDeclarations(project.entry.source).some(p=>p.name==='graphicx'))
@@ -796,6 +810,14 @@ function action(key,value){
     if(op)transact(op);
     return;
   }
+  if(key==='imagePatch'){
+    if(!xe||!editTarget().current())return false;
+    const change=objectEdit(m,layout,active,key,value);
+    if(!change){paint();protectedText();return false;}
+    transact(change);
+    return true;
+  }
+  if(key==='cropImage')return pictures?.start();
   if(key==='imageSettings')return imageSettings({m,layout,active,addSubfigure:()=>action('addSubfigure'),t,transact,focusPaper,protectedText});
   if(['mergeCells','splitCell','fitTable','distribute','groupPictures'].includes(key))
     return transact(objectEdit(m,layout,active,key,value));
@@ -869,7 +891,7 @@ function action(key,value){
     return transact(insertObject(m,tex,false,prefix.length));
   }
   if(['row','column','rowAbove','columnLeft','removeRow','removeColumn','hline','deleteTable','leftCell','centerCell','rightCell'].includes(key))
-    return transact(tableAction(m,key)??objectEdit(m,layout,active,key,value));
+    return transact(tableAction(m,key,layout)??objectEdit(m,layout,active,key,value));
   if(key==='numbered')return insertMath('numbered');
   if(key==='formula')return insertMath(false,null,value);
   if(key==='inline'||key==='display')return insertMath(key==='display');
@@ -885,7 +907,7 @@ function action(key,value){
     focusPaper();paint();return;
   }
   if(['paragraph','section','subsection','subsubsection','heading4','chapter','itemize','enumerate'].includes(key))
-    transact(blockStyle(m,key));
+    transact(blockStyle(m,key,value==='toggle'));
 }
 
 function settings(){
@@ -1068,9 +1090,10 @@ function erase(back,byWord=false){
   const selectedTable=m.doc.blocks.find(block=>block.type==='table'&&block.from===a&&block.to===b);
   if(selectedTable)return transact(replaceWithBlank(m,selectedTable));
   if(a===b){
-    const {block}=inside(m.doc,a);
-    const edge=block?.type==='paragraph'&&a===(back?block.bodyFrom:block.bodyTo)&&
-      m.doc.blocks[m.doc.blocks.indexOf(block)+(back?-1:1)]?.type==='paragraph';
+    const {block,part}=inside(m.doc,a);
+    const edge=a===(back?part?.bodyFrom:part?.bodyTo)&&
+      (block.type==='heading'||block.type==='list'||block.type==='paragraph'&&
+        ['paragraph','heading','list'].includes(m.doc.blocks[m.doc.blocks.indexOf(block)+(back?-1:1)]?.type));
     const ranges=wordArmed&&!byWord&&!edge&&linked.wordRanges();
     if(ranges?.length){
       const selection={anchor:ranges[0].from,head:ranges.at(-1).to};
@@ -1128,7 +1151,10 @@ function globalShortcut(command){
   if(command==='zoomReset'||command==='ignoreBrowserZoomReset')return action('zoom',100);
   if(!Object.hasOwn(paperCommands,command))
     return desktop?.data.globalShortcut?.(command)??false;
-  action(paperCommands[command]);
+  paperShortcut(paperCommands[command]);
+}
+function paperShortcut(key){
+  return action(key,xe&&['section','subsection','subsubsection'].includes(key)?'toggle':undefined);
 }
 // Keyboard events in the paper frame never bubble to the main ribbon.
 if(embedded&&desktop.data.getBindings)installKeybindings(input,{
@@ -1192,7 +1218,7 @@ input.onkeydown=e=>{
     const command=e.altKey?({Digit1:'section',Digit2:'subsection',Digit3:'subsubsection',Digit4:'heading4',Digit0:'paragraph'})[e.code]:
       e.shiftKey?({Digit7:'enumerate',Digit8:'itemize',KeyX:'strike',KeyK:'unlink',KeyC:'mono'})[e.code]:
       ({KeyK:'link',KeyH:'find',Backslash:'clear',BracketRight:'indent',BracketLeft:'outdent'})[e.code];
-    if(command&&(!hostBindings||!['section','subsection','subsubsection','paragraph','enumerate','itemize'].includes(command))){e.preventDefault();return action(command);}
+    if(command&&(!hostBindings||!['section','subsection','subsubsection','paragraph','enumerate','itemize'].includes(command))){e.preventDefault();return paperShortcut(command);}
   }
   if(!hostBindings&&mod&&key.toLowerCase()==='f'){
     e.preventDefault();
@@ -1214,7 +1240,8 @@ input.onkeydown=e=>{
     return;
   }
   if(key==='Tab'){
-    const change=cellMove(m,e.shiftKey?-1:1);
+    const dir=e.shiftKey?-1:1;
+    const change=xe?moveGrid(m,layout,dir):cellMove(m,dir);
     e.preventDefault();
     if(change)transact(change);
     else if(inside(m.doc,a).block?.type!=='table')indent(e.shiftKey);
@@ -1226,6 +1253,8 @@ input.onkeydown=e=>{
   if(key.startsWith('Arrow')||key==='Home'||key==='End'){
     if(painter)painter.extending=e.shiftKey;
     e.preventDefault();pending=[];
+    const extended=xe&&e.shiftKey&&!mod&&!e.altKey&&key.startsWith('Arrow')&&extendGrid(m,layout,key);
+    if(extended)return select(extended);
     const left=key==='ArrowLeft',right=key==='ArrowRight';
     const at=locate(layout,m.selection.head,affinity);
     if(!at)return;
@@ -1308,6 +1337,7 @@ function copyContent(){
   const table=m.doc.blocks.find(b=>b.type==='table'&&b.from===from&&b.to===to);
   const formula=layout.objects.find(o=>o.from===from&&o.to===to&&o.atom.type==='math')?.atom;
   const grid=!table&&!formula&&copyCells(m,layout);
+  if(m.selection.cellRange&&!grid)return {text:''};
   const text=grid?grid.text:table||formula?m.source.slice(from,to):copiedText();
   const chunks=xe&&!table&&!formula&&!grid&&copyTypography(m,layout,text);
   if(!table&&!formula&&!grid&&!chunks)return {text};
@@ -1403,7 +1433,9 @@ stack.addEventListener('pointermove',e=>{
 function pick(e){
   if(layout.inputOnly)return null;
   const p=pages.point(e);
-  return nativeHit(layout,p.x,p.y);
+  const at=nativeHit(layout,p.x,p.y);
+  if(!xe||at?.cell)return at;
+  return pickGrid(m,layout,p.x,p.y)??at;
 }
 // Source, MathLive and protected ink must never reuse the last paper range.
 function canUsePaperClipboard(){
@@ -1440,7 +1472,35 @@ const paperClipboard={
     if(canUsePaperClipboard()&&m===model&&revision===m.revision&&selection===m.selection)pasteContent(text,html,mode);
   }
 };
-const context=installContext({stack,paper,pages,pick,select,action,t,erase,formulas,focusPaper,message,
+let textTools;
+if(xe&&embedded&&desktop.data.xeTextToolbar){
+  const dismiss=()=>textTools?.dismiss();
+  const hover=e=>{
+    if(e.buttons||!canUsePaperClipboard()||!selectionState?.hasSelection||
+        !selectionState.canSetCharacter||layout.inputOnly||active)return textTools?.leave();
+    const {x,y}=pages.point(e),hit=pick(e);
+    const [a,b]=bounds(m.selection),cell=hit?.cell;
+    if(!cell||cell.atom||cell.from>=b||cell.to<=a||x<cell.x||x>cell.x+cell.width||
+        y<hit.line.y||y>hit.line.y+hit.line.height)return textTools?.leave();
+    const root=window.frameElement.getBoundingClientRect(),scale=pages.scale;
+    const first=hit.line.cells.find(c=>c.to>a&&c.from<b);
+    const left=root.left+e.clientX+((first?.x??cell.x)-x)*scale;
+    const top=root.top+e.clientY+(hit.line.y-y)*scale;
+    textTools??=desktop.data.xeTextToolbar();
+    textTools.show({...editTarget(),state:selectionState,command:hostCommand},
+      {left,top,bottom:top+hit.line.height*scale,min:root.top+4});
+  };
+  stack.addEventListener('pointermove',hover);
+  stack.addEventListener('pointerup',hover);
+  stack.addEventListener('click',hover);
+  stack.addEventListener('pointerleave',()=>textTools?.leave());
+  document.addEventListener('pointerdown',dismiss,true);
+  document.addEventListener('keydown',dismiss,true);
+  document.addEventListener('compositionstart',dismiss,true);
+  document.addEventListener('scroll',dismiss,true);
+  window.addEventListener('resize',dismiss);
+}
+const context=installContext({stack,paper,pages,pick,select,action,t,erase,editRaw,formulas,focusPaper,message,transact,
   read:()=>({m,layout,math,active,composing}),...paperClipboard,
 });
 stack.addEventListener('pointerdown',e=>{
@@ -1501,9 +1561,9 @@ stack.onpointerdown=e=>{
 
     return;
   }
-  const anchor=e.shiftKey?m.selection.anchor:at.pos;
+  const anchor=e.shiftKey?(m.selection.cellRange?.anchor??m.selection.anchor):at.pos;
   affinity=at.cell?at.cell.to===at.pos?-1:1:at.line.stops.at(-1).pos===at.pos?-1:1;
-  select({anchor,head:at.pos},true,false);
+  select(selectGrid(m,layout,anchor,at.pos)??{anchor,head:at.pos},true,false);
   // Pointer capture keeps the last drag position outside the paper, but
   // a stationary pointer sends no more moves while the viewport scrolls.
   const owner=m;
@@ -1520,7 +1580,7 @@ stack.onpointerdown=e=>{
     }
     const p=pick(event);if(!p)return;
     affinity=p.line.stops.at(-1).pos===p.pos?-1:1;
-    select({anchor,head:p.pos},false,false);
+    select(selectGrid(m,layout,anchor,p.pos)??{anchor,head:p.pos},false,false);
   };
   tracking(stack,e,extend,cancelled=>{
     cancelAnimationFrame(frame);
@@ -1579,7 +1639,8 @@ $('grip').onpointerdown=e=>{
     }else if(index!==dest)protectedText();
   });
 };
-$('handle').onpointerdown=e=>{
+const pictures=xe?installPictureTools({stack,pages,t,transact,editTarget,focusPaper,protectedText}):null;
+if(!xe)$('handle').onpointerdown=e=>{
   e.preventDefault();e.stopPropagation();
   const start=pages.point(e),obj=layout.objects.find(c=>c.atom===active);
   if(!obj)return;
@@ -1708,6 +1769,7 @@ function hostCommand(key,value){
   return action(key,value);
 }
 function closeDesktop(){
+  textTools?.destroy();
   readyForHost=false;
   themeObserver?.disconnect();
   return disconnect();

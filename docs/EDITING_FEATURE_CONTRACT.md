@@ -2010,12 +2010,37 @@ settled result.
   Double-click for repeated application and press Escape to stop. Paste
   can preserve or merge local formatting, or insert plain text. Never treat
   external clipboard text as trusted TeX.
+- Hover a mapped text selection to show the shared formatting controls.
+  Moving over whitespace outside the selection, Escape, a new selection,
+  or switching documents must not let an old palette change the text.
+  Right-click to convert selected nonbreaking spaces, preserving math,
+  code, comments and labels. Use the context menu to change heading level,
+  numbering, list properties or the target of a mapped reference.
+- In a blank manuscript press Enter, type a heading, toggle its level with
+  the configured shortcut, then split and rejoin at its boundary. Preserve
+  short titles and labels. Test list markers such as `1.`, `iii.`, `A.` and `七、`
+  followed by Space. Continue only consecutive, same-style lists. Test
+  Tab and Shift+Tab on sibling items and exit from an empty final item.
+- Select an entire equation or a complete MathLive subexpression, then
+  change its color or style and undo. The first edit requiring a package
+  includes the declaration in the same source history entry. Change an
+  unambiguous matrix environment from the context menu. Keep nested,
+  commented or multiple matrices intact when the target is ambiguous.
+  Repeat a fresh script or fraction trigger to enter a literal. Check
+  arrow shortcuts, Backspace after conversion, exit from the last styled
+  character, and Tab after reassigning the next-slot shortcut.
 - Insert a picture or subfigure group. Use the picture context menu for
   dimensions, transforms, crop margins, layout and captions. A rotated
   image must not own the blank corners of its bounding box. Grouping or
   separating pictures must not discard intervening text or unattached
   labels. Drawing tools must insert into the original document and range.
   Inserting a drawing and its required declarations is one undo step.
+  On a verified picture the Image tab updates the selected source range.
+  Drag any of eight handles, cancel with Escape or release to commit once.
+  Crop a simple unrotated graphic with a measured graphicx viewport.
+  Apply and Cancel are separate from moving the crop rectangle. A second
+  crop adds to the original margins. A missing or ambiguous viewport
+  leaves manual trim available in Picture settings.
 - Use Table to merge or split supported cells, fit paragraph columns, set
   rules, adjust scale, font size or row stretch, and edit the caption.
   Continue converts an eligible standalone, single-column tabular to a
@@ -2023,6 +2048,13 @@ settled result.
   paper hit. Edit the body on either page, undo, and turn Continue off
   without deleting a preamble dependency. Source-backed tblr and
   NiceTabular cells require both known ownership and verified native ink.
+- For a fully measured single-page tabular grid, click cell padding,
+  drag across cells in either direction, and extend with Shift+arrows.
+  Copy, clear, cut and paste matching rectangles. Undo must restore the
+  original selection. A linear Source range never gains rectangular
+  overwrite permissions. Drag a divider or the bottom-right corner,
+  insert rows and columns from either side, then undo. Complex or partial
+  grids without verified edges do not expose geometry-based handles.
 - Header and Footer supports separate odd and even slots, page and running
   marks, rule widths and colors on supported fancyhdr configurations.
   Custom definitions and ambiguous ownership stay in Source.
@@ -2030,7 +2062,10 @@ settled result.
   undo, redo and switch back to the regular editor. The parked editor must
   not overwrite the change. A stale modal cannot write to a different file.
 - Run `node tests/folio-xe-host-browser.mjs --native` and
-  `node tests/folio-xe-format-browser.mjs` with both web bundles built.
+  `node tests/folio-xe-format-browser.mjs`,
+  `node tests/folio-xe-math-tools-browser.mjs`,
+  `node tests/folio-xe-table-resize-browser.mjs` and
+  `node tests/folio-xe-long-browser.mjs --typing` with both web bundles built.
 
 For a new standalone blank document, use the same built-in writing sheet
 as the regular desktop editor. The temporary shipout commands belong only
