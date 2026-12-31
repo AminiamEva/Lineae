@@ -668,7 +668,10 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
     active=null;
     const {node,field,latex}=entry;
     entry.syncSlots?.();
-    if(!cancel&&entry.typed)clearEmptyScripts(field,false,entry.authoredSlots);
+    // Moving into an empty script can create a branch without an input event.
+    // The caret may already have left that slot by the time we commit.
+    if(!cancel&&(entry.typed||xe&&entry.initial!=null&&normalized(field)!==entry.initial))
+      clearEmptyScripts(field,false,entry.authoredSlots);
     const next=cancel?latex:editedBody(host,entry);
     field.removeAttribute('data-lineae-editing');
     field.removeAttribute('data-empty-matrix-cell');

@@ -135,6 +135,12 @@ try{
     if(arrow==='to')await key('Tab');
     await key('Backspace');assert.equal(await value(),'a'+literal);
   }
+  for(const [initial,trigger] of [['a_{}','^'],['a^{}','_'],['a','^'],['a','_']]){
+    await reset(initial);await type(trigger);
+    assert.equal(await commit(),undefined,'leaving an unused '+trigger+' must preserve '+initial);
+    await reset(initial);await type(trigger);await key('ArrowRight');
+    assert.equal(await commit(),undefined,'moving out of an empty slot must preserve '+initial);
+  }
   for(const [initial,input,literal] of [['a_1','__','\\_'],['a_{}','^^','\\mbox{ˆ}'],['a_{}','//','/']]){
     await reset(initial);await type(input);
     assert.equal(await value(),initial+literal);
