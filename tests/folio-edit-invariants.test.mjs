@@ -187,6 +187,12 @@ test('removing the first line text still gives the retained hard break horizonta
   edit(separated,split(separated),'A\n\n'+R`\strut{}\\B`);
 });
 
+test('a leading strut belongs to the break and cannot hide its optional argument',()=>{
+  type(setup(R`\strut{}\\|B`),'[2pt]',R`\strut{}\\\lbrack{}2pt]B`);
+  type(setup(R`\strut{}\\*|B`),'[a]',R`\strut{}\\*\lbrack{}a]B`);
+  type(setup(R`\strut{}\\[2pt]|B`),'[a]',R`\strut{}\\[2pt][a]B`);
+});
+
 test('an unbreakable line still accepts an optional skip until a length has been given',()=>{
   const m=setup(R`A\\*|B`);
   type(m,'[item]',R`A\\*\lbrack{}item]B`);
