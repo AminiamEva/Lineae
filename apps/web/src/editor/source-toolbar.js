@@ -1,7 +1,7 @@
 import { ribbonFlyoutFor } from '../ui/ribbon-groups.js';
 import { changedFolioGroups, folioControl } from '../ui/folio-ribbon.mjs';
 import { openTableSizePicker } from '../ui/table-size-picker.js';
-import { openColorPalette } from '../ui/color-palette.js';
+import { openColorPalette, latexColorHex } from '../ui/color-palette.js';
 import { toolbarSnippets, commandSnippets, environmentSnippet } from './latex-snippets.js';
 
 export function installSourceToolbar({groups, source, rich, heading, getFolio, refs, graphicControls}) {
@@ -30,6 +30,7 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
     if (!state && parked.size) {
       for (const [control,previous] of parked) {
         control.disabled = previous.disabled;
+        if(previous.swatch!==undefined)control.querySelector('span').style.borderBottomColor=previous.swatch;
         if(previous.value!==undefined)control.value=previous.value;
         if(previous.checked!==undefined)control.checked=previous.checked;
         if (previous.pressed===null) control.removeAttribute('aria-pressed');
@@ -52,7 +53,8 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
           // The source workspace is only a save mirror. Its command set and
           // selection must never be used for the foreground paper.
           if (!parked.has(control)) {
-            parked.set(control,{disabled:control.disabled,pressed:control.getAttribute('aria-pressed'),
+            parked.set(control,{disabled:control.disabled,
+              swatch:control.matches('.color-control')?control.querySelector('span')?.style.borderBottomColor:undefined,pressed:control.getAttribute('aria-pressed'),
               unavailable:control.dataset.sourceUnavailable,hidden:control.hidden,
               value:control.dataset.formatAttribute==='fontSize'||control.dataset.folioAction==='tableCaption'?control.value:undefined,
               checked:control.type==='checkbox'?control.checked:undefined});
@@ -66,6 +68,11 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
             continue;
           }
           const action=folioControl(name,control,refs,state);
+          if(action?.key==='colorPalette'){
+            const glyph=control.querySelector('span');
+            if(glyph)glyph.style.borderBottomColor=latexColorHex(state.color)||
+              (/^#[0-9a-f]{6}$/i.test(state.color)?state.color:'currentColor');
+          }
           const off=Boolean(!action||action.disabled);
           if(action?.display!==undefined&&control.value!==action.display&&
               !(action.key==='tableCaption'&&document.activeElement===control))control.value=action.display;

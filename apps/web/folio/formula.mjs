@@ -11,6 +11,13 @@ import {withoutPlaceholders} from '../latex/math-delimiters.mjs';
 
 // The displayed MathLive model is a draft. Only the body of its own delimited
 // source range can be changed. Never serialize the surrounding paragraph.
+// MathLive treats accents as a single selectable object by default.
+// Keep the authored argument intact while enabling its nested branches.
+function unlockAccents(field){
+  const atoms=field._mathfield?.model.root.children;
+  if(!atoms)return;
+  for(const atom of atoms)if(atom.type==='accent')atom.captureSelection=false;
+}
 function makeField(latex,display,macros){
   const field=createFormulaField();
   field.className='folio-formula';
@@ -237,7 +244,7 @@ function sourcePoint(field,latex,offset){
         }
         i=end;
       }
-    }else if(/^\\(?:mathord|operatorname\*?)$/.test(owner.command)&&branch==='body'){
+    }else if((owner.type==='accent'||/^\\(?:mathord|operatorname\*?)$/.test(owner.command))&&branch==='body'){
       const open=trivia(text,owner.command.length);
       if(!text.startsWith(owner.command)||group(text,open)?.end!==text.length)return null;
       from=a+open+1;to=b-1;
@@ -493,6 +500,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       if(active)finish();
       entry.alternate=null;
       active=entry;
+      unlockAccents(field);
       entry.initial=normalized(field);
       // An authored x^{} may carry meaning. Only erase abandoned empty
       // script slots created during this edit.
@@ -522,6 +530,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       notify(entry);
     });
     field.addEventListener('input',()=>{
+      unlockAccents(field);
       entry.typed=true;
       field.toggleAttribute('data-empty',!field.value.trim());
       notify(entry);
@@ -650,8 +659,8 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       return true;
     },
     editAt(node,event){
-      // The first gesture starts on LuaTeX ink. A plain click keeps the
-      // established focus-at-end behavior. A drag must select immediately,
+      // The first gesture starts on LuaTeX ink. Except for accents,
+      // clicks focus the end. A drag must select immediately,
       // even though the live field was not the original pointer target.
       // Commit can move a sibling. Resolve the originally hit entry by
       // its retained identity, never by the coordinates after repagination.
@@ -662,6 +671,24 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       const field=active?.field,owner=event.currentTarget;
       if(!field||!owner?.hasPointerCapture||event.pointerId==null)return true;
       const {pointerId,clientX,clientY}=event;
+      const model=field._mathfield.model;
+      let dragged=false;
+      if(model.root.children.some(a=>a.type==='accent')){
+        // The first mount can change the field's baseline. Retry the hit
+        // after MathLive's deferred focus, unless another action took over.
+        const place=()=>{
+          const offset=field.getOffsetFromPoint(clientX,clientY);
+          for(let atom=offset>=0&&model.at(offset);atom;atom=atom.parent){
+            if(atom.type==='accent'){field.position=offset;break;}
+          }
+        };
+        place();
+        const start=field.position,initial=field.value;
+        requestAnimationFrame(()=>{
+          if(!dragged&&active===hit&&field.isConnected&&field.position===start&&
+             field.value===initial&&field.selection.ranges.every(([a,b])=>a===b))place();
+        });
+      }
       const controller=new AbortController(),{signal}=controller;
       owner.setPointerCapture(pointerId);
       owner.addEventListener('lostpointercapture',e=>{
@@ -669,6 +696,7 @@ export function createFormulas(host,{commit,resize,focus,leave,invalid,selection
       },{signal});
       owner.addEventListener('pointermove',e=>{
         if(e.pointerId!==pointerId||active?.field!==field||Math.hypot(e.clientX-clientX,e.clientY-clientY)<3)return;
+        dragged=true;
         const start=field.getOffsetFromPoint(clientX,clientY);
         const end=field.getOffsetFromPoint(e.clientX,e.clientY,{bias:Math.sign(e.clientX-clientX)});
         if(start<0||end<0)return;

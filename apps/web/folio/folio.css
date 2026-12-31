@@ -212,3 +212,17 @@ body.desktop.embedded #message{bottom:12px}
 .typing-context span:first-child{border-right:2px solid var(--focus);overflow:hidden;display:flex;justify-content:flex-end}
 .typing-context span+span{flex:none;color:var(--muted)}
 #stack:has(#input.preedit) .typing-context{visibility:hidden}
+
+.folio-loading{position:fixed;inset:0;display:grid;place-items:center;background:#26384b22;z-index:20;pointer-events:none}
+.folio-loading section{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;width:min(380px,90vw);padding:20px;background:var(--paper);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 24px #16233429}
+.folio-loading strong{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.folio-loading time,.folio-loading small{color:var(--muted);font-variant-numeric:tabular-nums}
+.folio-loading ol{grid-column:1/-1;margin:0;padding:0;display:grid;gap:12px}
+.folio-loading li{display:flex;gap:12px;align-items:center;color:var(--muted)}
+.folio-loading li small{margin-left:auto}
+.folio-loading li::before{content:'•';width:16px;text-align:center}
+.folio-loading li.done::before{content:'✓';color:#598642}
+.folio-loading li.current{color:inherit}
+.folio-loading li.current::before{content:'';box-sizing:border-box;height:16px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:folio-spin .9s linear infinite}
+@keyframes folio-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.folio-loading li.current::before{animation:none}}

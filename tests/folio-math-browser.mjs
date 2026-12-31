@@ -56,6 +56,13 @@ try{
     assert.deepEqual(out.commits,[expected]);
     assert.equal(out.preview,expected);
   };
+  await reset('\\widehat{v_i}');
+  await press('ArrowLeft');
+  assert.equal(await page.evaluate(()=>field.position),4);
+  await sourceRange(11,12);
+  await type('j');
+  await commit('\\widehat{v_j}');
+  await reset();
   const menu=page.locator('.folio-math-menu');
   await press('\\');
   assert.ok(await menu.isVisible());

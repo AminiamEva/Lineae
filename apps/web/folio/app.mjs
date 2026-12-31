@@ -1,3 +1,4 @@
+import {firstRender} from './first-render.mjs';
 import {veilCorrection} from './veil-correction.mjs';
 import {prepareViewport} from './native-pdf.mjs';
 import {graphicEdit,graphicReplace,selectedGraphic,graphicValues} from './graphic-edit.mjs';
@@ -244,15 +245,18 @@ function disconnect(){
   input.readOnly=false;
   if(!native)return;
   const old=native;native=null;
+  old.loading?.close();
   old.gate.reset();
   old.ink.close();return old.session.close().catch(()=>{});
 }
-function connect(){
+function connect(importing=false){
   disconnect();
   if(!runtime||!requested)return;
   const own={ink:createNativeLayout(project,pages.windowRange)};
+  if(importing)own.loading=firstRender(project.name,t);
   function failed(reason){
     if(native!==own)return;
+    own.loading?.close();
     own.error=String(reason?.message??reason);
     message(own.error.slice(0,196));reportLayout();
     if(layout?.held)blockPending(layout);
@@ -283,6 +287,7 @@ function connect(){
       if(frame.intermediate||frame.event.event!=='LayoutUpdate')return;
     }
     try{
+      if(frame.event.event==='LayoutUpdate')own.loading?.update(2);
       const next=await own.ink.accept(frame,m,layout.fontSize);
       if(!next||native!==own||!frame.isCurrent())return;
       if(next.preview){
@@ -302,11 +307,11 @@ function connect(){
         part.type==='math'&&!m.source.slice(part.bodyFrom,part.bodyTo).trim()));
       if(missing){
         if(frame.intermediate)return;
-        own.incomplete=true;reportLayout();return;
+        own.loading?.close();own.incomplete=true;reportLayout();return;
       }
       const current=()=>native===own&&frame.isCurrent()&&frame.revision===m.revision&&frame.source===m.source;
       const swap=()=>{
-        frame.displayed();
+        frame.displayed();own.loading?.close();own.loading=null;
         own.incomplete=false;own.projected=next;
         if(!cancelResize&&!composing&&!composition&&!math&&!document.querySelector('dialog[open]'))render();
       };
@@ -325,7 +330,9 @@ function connect(){
     }catch(error){if(!frame.intermediate&&frame.isCurrent())failed(error);}
   }
   own.session=createNativeSession({...runtime,attachedSnapshot:project.attachedSnapshot,language:zh?'zh':'en',onPrefix:receivePrefix,onFrame:received,onIntermediate:received,onWarm:received,onPrepare:own.ink.prime,
+    onProgress:page=>own.loading?.update(1,page),
     onError:failed,onStatus:status=>{
+      if(status==='unavailable'||status==='updating'||status==='error')own.loading?.close();
       if(native===own&&status==='declined'){requested=false;disconnect();render();}
     }});
   native=own;
@@ -535,7 +542,7 @@ function load(data){
   metrics.clear();math=false;active=null;pending=[];marks=false;
   $('name').value=project.name;
   m=new Manuscript(project.source);
-  connect();
+  connect(!project.example&&project.source!==empty);
   const para=m.doc.blocks.find(b=>b.type==='paragraph');
   if(para)m.selection=caret(para.bodyFrom);
   if(!cm)cm=sourceView($('source'),()=>m,changed,()=>{reportLayout();linked.update();});

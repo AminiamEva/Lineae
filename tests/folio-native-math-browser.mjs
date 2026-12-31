@@ -5,7 +5,7 @@ import {source as sample} from '../apps/web/folio/sample.mjs';
 const source=String.raw`\documentclass[11pt]{article}
 \usepackage{amsmath,amssymb}
 \begin{document}
-Type here for a new formula.
+Type here for a new formula. Omit $\widehat{v_i}$.
 
 Repeated $x+1$ then $x+1$.
 
@@ -139,8 +139,38 @@ async function aligned(){
 }
 try{
   await ready();
-  await page.evaluate(s=>folio.open({name:'Math.tex',source:s,assets:new Map()}),source);
+  await page.evaluate(s=>{
+    const invoke=window.__folioInvoke;
+    window.__folioInvoke=async(cmd,args)=>{
+      if(cmd==='native_tex_open'){
+        window.__folioInvoke=invoke;
+        await new Promise(resolve=>window.releaseOpen=resolve);
+      }
+      return invoke(cmd,args);
+    };
+    folio.open({name:'Math.tex',source:s,assets:new Map()});
+  },source);
+  await page.locator('.folio-loading').waitFor({timeout:4000});
+  assert.match(await page.locator('.folio-loading').innerText(),/Math\.tex/);
+  await page.evaluate(()=>releaseOpen());
   await ready();
+  assert.equal(await page.locator('.folio-loading').count(),0);
+  const script=await page.evaluate(()=>{
+    const {model,layout,scale}=folio;
+    const c=layout.objects.find(c=>c.from===model.source.indexOf('$\\widehat'));
+    const rect=document.getElementById('stack').getBoundingClientRect();
+    return [rect.left+(c.x+c.width*.8)*scale,rect.top+(c.y+c.height*.82)*scale];
+  });
+  await page.mouse.click(...script);
+  await frames();
+  const offset=await field.evaluate(f=>f.position);
+  assert.ok([3,4].includes(offset),'expected subscript hit, got '+offset);
+  if(offset===3)await press('ArrowRight');
+  await press('Backspace');
+  await type('j');await press('Control+Shift+j');await ready();
+  assert.equal(await current(),source.replace('v_i','v_{j}'));
+  await press('Control+z');await ready();
+  console.log('First-open progress and direct native accent subscript editing passed');
   await page.evaluate(()=>window.addEventListener('lineae-native-tex',({detail:{event}})=>{
     if(event.event==='LayoutUpdate')window.mathFrames?.push(event.convergence?.state);
   }));

@@ -2125,3 +2125,9 @@ earlier verified block must retain both edits in source. Undo to the exact
 backing source may reuse it with fresh object bindings. Rows that outgrow
 a mapped grid can continue on temporary sheets with matching hit areas.
 See tests/folio-veil-layout.test.mjs and tests/folio-native-structure.mjs.
+
+Folio shows non-blocking progress on initial native file load, dismissed on
+interaction or first usable output. Accent arguments such as \widehat{v_i}
+allow direct script clicks and single-character edits. The ribbon color
+underline follows the current text color, including a collapsed selection.
+See tests/folio-native-math-browser.mjs and tests/folio-v04-ribbon.mjs.

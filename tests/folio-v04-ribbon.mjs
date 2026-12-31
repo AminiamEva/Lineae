@@ -132,6 +132,10 @@ export async function verifyRibbon({page,surface,button,input,native}){
   await selectText();await color.click();await swatch('red');
   const red=await read();
   assert.match(red,/\\textcolor\{red\}\{text\}/);
+  assert.equal(await color.locator('span').evaluate(el=>el.style.borderBottomColor),'rgb(255, 0, 0)');
+  await ready();await input.focus();await key.press('ArrowLeft');await key.press('ArrowRight');
+  assert.equal(await color.locator('span').evaluate(el=>el.style.borderBottomColor),'rgb(255, 0, 0)');
+  await selectText();
   await color.click();await page.locator('.color-popover-auto:visible').click();
   base=red.replace('\\textcolor{red}{text}','text');
   assert.equal(await read(),base);

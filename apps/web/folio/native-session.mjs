@@ -207,6 +207,8 @@ export function createNativeSession(options={}){
     if(event.event==='Diagnostics'){ctx.diagnostics=event.items??[];return;}
     if(event.event==='PagePreview'){
       const {job,sourceRevision}=ctx.binding;
+      if(job===wanted&&!job.done&&event.source_revision===sourceRevision)
+        options.onProgress?.(event.pages_changed?.at(-1)?.page);
       const base=ctx.displayed??ctx.base;
       if(!options.onPrefix||job!==wanted||job.done||!base||event.source_revision!==sourceRevision||
          ctx.intermediate||ctx.diagnostics.some(d=>d.severity==='error'))return;
@@ -375,6 +377,7 @@ export function createNativeSession(options={}){
     if(!id||!integer(reply?.sourceRevision))return terminal(problem('protocol','Invalid native TeX response.'));
     if(old?.id!==id){disconnect();session=connect(id);}
     const ctx=session;
+    if(!old&&job===wanted)options.onProgress?.(0);
     ctx.intermediate=null;
     ctx.binding={job,sourceRevision:reply.sourceRevision,spansByPath:reply.sourceSpans??{}};
     drainHeld(ctx);
