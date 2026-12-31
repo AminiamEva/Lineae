@@ -83,7 +83,8 @@ try{
     watch();
   });
   await page.keyboard.type('x');
-  await page.waitForFunction(()=>folio.layout.phase==='paragraph',null,{timeout:5000});
+  await page.waitForFunction(()=>folio.layout.veil?.kind==='paragraph'&&
+    folio.layout.revision===folio.model.revision&&folio.model.source.includes('pluxcked'),null,{timeout:5000});
   assert.ok(await page.locator('#pdf').isDisabled());
   await page.keyboard.type('yz');
   await ready();
@@ -102,8 +103,10 @@ try{
       window.shiftSamples=[];
       function check(){
         const {layout}=folio;
-        // Locked pages keep their pixels but deliberately drop hit targets.
-        const c=(layout.lockedFrom?layout.held:layout).objects.find(cell=>cell.atom.type==='image');
+        // Both a Veil and a locked sheet keep downstream pixels in the
+        // backing layout while deliberately dropping stale hit targets.
+        const backing=layout.veil?.base??(layout.lockedFrom?layout.held:layout);
+        const c=backing.objects.find(cell=>cell.atom.type==='image');
         const sheet=document.querySelector('#sheets canvas'),view=layout.views?.[0];
         const r=sheet.width/(view?.width??800);
         let ink=0;

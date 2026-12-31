@@ -27,7 +27,7 @@
 npm run build
 npm run build:folio
 node --test --test-concurrency=2 tests/folio*.test.mjs tests/optimum-paragraph.test.mjs tests/lua-english-profile.test.mjs
-foreach ($case in 'commands-browser','context-browser','basics-browser','focus-browser','flow-browser','font-browser','math-browser','native-pdf-browser','native-prefix','native-math-browser','native-wrap-image','native-vector-resize','native-grid-text','native-mixed-wrap','native-prose','native-structure','native-wrap-input','native-veil-geometry','browser','native-paragraph-cell') {
+foreach ($case in 'commands-browser','context-browser','basics-browser','focus-browser','flow-browser','font-browser','math-browser','native-pdf-browser','native-prefix','native-math-browser','native-wrap-image','native-vector-resize','native-grid-text','native-mixed-wrap','native-prose','native-structure','native-wrap-input','native-veil-geometry','browser','native-paragraph-cell','native-furniture','native-recovery','native-pagination','native-paragraph','native-browser') {
   node "tests/folio-$case.mjs"
   if ($LASTEXITCODE) { throw $case }
 }
@@ -40,3 +40,9 @@ node tests/folio-desktop-browser.mjs --native --ribbon --image-only
 - folio-native-vector-resize.mjs 对带图注的 TikZ 和已有 resizebox 的 TikZ 各执行八次拖动。每次检查拖动期间源码不变，松手后实际尺寸增大，撤销恢复完整源码。
 - folio-native-paragraph-cell.mjs 点击同一单元格的第二、第三行并编辑、等待校正、撤销。右键合并拆分在 folio-context-browser.mjs 验证。任意多行多列合并未通过验收。
 - folio-v04-ribbon.mjs 验证裁剪取消、应用、重排后手柄、精确撤销以及全局间距。表格边框通过宿主界面验证。深入的复杂表格样式仍需原生样例。
+
+## 补充回归
+
+- 原生集成测试验证了页眉页脚、异常恢复、分页、段末与单元格编辑、公式与 PDF 导出、双页中文输入。folio-native-browser.mjs 等待当前修订的段落 Veil，并在底图坐标上测量像素。换行和长粘贴两例中，编辑期间下游图形位移均为零，排版完成后才更新。
+- 非 Beta 路径的 behavior-images、wrapfigure-source 共 27 个单元测试通过。浏览器组 image-toolbar、image-layout、image-grouping、image-import、wrapfigure-constructs、wrapfigure-layout 均通过。导入用例等编辑器安装排版配置后再打开文件。
+- R11 便携版基于 6fa3db60，压缩包完整性和启动自检通过。后续只更新测试与记录。自动化浏览器通过并不代表已在 Windows WebView2 手工复测全部菜单。
