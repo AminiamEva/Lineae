@@ -1997,6 +1997,41 @@ settled result.
   align, align*, gather or multline opens Split at the new body in Source.
   See `tests/folio-reference-ribbon-browser.mjs` and `tests/folio-native-columns.mjs`.
 
+#### XeLaTeX Beta editing
+
+- Use the regular desktop ribbon and configured keybindings. Changing a
+  binding must also remove its old shortcut in the paper and equation
+  editors. During IME composition neither a ribbon click nor a shortcut
+  may commit an extra edit. Ctrl+I toggles paragraph indentation by default.
+- In Home, apply alignment and line spacing in either order, type, then undo
+  each step. Preserve the inner text, explicit spacing, shading, border,
+  direction of selection and existing TeX. Sort whole prose paragraphs.
+  Format Painter copies the common character attributes of verified text.
+  Double-click for repeated application and press Escape to stop. Paste
+  can preserve or merge local formatting, or insert plain text. Never treat
+  external clipboard text as trusted TeX.
+- Insert a picture or subfigure group. Use the picture context menu for
+  dimensions, transforms, crop margins, layout and captions. A rotated
+  image must not own the blank corners of its bounding box. Grouping or
+  separating pictures must not discard intervening text or unattached
+  labels. Drawing tools must insert into the original document and range.
+  Inserting a drawing and its required declarations is one undo step.
+- Use Table to merge or split supported cells, fit paragraph columns, set
+  rules, adjust scale, font size or row stretch, and edit the caption.
+  Continue converts an eligible standalone, single-column tabular to a
+  longtable and repeats the first row. Repeated output has no unique
+  paper hit. Edit the body on either page, undo, and turn Continue off
+  without deleting a preamble dependency. Source-backed tblr and
+  NiceTabular cells require both known ownership and verified native ink.
+- Header and Footer supports separate odd and even slots, page and running
+  marks, rule widths and colors on supported fancyhdr configurations.
+  Custom definitions and ambiguous ownership stay in Source.
+- Module windows edit the active TeX revision. Load a package from Modules,
+  undo, redo and switch back to the regular editor. The parked editor must
+  not overwrite the change. A stale modal cannot write to a different file.
+- Run `node tests/folio-xe-host-browser.mjs --native` and
+  `node tests/folio-xe-format-browser.mjs` with both web bundles built.
+
 For a new standalone blank document, use the same built-in writing sheet
 as the regular desktop editor. The temporary shipout commands belong only
 to the compilation request. They must never enter Source, history or the

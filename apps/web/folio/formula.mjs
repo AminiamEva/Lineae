@@ -1,3 +1,4 @@
+import {installKeybindings} from '../src/editor/keybindings.mjs';
 import {tokenPatch,balanced,mappedRange} from './math-source.mjs';
 import {retainFields} from './rebase.mjs';
 import {clearEmptyScripts,splitRows} from '../src/editor/math-navigation.mjs';
@@ -398,13 +399,27 @@ function metrics(field){
   return {width,height,ascent};
 }
 
-export function createFormulas(host,{engine='lualatex',ownsRows,commit,resize,focus,leave,invalid,selection,preview,promote}){
+export function createFormulas(host,{engine='lualatex',getBindings,globalShortcut,ownsRows,commit,resize,focus,leave,invalid,selection,preview,promote}){
   MathfieldElement.fontsDirectory=location.protocol==='file:'?null:new URL('../vendor/mathlive/fonts/',document.baseURI).href;
   MathfieldElement.soundsDirectory=null;
   const entries=new Map();
   const palette=createPalette();
   let active=null;
   const markers=new MutationObserver(()=>{if(active)markMath(active.field);});
+  // Resolve chords once on the shared overlay. Let the owning field run
+  // the command so its slot navigation and deletion history stay intact.
+  const resolved=new WeakMap();
+  if(getBindings)installKeybindings(host,{
+    getBindings,
+    getContext:()=>({element:active?.field,scopes:active&&!palette.visible&&active.field.mode!=='latex'
+      ?['math','editor','global']:[]}),
+    run({scope,command},context,event){
+      if(scope==='global'||command==='leaveFile')return globalShortcut(command);
+      if(scope==='editor'&&command!=='insertCases')return false;
+      resolved.set(event,scope==='editor'?'cases':command);
+      return 'native';
+    }
+  });
   function run(name){
     if(!active)return false;
     const entry=active,{field,node}=entry;
@@ -654,18 +669,24 @@ export function createFormulas(host,{engine='lualatex',ownsRows,commit,resize,fo
     },true);
     field.addEventListener('keydown',event=>{
       if(event.isComposing||event.keyCode===229||field.mode==='latex'||event.getModifierState?.('AltGraph'))return;
-      if(event.key==='Backspace'||event.key==='Delete'){
-        rememberCut(entry,event.key);
-        const op=event.key==='Backspace'?'deleteBackward':'deleteForward';
+      const binding=getBindings?resolved.get(event)??null:undefined;
+      const erase=binding==='eraseObject',direction=event.key==='Delete'?'Delete':'Backspace';
+      if(erase||event.key==='Backspace'||event.key==='Delete'){
+        rememberCut(entry,direction);
+        const op=direction==='Backspace'?'deleteBackward':'deleteForward';
         if(field._mathfield.undoManager.lastOp!==op)field._mathfield.stopCoalescingUndo();
       }
-      if(mathKey(entry,event,{run,open:openPalette,exit,promote:fresh()&&upgrade})){
+      if(mathKey(entry,event,{run,open:openPalette,exit,promote:fresh()&&upgrade,binding})){
         event.preventDefault();
         event.stopImmediatePropagation();
         notify(entry);
         return;
       }
-      if(event.key!=='Enter'&&event.key!=='Escape')return;
+      if(erase&&event.key!=='Delete'&&event.key!=='Backspace'){
+        event.preventDefault();event.stopImmediatePropagation();
+        field.executeCommand('deleteBackward');return;
+      }
+      if(binding!=='enterLine'&&event.key!=='Enter'&&event.key!=='Escape')return;
       event.preventDefault();
       event.stopPropagation();
       exit('after',event.key==='Escape');

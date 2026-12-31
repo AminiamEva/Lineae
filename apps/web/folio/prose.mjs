@@ -1,5 +1,5 @@
 import {bounds,caret,inside,guardInitial} from './model.mjs';
-import {groupEnd,skipTrivia,sourceStructure} from '../latex/source-structure.mjs';
+import {documentOpening,groupEnd,skipTrivia,sourceStructure} from '../latex/source-structure.mjs';
 import {labelCommandAt} from '../latex/caption-model.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {namedColors} from './parse.mjs';
@@ -68,6 +68,9 @@ export function markOpen(mark){
   // A document default (e.g. 10.95pt) may fall between the ribbon presets.
   if(key==='size'&&/^\d+(?:\.\d+)?$/.test(value)&&+value>=5&&+value<=100)
     return '{\\fontsize{'+value+'pt}{'+Number((1.2*value).toFixed(2))+'pt}\\selectfont ';
+  if(mark==='underline:double')return '\\uuline{';
+  if(mark==='underline:wavy')return '\\uwave{';
+  if(key==='color'&&/^#[0-9A-F]{6}$/i.test(value))return '\\textcolor[HTML]{'+value.slice(1).toUpperCase()+'}{';
   if(namedColors.has(value)){
     if(key==='color')return '\\textcolor{'+value+'}{';
     if(key==='background')return '\\colorbox{'+value+'}{';
@@ -97,28 +100,41 @@ export function missingProjectPackage(m,marks){
         (mark==='mathEnvironment'||!shadowed?.has('eqref')))return 'amsmath';
     }else if(mark==='hyperref'){
       if(!loaded.has('hyperref')&&!shadowed?.has('href'))return 'hyperref';
+    }else if(mark.startsWith('highlight:')){
+      if(!['xcolor','xxcolor','tikz','pgf','tcolorbox'].some(p=>loaded.has(p)))return 'xcolor';
+      if(!loaded.has('soul'))return 'soul';
+    }else if(mark.startsWith('underline:')){
+      if(!loaded.has('ulem'))return 'ulem';
     }else if(mark==='strike'||/^(color|background):/.test(mark)){
       const [a,b]=bounds(m.selection);
       if(a!==b&&scopesAt(inside(m.doc,a).part,a)?.at(-1)?.mark===mark)continue;
       if(mark==='strike'){
         if(!loaded.has('ulem')&&!shadowed?.has('sout'))return 'ulem';
-      }else if(!['xcolor','color','xxcolor','tikz','pgf','tcolorbox'].some(p=>loaded.has(p))&&
+      }else if(!['xcolor','xxcolor','tikz','pgf','tcolorbox'].some(p=>loaded.has(p))&&
+        !(loaded.has('color')&&!mark.includes('#'))&&
         !shadowed?.has(mark.startsWith('color:')?'textcolor':'colorbox'))return 'xcolor';
     }
   }
 }
 export function withPackages(m,op,marks){
-  if(!op?.edits?.length)return op;
+  if(!op?.edits?.length||!marks.length)return op;
   if(!m.doc.from)return missingProjectPackage(m,marks)?undefined:op;
-  const ps=m.source.slice(0,m.doc.from),at=ps.lastIndexOf('\\begin{document}');
-  if(at<0)return op;
-  const loaded=new Set(packageDeclarations(ps).filter(p=>p.scope==='document').map(p=>p.name));
+  const ps=m.source.slice(0,m.doc.from),opening=documentOpening(ps);
+  if(opening<0)return op;
+  const packages=packageDeclarations(ps).filter(p=>p.scope==='document');
+  const loaded=new Set(packages.map(p=>p.name));
+  let at=opening;
   let insert='';
   for(const pkg of ['graphicx','amsmath']){
     if(marks.includes(pkg)&&!loaded.has(pkg))insert+='\\usepackage{'+pkg+'}'+m.eol;
   }
-  if(marks.includes('strike')&&!loaded.has('ulem'))insert+='\\usepackage[normalem]{ulem}'+m.eol;
-  if(marks.some(k=>/^(color|background):/.test(k))&&!loaded.has('xcolor'))insert+='\\usepackage{xcolor}'+m.eol;
+  if(marks.some(k=>k==='strike'||k.startsWith('underline:'))&&!loaded.has('ulem'))insert+='\\usepackage[normalem]{ulem}'+m.eol;
+  const highlight=marks.some(k=>k.startsWith('highlight:'));
+  if((highlight||marks.some(k=>/^(color|background):/.test(k)))&&!loaded.has('xcolor')){
+    if(highlight)at=packages.find(p=>p.name==='soul')?.from??at;
+    insert+='\\usepackage{xcolor}'+m.eol;
+  }
+  if(highlight&&!loaded.has('soul'))insert+='\\usepackage{soul}'+m.eol;
   if(!insert)return op;
   const shift=n=>n+insert.length;
   return {...op,edits:[{from:at,to:at,insert},...op.edits],
@@ -157,7 +173,7 @@ export function clearStyle(m,family='all'){
       // Do not cut through an inner wrapper with a different boundary.
       if([...all].some(inner=>inner!==scope&&from<inner.from&&inner.to<to&&
         (inner.from<a&&a<inner.to||inner.from<b&&b<inner.to)))return;
-      edits.push(a<=bodyFrom?{from,to:bodyFrom,insert:''}:{from:a,to:a,insert:'}'});
+      edits.push(a<=bodyFrom?{from,to:bodyFrom,insert:''}:{from:a,to:a,insert:s.slice(bodyTo,to)});
       if(b>=bodyTo)edits.push({from:bodyTo,to,insert:''});
       else{
         // Control words consume the next ordinary space when a declaration
@@ -243,7 +259,8 @@ export function paragraphStyle(m,name){
     const tail=next?nl+'\\end{'+next+'}':'';
     // The editable range omits zero-width source commands such as labels.
     // Change only the environment delimiters and surrounding whitespace.
-    let start=bodyFrom,end=emptyTo??bodyTo;
+    // Paragraph declarations belong to the content of the new environment.
+    let start=p.paragraphAttrs?from:bodyFrom,end=p.paragraphAttrs?to:emptyTo??bodyTo;
     if(p.wrapper){
       const open=groupEnd(s,skipTrivia(s,from+'\\begin'.length)),close=s.lastIndexOf('\\end',to-1);
       if(open<0||open>bodyFrom||close<end)return;

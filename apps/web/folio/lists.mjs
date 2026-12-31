@@ -1,8 +1,12 @@
 import {bounds,caret,inside,literalBracket,hasLabel} from './model.mjs';
-import {labelDefinition,labelFormats,stems} from './list-formats.mjs';
+import {labelDefinition,labelFormats,stems,homeNumbers,bullets} from './list-formats.mjs';
 import {toRoman} from '../latex/document-numbering.mjs';
 import {asParagraphs,selectedBlocks} from './prose.mjs';
-import {markerInput,listMarker as readMarker} from '../latex/list-numbering.mjs';
+import {chineseNumber} from '../latex/chinese-numbering.mjs';
+import {chineseSupport} from './chinese.mjs';
+import {analyzeCtexSource} from '../latex/ctex-source.mjs';
+import {around} from './ribbon-edits.mjs';
+import {bulletLabel,bulletMarker,markerInput,listMarker as readMarker} from '../latex/list-numbering.mjs';
 import {skipTrivia} from '../latex/source-structure.mjs';
 
 // The parser also marks a recognized \setcounter as options. It stays
@@ -52,7 +56,7 @@ export function changeLevel(m,out){
       add(part.from,part.bodyFrom,part.bodyFrom===part.bodyTo&&!part.emptyTo?'\\strut{}':'');
     }
     if(next)add(part.treeTo,part.treeTo,nl+(part.depth?'':nl)+open.trimEnd()+
-      (g.format?nl+labelDefinition(g.format)+nl:''));
+      (g.format?nl+labelDefinition(g.format,g.name==='enumerate')+nl:''));
     else add(part.treeTo,g.to,gaps?gaps.tail:'');
   }
   const move=pos=>pos+edits.reduce((d,e)=>e.from<=part.from?
@@ -89,8 +93,13 @@ export function autoList(m){
 export function listMarker(part){
   const {markerDepth:depth=part.depth,ordinal,ordered}=part;
   if(part.label!=null)return part.label;
-  if(!ordered)return ['•','–','∗','·'][depth]??'•';
   const format=part.group?.format;
+  if(!ordered)return format?bulletMarker(format):['•','–','∗','·'][depth]??'•';
+  if(format===homeNumbers['lower-roman'])return (ordinal<4000?toRoman(ordinal):ordinal)+'.';
+  if(format===homeNumbers['cjk-heavenly-stem-bare'])return stems[ordinal-1]??String(ordinal);
+  if(format===homeNumbers['cjk-ideographic-comma'])return chineseNumber(ordinal)+'、';
+  if(format===homeNumbers['circled-decimal-bare'])
+    return ordinal<=20?String.fromCodePoint(0x245f+ordinal):String(ordinal);
   if(format===labelFormats['a.']||format===labelFormats['A.']){
     const base=format===labelFormats['a.']?96:64;
     return (ordinal<=26?String.fromCharCode(base+ordinal):ordinal)+'.';
@@ -106,7 +115,23 @@ export function listMarker(part){
 
 // List formatting never rebuilds an item body. Local declarations leave
 // counters, comments and the numbering of later lists in the user's hands.
-export function listFormatEdit(m,style,marker){
+export function homeListEdit(m,key,value){
+  const ordered=key==='numberStyle';
+  if(typeof value!=='string'||(ordered?!Object.hasOwn(homeNumbers,value):key!=='bulletStyle'||!bullets.includes(bulletLabel(value))))return;
+  const format=ordered?homeNumbers[value]:bulletLabel(value);
+  const op=listFormatEdit(m,null,null,{ordered,format});
+  if(!op||!ordered||!value.startsWith('cjk-'))return op;
+  const inherited=m.doc.inherited?.loaded;
+  const {enabled,hasOtherCjkProvider}=analyzeCtexSource(m.source.slice(0,m.doc.from));
+  if(inherited?.has('ctex')||m.doc.inherited?.parsed?.documentClasses.some(c=>/^ctex(art|rep|book|beamer)$/.test(c.name)))return op;
+  if(inherited&&!inherited.has('xeCJK'))return;
+  // xeCJK supplies glyphs but does not define \zhnumber.
+  if(value==='cjk-ideographic-comma'&&!enabled&&
+    (hasOtherCjkProvider||inherited?.has('xeCJK')))return around(m,op.edits,'zhnumber');
+  return chineseSupport(m,op)??op;
+}
+
+export function listFormatEdit(m,style,marker,home){
   const [a,b]=bounds(m.selection),{block,part}=inside(m.doc,a);
   const s=m.source,nl=m.eol,edits=[];
   const add=(from,to,insert)=>edits.push({from,to,insert});
@@ -118,8 +143,9 @@ export function listFormatEdit(m,style,marker){
     const index=keys.findIndex(k=>labelFormats[k]===part?.group?.format);
     style=keys[(index<0&&block.ordered?1:index+1)%keys.length];
   }
-  if(!custom&&!Object.hasOwn(labelFormats,style))return;
-  const definition=custom?'':labelDefinition(labelFormats[style]);
+  if(!home&&!custom&&!Object.hasOwn(labelFormats,style))return;
+  const ordered=home?.ordered??true;
+  const definition=custom?'':labelDefinition(home?.format??labelFormats[style],ordered);
   if(block.type==='list'){
     if(!part?.group||b>block.bodyTo||part.depth||hasOptions(part.group))return;
     const g=part.group;
@@ -132,11 +158,14 @@ export function listFormatEdit(m,style,marker){
       add(at,explicit?at+part.label.length+2:at,'['+marker+']');
     }else{
       if(block.items.some(item=>item.depth||item.custom)||g.name==='description')return;
-      if(!block.ordered){
-        add(g.from+7,g.bodyFrom-1,'enumerate');
-        add(g.bodyTo+5,g.to-1,'enumerate');
+      if(block.ordered!==ordered){
+        if(g.options||hasLabel(s.slice(g.from,g.to)))return;
+        const env=ordered?'enumerate':'itemize';
+        if(!s.startsWith('\\begin{'+g.name+'}',g.from)||!s.startsWith('\\end{'+g.name+'}',g.bodyTo))return;
+        add(g.from+7,g.bodyFrom-1,env);
+        add(g.bodyTo+5,g.to-1,env);
       }
-      if(g.format)add(g.formatFrom,g.formatFrom+labelDefinition(g.format).length,definition);
+      if(g.format)add(g.formatFrom,g.formatFrom+labelDefinition(g.format,block.ordered).length,definition);
       else add(g.bodyFrom,g.bodyFrom,nl+definition+nl);
     }
   }else{
@@ -144,7 +173,7 @@ export function listFormatEdit(m,style,marker){
     if(!blocks.length||custom&&blocks.length!==1||
       blocks.some((p,i)=>p.type!=='paragraph'||p.wrapper||p.from!==p.bodyFrom||
         i&&s.slice(blocks[i-1].to,p.from).trim()))return;
-    const env=custom?style==='desc'?'description':'itemize':'enumerate';
+    const env=style==='desc'?'description':custom||!ordered?'itemize':'enumerate';
     const first=blocks[0],last=blocks.at(-1);
     const start='\\begin{'+env+'}'+nl+(definition?definition+nl:'');
     for(const p of blocks){
@@ -157,9 +186,8 @@ export function listFormatEdit(m,style,marker){
       edit.insert+=end;
       return {edits,next:caret(at)};
     }
-    add(last.to,last.to,end);
+    edits.push({from:last.to,to:last.to,insert:end,trailing:true});
   }
-  const map=pos=>pos+edits.reduce((d,e)=>e.to<=pos&&
-    !e.insert.startsWith(nl+'\\end{')?d+e.insert.length-(e.to-e.from):d,0);
+  const map=pos=>pos+edits.reduce((d,e)=>e.to<pos||e.to===pos&&!e.trailing?d+e.insert.length-(e.to-e.from):d,0);
   return {edits,next:{anchor:map(m.selection.anchor),head:map(m.selection.head)}};
 }

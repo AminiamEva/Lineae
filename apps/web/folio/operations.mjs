@@ -1,5 +1,6 @@
 import {pasteCells} from './table-paste.mjs';
 import {encodeSpaces,settleSpaces} from './spaces.mjs';
+import {parseImageBlock,serializeSourceFigure} from '../latex/images.mjs';
 import {imageWidth,joinsCjk} from './parse.mjs';
 import {readOptionList} from '../latex/packages.mjs';
 import {skipTrivia} from '../latex/source-structure.mjs';
@@ -14,6 +15,7 @@ const typedLength=s=>s.length-(s.endsWith(empty)?empty.length:0);
 
 const sameScopes=(a,b)=>a&&b&&a.length===b.length&&a.every((scope,i)=>scope===b[i]);
 const opening=(s,scope)=>s.slice(scope.from,scope.bodyFrom);
+const closing=(s,scopes)=>scopes.toReversed().map(t=>s.slice(t.bodyTo,t.to)).join('');
 const itemSpace=(s,block,part,at)=>block.type==='list'&&s.slice(part.from,at)==='\\item'?' ':'';
 function join(m,part,from,to,insert=''){
   const prefix=controlPrefix(m.source,part,from,insert||m.source.slice(to,to+2));
@@ -358,7 +360,7 @@ export function split(m,hard=false){
   if(comment(selected)||hasLabel(selected))return;
   const at=a===b&&!left.scopes.length?afterLabels(s,part,left.at):left.at;
   const end=a===b?at:right.at;
-  const close='}'.repeat(left.scopes.length);
+  const close=closing(s,left.scopes);
   const open=right.scopes.map(t=>opening(s,t)).join('');
   const padding=open?0:Math.min(part.bodyTo,skipTrivia(s,end))-end;
   if(right.scopes.some(t=>comment(opening(s,t))&&!s.startsWith('\\href{',t.from)))return;
@@ -393,6 +395,13 @@ export function split(m,hard=false){
     const prefix=close+nl+'\\item '+open;
     const op=patch(at,end,prefix,at+prefix.length+padding);
     return open?op:guardSuffix(op,s,end,part.bodyTo,false);
+  }
+  if(block.paragraphAttrs){
+    const leftEnd=s.slice(part.emptyTo??part.bodyTo,block.to);
+    const rightStart=s.slice(block.from,part.bodyFrom);
+    if(part.emptyTo)return blankAfter(m,block);
+    const prefix=(at===part.bodyFrom?empty:close)+leftEnd+gap+rightStart+open;
+    return patch(at,end,prefix+(end===part.bodyTo?empty:''),at+prefix.length+padding);
   }
   if(block.wrapper){
     if(comment(s.slice(part.from,part.bodyFrom)+s.slice(part.emptyTo??part.bodyTo,part.to)))return;
@@ -448,7 +457,7 @@ export function remove(m,layout,back){
   if(part.type==='paragraph'&&edge){
     const siblings=block.prose??m.doc.blocks;
     const other=siblings[siblings.indexOf(part)+(back?-1:1)];
-    if(other?.type==='paragraph'&&!other.wrapper&&!part.wrapper){
+    if(other?.type==='paragraph'&&!other.wrapper&&!part.wrapper&&!other.paragraphAttrs&&!part.paragraphAttrs){
       const left=back?other:part,right=back?part:other;
       const indent=right.indentation;
       if(indent&&['indent','noindent'].includes(indent.name)){
@@ -616,6 +625,22 @@ export function tableAction(m,action){
   const result=tableEdit(m.source,block,part,action,m.eol);
   if(result)return {edits:result.edits,next:caret(result.at)};
 }
+// Only the editor's own styled-text writer calls this with escaped
+// prose and known marks. External clipboard text goes through textChange.
+export function insertStyledText(m,layout,body){
+  const [a,b]=bounds(m.selection),{block,part}=inside(m.doc,a);
+  if(!part?.runs||!scopesAt(part,a)||!scopesAt(part,b)||block.aligned)return;
+  if(body[0]==='['&&optionalBoundary(m.source,block,part,a))
+    body=literalBracket+body.slice(1);
+  if(body[0]==='*'&&(rowStart(block,part,a)||afterBreak(m.source,part,a)))body=guardInitial(body);
+  if(a===b){
+    const guard=controlPrefix(m.source,part,a,body);
+    if(guard===undefined)return;
+    return insertObject(m,guard+body,true,guard.length+body.length);
+  }
+  return replaceCells(m,block,part,cellsOf(layout,part),a,b,body);
+}
+
 export function insertObject(m,body,inline=false,offset=0){
   const [a,b]=bounds(m.selection);
   const {block,part}=inside(m.doc,a),s=m.source,gap=m.eol.repeat(2);
@@ -645,17 +670,32 @@ export function insertObject(m,body,inline=false,offset=0){
     const prefix=itemSpace(s,block,part,a);
     return settleSpaces(m,part,keepJoins(s,part,patch(a,a===b?typingEnd(s,part,a):b,prefix+body,a+prefix.length+offset)));
   }
+  if(block.paragraphAttrs){
+    if(a!==b)return;
+    if(a===part.bodyFrom)return patch(block.from,block.from,body+gap,block.from+offset);
+    if(a===part.bodyTo)return patch(block.to,block.to,gap+body,block.to+gap.length+offset);
+    return;
+  }
   if(block.wrapper&&a!==b)return;
   if(block.type!=='paragraph'||block.wrapper)return patch(block.to,block.to,gap+body+asParagraphs(m,block,'').tail,block.to+gap.length+offset);
   if(part.emptyTo)return patch(a,part.emptyTo,body,a+offset);
   const {at,scopes}=splitPoint(part,a),end=a===b?at:b;
   if(scopes.some(t=>comment(opening(s,t))&&!s.startsWith('\\href{',t.from)))return;
-  const lead=at===part.bodyFrom?'':'}'.repeat(scopes.length)+gap;
+  const lead=at===part.bodyFrom?'':closing(s,scopes)+gap;
   const tail=end===part.bodyTo?'':gap+scopes.map(t=>opening(s,t)).join('');
   return patch(at,end,lead+body+tail,at+lead.length+offset);
 }
 export function resizeImage(m,node,ratio){
   if(node?.type!=='image')return;
+  if(node.wrap){
+    const src=m.source.slice(node.from,node.to),attrs=parseImageBlock(src)?.attrs;
+    if(!attrs?.wrap)return;
+    // Within a wrapfigure \linewidth refers to the narrowed column.
+    const width=ratio.toFixed(3)+'\\textwidth';
+    const next=serializeSourceFigure({...attrs,width,wrapWidth:width,height:null});
+    if(next&&next!==src)return patch(node.from,node.to,next,node.from);
+    return;
+  }
   const dim='width='+ratio.toFixed(3)+'\\linewidth';
   const {optionsFrom:a,optionsTo:b,optionAt}=node;
   if(a==null)return patch(optionAt,optionAt,'['+dim+']',node.from);

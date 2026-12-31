@@ -106,6 +106,7 @@ function attachMenu(wrapper, caret, items, {align='start'} = {}) {
       continue;
     }
     const control = menuItem(item);
+    if (control.disabled) control.dataset.folioOff='true';
     const action = control.disabled ? null : item.action;
     control.addEventListener('click',event => {
       event.preventDefault();
@@ -487,7 +488,7 @@ export function buildHomeRibbon(panel,{actions = {},documentClass = 'article'} =
     button({iconName:'indentIncrease',zh:'增加缩进',en:'Increase indent',hintZh:'增加段落或列表的缩进',hintEn:'Increase the paragraph or list indent',action:run('indentIncrease')}),
   );
   const spacing = button({iconName:'lineSpacing',zh:'行距',en:'Line spacing',hintZh:'设置行距',hintEn:'Set the line spacing',action:run('lineSpacing') ? () => run('lineSpacing')(1.5) : undefined});
-  splitControl(paragraphLists,spacing,[
+  refs.spacing = splitControl(paragraphLists,spacing,[
     {zh:'单倍行距',en:'Single',action:run('lineSpacing') ? () => run('lineSpacing')(1) : undefined},
     {zh:'1.15 倍行距',en:'1.15 lines',action:run('lineSpacing') ? () => run('lineSpacing')(1.15) : undefined},
     {zh:'1.5 倍行距',en:'1.5 lines',action:run('lineSpacing') ? () => run('lineSpacing')(1.5) : undefined},
@@ -496,7 +497,7 @@ export function buildHomeRibbon(panel,{actions = {},documentClass = 'article'} =
     {zh:'清除行距',en:'Clear line spacing',action:run('lineSpacing') ? () => run('lineSpacing')(null) : undefined},
   ]);
   const paragraphSpacing = button({iconName:'paragraphSpacing',zh:'段前段后间距',en:'Paragraph spacing',hintZh:'设置段前和段后间距',hintEn:'Set space before and after paragraphs',action:run('paragraphSpacing') ? () => run('paragraphSpacing')('6pt','6pt') : undefined});
-  splitControl(paragraphLists,paragraphSpacing,[
+  refs.paragraphSpacing = splitControl(paragraphLists,paragraphSpacing,[
     {zh:'无段间距',en:'No paragraph spacing',action:run('paragraphSpacing') ? () => run('paragraphSpacing')(null,null) : undefined},
     {zh:'段前 6pt',en:'6pt before',action:run('paragraphSpacing') ? () => run('paragraphSpacing')('6pt',null) : undefined},
     {zh:'段后 6pt',en:'6pt after',action:run('paragraphSpacing') ? () => run('paragraphSpacing')(null,'6pt') : undefined},
@@ -504,7 +505,7 @@ export function buildHomeRibbon(panel,{actions = {},documentClass = 'article'} =
     {zh:'段前段后各 12pt',en:'12pt before and after',action:run('paragraphSpacing') ? () => run('paragraphSpacing')('12pt','12pt') : undefined},
   ]);
   const sort = button({iconName:'sortAZ',zh:'排序',en:'Sort',hintZh:'按拼音、笔画或字母排序选中的段落',hintEn:'Sort the selected paragraphs by pinyin, stroke count or alphabet',action:run('sort') ? () => run('sort')('pinyin') : undefined});
-  splitControl(paragraphLists,sort,[
+  refs.sort = splitControl(paragraphLists,sort,[
     {zh:'按拼音排序',en:'Sort by pinyin',action:run('sort') ? () => run('sort')('pinyin') : undefined},
     {zh:'按笔画排序',en:'Sort by stroke count',action:run('sort') ? () => run('sort')('stroke') : undefined},
     {zh:'按字母排序',en:'Sort alphabetically',action:run('sort') ? () => run('sort')('alphabet') : undefined},

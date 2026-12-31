@@ -8,15 +8,18 @@ import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {textCommands} from '../latex/inline.mjs';
 import {referenceAt,validKeys} from './parse.mjs';
 import {serializeReference} from '../latex/reference-commands.mjs';
-import {sourceStructure} from '../latex/source-structure.mjs';
-import {labelCommandAt} from '../latex/caption-model.mjs';
+import {sourceStructure,staticCommands} from '../latex/source-structure.mjs';
+import {canInclude,commandOptions,includeCommand,includeEdit} from './command-options.mjs';
 
 const shortcuts={
   emph:'italic',textsl:'italic',textsuperscript:'superscript',textsubscript:'subscript',fbox:'box',
   textrm:'roman',textsf:'sans',table:'table',find:'find',chapter:'chapter',paragraph:'heading4',
   center:'center',flushleft:'flushleft',flushright:'flushright',indentitem:'indent',outdentitem:'outdent',
-  figure:'image',textnormal:'clear',
+  figure:'image',textnormal:'clear',settings:'settings',lstlisting:'lstlisting',
+  theorem:'theorem',definition:'definition',proof:'proof',lemma:'lemma',
 };
+const fields={title:'title',author:'author',date:'date',outline:'outline',description:'desc',descriptionterm:'desc'};
+const book=['frontmatter','mainmatter','backmatter'];
 const plain=[...Object.keys(textCommands),'newline'];
 const directives={toc:'tableofcontents',tableofcontents:'tableofcontents',appendix:'appendix',
   listoffigures:'listoffigures',listoftables:'listoftables',maketitle:'maketitle'};
@@ -37,13 +40,25 @@ function keyInput(cite,list,i=0,n=1,value=''){
   const zh=cite?'文献键':'标签键';
   return [i?'key'+(i+1):'key',en+suffix,zh+suffix,value];
 }
-export function availableProseCommands({loaded,shadowed}){
+export function availableProseCommands({loaded,shadowed,m,project}){
   const extra=Object.entries(packageRefs).flatMap(([pkg,names])=>loaded?.has(pkg)?names:[]);
-  return [...new Set([...proseCommands,...extra])].filter(name=>!shadowed?.has(name));
+  const preamble=project?.entry?.source??m?.source.slice(0,m.doc.from)??'';
+  if(['book','ctexbook','amsbook'].includes(classMatch(preamble)?.name))extra.push(...book);
+  if(m&&canInclude(m,project)){
+    extra.push('input');
+    if(!project.entry)extra.push('include');
+  }
+  if(loaded?.has('lipsum'))extra.push('lipsum');
+  if((loaded?.has('makeidx')||loaded?.has('imakeidx'))&&
+     [...staticCommands(preamble)].some(token=>token.value==='\\makeindex'))extra.push('index','printindex');
+  return [...new Set([...proseCommands,...extra])].filter(name=>!shadowed?.has(name)&&
+    !(name==='lstlisting'&&!loaded?.has('listings'))&&!(name==='toc'&&shadowed?.has('tableofcontents')));
 }
 
 const wrapper=['raisebox','makebox','resizebox'];
+const indexText=value=>typeof value==='string'&&value.trim()&&!/[{}\\#$%&^_~\r\n]/.test(value);
 const parameters={
+  index:[['text','Index entry','索引项','']],lipsum:[['range','Paragraph range','段落范围','1-7']],
   hspace:[['length','Width','宽度','1em']],
   vspace:[['length','Vertical space','垂直间距','6pt']],
   rule:[['width','Width','宽度','2em'],['height','Thickness','粗细','0.4pt']],
@@ -53,8 +68,8 @@ const parameters={
   footnote:[['text','Footnote','脚注','']],
   ...Object.fromEntries(refs.map(name=>[name,[keyInput(citations.has(name),keyList(name))]])),
 };
-export const proseCommands=[...Object.keys(shortcuts),...Object.keys(parameters),...Object.keys(directives),...plain,...skips,
-  'indent','noindent','newpage','clearpage','par','hline'];
+export const proseCommands=[...Object.keys(shortcuts),...Object.keys(fields),...Object.keys(parameters).filter(k=>k!=='index'&&k!=='lipsum'),...Object.keys(directives),...plain,...skips,
+  'indent','noindent','newpage','clearpage','par','hline','togglemarker','multicols','multicols*'];
 
 function dimension(value,positive=false){
   if(typeof value!=='string'||/[\r\n]/.test(value))return false;
@@ -85,14 +100,24 @@ export function proseCommandEdit(m,name,values={}){
   if(name==='indent'||name==='noindent'||skips.includes(name))return paragraph(m,name);
   if(name==='vspace')return dimension(values.length)?paragraph(m,name,values.length):undefined;
   if(name==='par')return split(m);
-  if(Object.hasOwn(directives,name)){
+  if(name==='toc'){
+    // Remove only the marker directly before the current paper stop.
+    const body=m.source.slice(m.doc.from,m.doc.to);
+    for(const token of staticCommands(body)){
+      if(token.value!=='\\tableofcontents')continue;
+      const from=token.index+m.doc.from,to=token.end+m.doc.from;
+      if(a===from&&b===to||a===b&&to<=a&&!m.source.slice(to,a).trim())
+        return patch(from,to,'',a===from?a:a-(to-from));
+    }
+  }
+  if(Object.hasOwn(directives,name)||book.includes(name)||name==='printindex'){
     if(a!==b)return;
     if(name==='maketitle'&&m.doc.from&&['article','report','book'].includes(classMatch(m.source)?.name)){
       const tokens=[...sourceStructure(m.source)];
       if(!tokens.some(t=>t.index<a&&t.value==='\\title')||
          tokens.some(t=>t.index>=m.doc.from&&t.index<m.doc.to&&t.value==='\\maketitle'))return;
     }
-    const body='\\'+directives[name]+m.eol.repeat(2);
+    const body='\\'+(directives[name]??name)+m.eol.repeat(2);
     return insertObject(m,body+'\\strut{}',false,body.length);
   }
   if(name==='newpage'||name==='clearpage'){
@@ -142,6 +167,13 @@ export function proseCommandEdit(m,name,values={}){
   else if(name==='hspace'&&dimension(values.length))source='\\hspace{'+values.length+'}';
   else if(name==='rule'&&dimension(values.width,true)&&dimension(values.height,true))
     source='\\rule{'+values.width+'}{'+values.height+'}';
+  else if(name==='index'&&indexText(values.text))
+    source='\\index{'+values.text.trim()+'}';
+  else if(name==='lipsum'&&/^[1-9]\d{0,3}(?:-[1-9]\d{0,3})?$/.test(values.range)){
+    const [first,last=first]=values.range.split('-').map(Number);
+    if(first>last)return;
+    source='\\lipsum['+values.range+']';
+  }
   else if(name==='footnote'&&values.text?.trim())source='\\footnote{'+encodeSpaces(escapeText(values.text))+'}';
   else if((refs.includes(name)||packagedRefs.has(name))&&validKeys(values.key,keyList(name)))
     source='\\'+name+'{'+values.key.trim()+'}';
@@ -162,58 +194,104 @@ export function editReference(m,target,values){
   return patch(target.from,target.to,insert);
 }
 
-export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedText},target){
+export function indexEdit(m,target,value){
+  if(target?.type!=='raw'||target.shadowed||target.arguments||
+      m.selection.anchor!==target.from||m.selection.head!==target.to)return;
+  const {run}=inside(m.doc,target.from);
+  if(run!==target)return;
+  const call=m.source.slice(target.from,target.to);
+  const text=call.slice(7,-1);
+  if(!call.startsWith('\\index{')||!call.endsWith('}')||!indexText(text))return;
+  if(value==null)return text;
+  if(!indexText(value))return;
+  return patch(target.from+7,target.to-1,value.trim(),target.from+8+value.trim().length);
+}
+
+export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedText,project},target){
+  if(Object.hasOwn(fields,name))return action('ribbonField',fields[name]);
+  if(name==='togglemarker')return action('listFormat','切换标记');
+  if(name==='multicols'||name==='multicols*')return action('columns',{count:2,starred:name.endsWith('*')});
+  if(name==='label'&&!target){
+    const {block}=inside(m.doc,m.selection.head);
+    if(block?.type==='heading')return action('ribbonField','headingLabel');
+    if(block?.type==='math')return action('ribbonField','equationLabel');
+  }
   const chooseLabel=name==='refs';
   if(chooseLabel)name='ref';
   if(Object.hasOwn(shortcuts,name))return action(shortcuts[name]);
   if(name==='hline')return inside(m.doc,m.selection.head).block?.type==='table'?action('hline'):action('rule');
   const selected=m.selection.head!==m.selection.anchor;
+  const currentIndex=target&&name==='index'&&indexEdit(m,target);
+  const including=includeCommand(name);
   const ref=target&&referenceAt(m.source,target);
-  if(target&&(!ref||ref.command!==name||m.selection.anchor!==target.from||m.selection.head!==target.to))return protectedText();
+  if(target&&!currentIndex&&(!ref||ref.command!==name||m.selection.anchor!==target.from||m.selection.head!==target.to))return protectedText();
   const packaged=packagedRefs.has(name);
-  if(!ref&&!packaged&&!Object.hasOwn(parameters,name)){
+  if(!ref&&!packaged&&!including&&!Object.hasOwn(parameters,name)){
     const op=proseCommandEdit(m,name);
     return op?.edits?.length===0?focusPaper():transact(op);
   }
-  if(selected&&!ref&&!wrapper.includes(name)&&name!=='vspace')return protectedText();
+  if(selected&&!ref&&!currentIndex&&!wrapper.includes(name)&&name!=='vspace')return protectedText();
   const controls=ref?ref.fields.map(({list},i)=>keyInput(ref.kind==='cite',list,i,ref.fields.length,
     displayKeys(ref.args[i]))):
+    including?[['path','TeX file','TeX 文件']]:
     packaged?[keyInput(citations.has(name),keyList(name))]:parameters[name].slice();
+  if(currentIndex)controls[0]=[...controls[0].slice(0,3),currentIndex];
   if(wrapper.includes(name)&&!selected)controls.push(['text','Text','文字','']);
   const make=tag=>document.createElement(tag);
   const dialog=make('dialog'),form=make('form'),heading=make('h2'),error=make('p');
   dialog.className='insert-dialog';dialog.dataset.kind=name;
   heading.textContent='\\'+name;dialog.setAttribute('aria-label',heading.textContent);
   dialog.append(form);form.append(heading);
-  const options=new Set();
-  if(chooseLabel){
-    for(const token of sourceStructure(m.source)){
-      if(token.value!=='\\label'||token.index<m.doc.from||token.index>=m.doc.to)continue;
-      const value=labelCommandAt(m.source,token.index)?.value;
-      if(value&&/^[\p{L}\p{N}._:+/-]+$/u.test(value))options.add(value);
-    }
-  }
+  const select=including||chooseLabel;
+  const optionsKind=including?name:ref?.kind==='cite'||citations.has(name)?'cite':
+    name!=='label'&&(ref?.kind==='ref'||packaged||refs.includes(name))?'ref':null;
+  const options=optionsKind&&!select?make('datalist'):null;
+  if(options){options.id='folio-reference-choices';form.append(options);}
+  let choices;
   for(const [key,en,zh,initial] of controls){
-    const label=make('label'),input=make(options.size?'select':'input');
-    for(const value of options)input.add(new Option(value,value));
+    const label=make('label'),input=make(select?'select':'input');
     label.textContent=t(en,zh);
-    if(!options.size)input.value=initial;
+    if(!select)input.value=initial;
+    if(options)input.setAttribute('list',options.id);
     input.name=key;input.required=true;input.autocomplete='off';input.spellcheck=false;
     label.append(input);form.append(label);
   }
   const buttons=make('div'),cancel=make('button'),apply=make('button');
   cancel.type='button';cancel.textContent=t('Cancel','取消');cancel.onclick=()=>dialog.close();
-  apply.type='submit';apply.textContent=ref?t('Apply','应用'):t('Insert','插入');
+  apply.type='submit';apply.textContent=ref||currentIndex?t('Apply','应用'):t('Insert','插入');
   error.hidden=true;error.setAttribute('role','alert');
   buttons.append(cancel,apply);form.append(error,buttons);
   const {revision,selection}=m;
+  const stale=()=>revision!==m.revision||m.selection!==selection||project?.current?.()===false;
+  if(optionsKind){
+    if(select)apply.disabled=true;
+    const control=form.querySelector('select');
+    commandOptions(m,project,optionsKind).catch(()=>new Map()).then(result=>{
+      if(!dialog.open||stale())return;
+      choices=result;
+      for(const [key,title] of choices){
+        const item=new Option(including?title:key,key);
+        if(!select&&title)item.label=title;
+        (options??control).append(item);
+      }
+      if(select&&choices.size)apply.disabled=false;
+      if(select&&!choices.size){
+        error.textContent=including?t('No eligible TeX files.','没有可引用的 TeX 文件。'):t('No labels found.','未找到标签。');
+        error.hidden=false;
+      }
+    });
+  }
   form.onsubmit=e=>{
     e.preventDefault();
-    if(revision!==m.revision||m.selection!==selection){dialog.close();return;}
+    if(stale()){dialog.close();return;}
     const values=Object.fromEntries(new FormData(form));
-    const op=ref?editReference(m,target,controls.map(([key])=>values[key])):proseCommandEdit(m,name,values);
+    const op=including?includeEdit(m,name,values.path,choices):
+      currentIndex?indexEdit(m,target,values.text):
+      ref?editReference(m,target,controls.map(([key])=>values[key])):proseCommandEdit(m,name,values);
     if(!op){
-      if(name==='label'&&labelTaken(m,values.key.trim(),target?.from)){
+      if(including){
+        error.textContent=t('Select a project file at a writable paragraph.','请在可编辑段落中选择工程文件。');
+      }else if(name==='label'&&labelTaken(m,values.key.trim(),target?.from)){
         error.textContent=t('This label is already in use.','此标签已被使用。');
       }else if(ref||packaged||refs.includes(name)){
         error.textContent=(ref?.fields[0].list??keyList(name))?

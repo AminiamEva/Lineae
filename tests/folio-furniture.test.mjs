@@ -48,3 +48,69 @@ test('reject unsupported styles, ambiguous markup, manual edits and commands in 
   change(m,{headerEnabled:true,'header-left':'A'});
   assert.equal(furnitureDraft(new Manuscript(m.source.replace('\\pagestyle{fancy}','\\pagestyle{fancy}% custom'))),undefined);
 });
+
+test('Xe odd/even fields and coloured rules use native fancyhdr with one reversible source edit',()=>{
+  const before=source.replace('{article}','[11pt,oneside]{article}').replace('Here.',
+    '\\thispagestyle{plain}\r\n\\markboth{Chapter}{Section}\r\nHere.\r\n\\newpage There.');
+  const m=new Manuscript(before,{xe:true});
+  m.selection={anchor:before.indexOf('There.')+5,head:before.indexOf('Here.')};
+  const original=m.selection;
+  const fields={oddEven:true,headerEnabled:true,headerWidth:'0.8pt',headerColor:'#228833',
+    footerWidth:'1.5pt',footerColor:'#bd3465','header-left':'Odd \\leftmark','header-right-even':'Even \\rightmark',
+    'footer-left':'Page \\thepage','footer-right-even':'\\thepage & total'};
+  const draft=furnitureDraft(m);
+  const op=draft.apply({...draft.values,...fields});
+  assert.equal(op.edits.length,1);
+  m.apply(op.edits,op.next);
+  const after=m.source;
+  assert.ok(after.startsWith('\\documentclass[11pt,twoside]{article}\r\n% Original layout\r\n'));
+  assert.ok(after.endsWith(before.slice(before.indexOf('\\begin{document}'))));
+  assert.equal(after.indexOf('There.')+5,m.selection.anchor);
+  assert.equal(after.indexOf('Here.'),m.selection.head);
+  assert.ok(!/(?<!\r)\n/.test(after));
+  for(const expected of ['\\fancyhead[LO]{Odd \\leftmark}','\\fancyhead[RE]{Even \\rightmark}',
+    '\\fancyfoot[LO]{Page \\thepage}','\\fancyfoot[RE]{\\thepage{} \\& total}',
+    '\\renewcommand{\\headrulewidth}{0.8pt}','\\renewcommand{\\footrulewidth}{1.5pt}',
+    '\\color[HTML]{228833}','\\color[HTML]{BD3465}'])assert.ok(after.includes(expected),expected);
+  const again=furnitureDraft(m);
+  for(const [key,value] of Object.entries(fields))assert.equal(again.values[key],value);
+  assert.deepEqual(again.apply(again.values).edits,[]);
+  assert.ok(m.history());assert.equal(m.source,before);assert.deepEqual(m.selection,original);
+  assert.equal(draft.apply(draft.values),undefined);
+  assert.ok(m.history(true));assert.equal(m.source,after);
+  change(m,{headerEnabled:false});
+  assert.equal(furnitureDraft(m).values['header-right-even'],'Even \\rightmark');
+  change(m,{headerEnabled:true});
+  assert.equal(m.source,after);
+  change(m,{oddEven:false});
+  assert.ok(m.source.includes('\\fancyhead[L]{Odd \\leftmark}'));
+  assert.doesNotMatch(m.source,/\\fancy(?:head|foot)\[[LCR][OE]\]/);
+  assert.ok(!furnitureDraft(m).values.oddEven);
+});
+
+test('Xe changing only the footer preserves the disabled default header and protects manually edited rules',()=>{
+  const m=new Manuscript(source,{xe:true});
+  change(m,{footerWidth:'1pt',footerColor:'#12589d'});
+  const draft=furnitureDraft(m);
+  assert.equal(draft.values.headerEnabled,false);
+  assert.equal(draft.values.headerWidth,'0.4pt');
+  change(m,{headerEnabled:true,'header-center':'A'});
+  assert.ok(m.source.includes('\\renewcommand{\\headrulewidth}{0.4pt}'));
+  assert.equal((m.source.match(/\\usepackage\{xcolor\}/g)??[]).length,1);
+  const custom=m.source.replace('\\leaders\\hrule','\\kern2pt\\leaders\\hrule');
+  assert.equal(furnitureDraft(new Manuscript(custom,{xe:true})),undefined);
+});
+
+test('Xe imports plain parity selectors but rejects custom definitions, unsafe widths, colors and even-page TeX',()=>{
+  const supplied=source.replace('% Original layout',
+    '\\usepackage{fancyhdr}\r\n\\pagestyle{fancy}\r\n\\fancyhead[LO,RE]{\\leftmark}');
+  const m=new Manuscript(supplied,{xe:true});
+  const draft=furnitureDraft(m);
+  assert.equal(draft.values['header-left'],'\\leftmark');
+  assert.equal(draft.values['header-right-even'],'\\leftmark');
+  assert.equal(furnitureDraft(new Manuscript(supplied)),undefined,'Lua retains its existing guard');
+  assert.equal(furnitureDraft(new Manuscript(supplied.replace('\\leftmark','\\textbf{Bold}'),{xe:true})),undefined);
+  for(const fields of [{headerWidth:'1pt}\\input{file}'},{footerColor:'#fff'},{'footer-left-even':'\\input{file}'}])
+    assert.equal(draft.apply({...draft.values,...fields}),undefined);
+  assert.equal(m.source,supplied);
+});

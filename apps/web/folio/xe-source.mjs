@@ -44,7 +44,8 @@ export function xeRanges(source,doc){
     if(block.type==='raw')continue;
     if(block.type==='image'){
       const start=source.lastIndexOf('\\includegraphics',block.bodyFrom);
-      if(start>=block.from)range(block,block,start,block.bodyTo+1,block,true);
+      if(block.decorated)range(block,block,block.from,block.to,block,true);
+      else if(start>=block.from)range(block,block,start,block.bodyTo+1,block,true);
     }else if(block.type==='math'){
       range(block,block,block.bodyFrom,block.bodyTo,block);
     }else for(const part of slices(block)){
