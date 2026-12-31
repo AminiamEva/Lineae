@@ -33,7 +33,9 @@ const formulaPaste=base.replace('Target','$x+y$');
 const mixedPaste=base.replace('Target','Last $x$');
 const displayStyle=base.replace('x+y','\\displaystyle x+y');
 const custom=base.replace('\\begin{pmatrix}','\\left[ \\begin{matrix}').replace('\\end{pmatrix}','\\end{matrix} \\right)');
-const allowed=new Set([base,displayStyle,custom,formulaPaste,mixedPaste,styled,merged,pasted,plain,indented,bold,italic,boxed,colored,bmat,selectedMatrix].flatMap(t=>[t,xeProbe(t)]));
+const first=base.indexOf('\\textbf'),last=base.indexOf('\n\\end{document}');
+const replaceAll=body=>base.slice(0,first)+body+base.slice(last);
+const allowed=new Set([base,replaceAll('Q'),replaceAll('\\strut{}'),displayStyle,custom,formulaPaste,mixedPaste,styled,merged,pasted,plain,indented,bold,italic,boxed,colored,bmat,selectedMatrix].flatMap(t=>[t,xeProbe(t)]));
 const host=createXeHost({trust:job=>job.source===base});
 const server=spawn(process.execPath,['scripts/serve.mjs','apps/web','0'],{windowsHide:true,stdio:['ignore','pipe','inherit']});
 let browser;
@@ -87,6 +89,17 @@ try{
     read:async()=>window.records,
     readText:async()=>await (await window.records[0].getType('text/plain')).text()
   }}));
+  assert.equal(await f.evaluate(()=>document.querySelector('#input').disabled),false);
+  assert.equal(await f.evaluate(()=>folio.model.selection.head),base.indexOf('Original'));
+  await select('Target');
+  await page.keyboard.press('Control+a');
+  assert.equal(await f.evaluate(()=>document.activeElement.id),'input');
+  await action('cut');await wait(replaceAll('\\strut{}'));
+  await action('paste','keep');await wait(base);
+  await action('undo');await wait(replaceAll('\\strut{}'));
+  await action('undo');await wait(base);
+  await page.keyboard.type('Q');await wait(replaceAll('Q'));
+  await action('undo');await wait(base);
   await select('Original');await action('copy');
   for(const [mode,expected] of [['keep',pasted],['merge',merged],['text',plain]]){
     await select('Target');await action('paste',mode);await wait(expected);

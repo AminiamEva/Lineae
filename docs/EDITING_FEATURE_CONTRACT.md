@@ -2287,6 +2287,11 @@ is explicit. There is no JS layout or Draft switch in this mode.
   and whole-table source. External text is always escaped. A partial
   range, merged grid, hidden label or ambiguous placement cannot authorize
   a bulk overwrite. Check undo, redo and paste after changing documents.
+- In Xe, open a document starting with a formatted paragraph. Select all
+  from paper using the keyboard or context menu. Endpoints belong to the
+  first and last mapped stops, even with surrounding braces or line endings.
+  Cut and restore fully mapped paragraphs with inline math. Check undo and
+  replacement without changing the preamble, labels or protected material.
 - In Xe, copy a complete inline formula or a formatted phrase containing
   math and paste over mapped text. Keep the formula editable, including
   beside a second formula. Copying a standalone cropped picture in the

@@ -149,7 +149,7 @@ export function installContext({stack,paper,pages,pick,select,read,transact,acti
       item('cut','Cut','剪切',()=>copy(true),from===to);
       item('copy','Copy','复制',()=>copy(false),from===to);
       item('paste','Paste','粘贴',paste);
-      item('selectAll','Select all','全选',()=>select({anchor:m.doc.from,head:m.doc.to}));
+      item('selectAll','Select all','全选');
       separator();
     }
     item('undo','Undo','撤销',undefined,!state.math&&!m.undo.length);

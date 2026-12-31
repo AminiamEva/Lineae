@@ -208,6 +208,32 @@ function typingEnd(s,part,at){
     ?at+empty.length:at);
 }
 
+// A paper selection starts and ends at rendered stops, which can sit
+// inside formatting braces. Enlarge it to complete paragraphs only when
+// every run is accounted for and the intervening source is whitespace.
+function spansParagraphs(m,a,b){
+  const {blocks}=m.doc;
+  return m.xe&&a<b&&blocks.length>1&&blocks[0].runs?.[0]?.from===a&&blocks.at(-1).runs?.at(-1)?.to===b;
+}
+export function wholeParagraphs(m,layout){
+  const {blocks}=m.doc,[a,b]=bounds(m.selection);
+  if(!spansParagraphs(m,a,b)||layout.inputOnly||layout.revision!==m.revision)return;
+  const cells=new Map();
+  for(const line of layout.lines){
+    if(!cells.has(line.part))cells.set(line.part,[]);
+    cells.get(line.part).push(...line.cells);
+  }
+  let to=m.doc.from;
+  for(const p of blocks){
+    if(p.type!=='paragraph'||p.wrapper||p.container||p.argument||p.paragraphAttrs||p.indentation||
+       !p.runs.length||p.runs.some(r=>r.type!=='text'&&r.type!=='math')||
+       m.source.slice(to,p.from).trim()||!coversRuns(p,cells.get(p)??[],p.bodyFrom,p.bodyTo))return;
+    to=p.to;
+  }
+  const from=blocks[0].from,body=m.source.slice(from,to);
+  if(!m.source.slice(to,m.doc.to).trim()&&!comment(body)&&!hasLabel(body))return {from,to,body,offset:b-from};
+}
+
 export function textChange(m,layout,text,marks=[]){
   let [a,b]=bounds(m.selection);
   const s=m.source;
@@ -223,7 +249,13 @@ export function textChange(m,layout,text,marks=[]){
     (text.includes('\t')||a!==b&&inside(m.doc,b).part!==part))
     return pasteCells(m,layout,text);
   let insert=escapeText(text);
-  if(a===m.doc.from&&b===m.doc.to&&b>a&&(!part?.runs||b>part.bodyTo)){
+  if(spansParagraphs(m,a,b)){
+    const all=wholeParagraphs(m,layout);
+    if(!all)return;
+    insert=pastedParagraphs(encodeSpaces(insert),m.eol);
+    return patch(all.from,all.to,insert||empty,all.from+typedLength(insert));
+  }
+  if((!m.xe||m.doc.blocks.length===1)&&a===m.doc.from&&b===m.doc.to&&b>a&&(!part?.runs||b>part.bodyTo)){
     insert=pastedParagraphs(encodeSpaces(insert),m.eol);
     const lead=a?m.eol:'',tail=b<s.length?m.eol:'';
     return settleSpaces(m,null,patch(a,b,lead+(insert||empty)+tail,a+lead.length+typedLength(insert)));

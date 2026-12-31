@@ -18,7 +18,7 @@ import {packageDeclarations} from '../latex/packages.mjs';
 import {createNativeLayout,echo,blockDraft,bodyDraft,reserveField} from './native-layout.mjs';
 import {Manuscript,bounds,caret,hasLabel,inside,moveBlock,blockStart,fields,slices} from './model.mjs';
 import {Compositor,PITCH,W,nativeHit,locate} from './layout.mjs';
-import {textChange,split,remove,format,blockStyle,cellMove,tableAction,insertObject,resizeImage,navigate,replaceWithBlank,patch} from './operations.mjs';
+import {textChange,wholeParagraphs,split,remove,format,blockStyle,cellMove,tableAction,insertObject,resizeImage,navigate,replaceWithBlank,patch} from './operations.mjs';
 import {surface} from './surface.mjs';
 import {typography} from './type.mjs';
 import {createFormulas} from './formula.mjs';
@@ -516,7 +516,8 @@ function load(data){
   m=new Manuscript(project.source,{xe,inherited:project.entry&&projectProfile(project.entry.source,xe)});
   connect();
   const para=m.doc.blocks.find(b=>b.type==='paragraph');
-  if(para)m.selection=caret(para.bodyFrom);
+  // A formatting command can precede the first actual insertion stop.
+  if(para)m.selection=caret(xe?para.runs[0]?.from??para.bodyFrom:para.bodyFrom);
   if(!cm)cm=sourceView($('source'),()=>m,changed,()=>{reportLayout();linked.update();});
   linked??=createFocus({cm,paper,stack,read:()=>({m,layout,active,math,affinity,composing:composing||cm.composing||layout?.inputOnly})});
   cm.sync(m.source,m.selection,false);
@@ -700,6 +701,15 @@ function openCommands(){
 }
 function action(key,value){
   if(isComposing())return;
+  if(key==='selectAll'){
+    const {from,to}=m.doc;
+    if(!xe)return select({anchor:from,head:to});
+    // Neither document delimiters nor surrounding trivia are paper stops.
+    if(layout.inputOnly||layout.revision!==m.revision)return;
+    const first=locate(layout,from),last=locate(layout,to);
+    if(first&&last)select({anchor:first.pos,head:last.pos});
+    return;
+  }
   if(key==='formatPainter'&&xe){
     if(!canUsePaperClipboard())return;
     if(painter)painter=value?{...painter,sticky:true}:null;
@@ -1226,7 +1236,7 @@ input.onkeydown=e=>{
   }
   if(mod&&key.toLowerCase()==='a'){
     if(painter)painter.extending=true;
-    e.preventDefault();select({anchor:m.doc.from,head:m.doc.to});return;
+    e.preventDefault();return action('selectAll');
   }
   if(!hostBindings&&mod&&['b','i','u','8'].includes(key.toLowerCase())){
     e.preventDefault();action(({b:'bold',i:'italic',u:'underline',8:'marks'})[key.toLowerCase()]);return;
@@ -1343,11 +1353,12 @@ function copyContent(){
   const text=grid?grid.text:object?m.source.slice(from,to):copiedText();
   if(!crypto.randomUUID||xe&&!table&&object&&hasLabel(text))return {text};
   const chunks=xe&&!table&&!picture&&!grid&&copyTypography(m,layout,text);
-  if(!object&&!grid&&!chunks)return {text};
+  const paragraphs=!object&&!grid&&!chunks&&wholeParagraphs(m,layout);
+  if(!object&&!grid&&!chunks&&!paragraphs)return {text};
   const span=document.createElement('span');
   span.dataset.folioObject=crypto.randomUUID();
   span.textContent=text;
-  copiedObject={text,chunks,id:span.dataset.folioObject,cells:grid?.cells,
+  copiedObject={text,chunks,paragraphs,id:span.dataset.folioObject,cells:grid?.cells,
     inline:picture?!m.doc.blocks.includes(atom):atom?.type==='math'&&!atom.display,
     offset:table?table.rows[0][0].bodyFrom-from:text.length};
   return {text,html:span.outerHTML};
@@ -1355,6 +1366,14 @@ function copyContent(){
 function pasteContent(text,html,mode='keep'){
   const copy=mode!=='text'&&copiedObject;
   if(copy&&html?.includes(copy.id)&&text.replace(/\r\n?/g,'\n')===copy.text.replace(/\r\n?/g,'\n')){
+    if(copy.paragraphs){
+      const {body,offset}=copy.paragraphs;
+      const {block}=inside(m.doc,m.selection.head);
+      if(mode!=='keep'||m.selection.anchor!==m.selection.head||block?.type!=='paragraph'||block.container||
+         block.wrapper||block.argument)return type(text,'');
+      pending=[];goal=null;
+      return transact(insertObject(m,body,false,offset));
+    }
     if(copy.chunks){
       const op=pasteTypography(m,layout,copy.chunks,mode);
       if(!op)return type(text,'');
