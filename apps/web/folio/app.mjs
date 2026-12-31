@@ -288,8 +288,12 @@ function connect(importing=false){
       if(frame.intermediate||frame.event.event!=='LayoutUpdate')return;
     }
     try{
-      if(frame.event.event==='LayoutUpdate')own.loading?.update(2);
-      const next=await own.ink.accept(frame,m,layout.fontSize);
+      const loading=frame.event.event==='LayoutUpdate'&&own.loading;
+      const progress=loading?(done,total,viewport)=>{
+        if(native===own&&own.loading===loading&&frame.isCurrent())loading.update(2,done,total,viewport);
+      }:undefined;
+      progress?.(0,frame.layout.pages_total);
+      const next=await own.ink.accept(frame,m,layout.fontSize,progress);
       if(!next||native!==own||!frame.isCurrent())return;
       if(next.preview){
         if(layout.held&&!layout.prefix&&layout.revision===frame.revision&&!composing&&!math){

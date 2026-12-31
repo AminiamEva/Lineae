@@ -67,17 +67,23 @@ export function rasterPage(page,position,size,density,buffer=pdfBuffer){
 
 // Prepare the whole viewport before replacing the mounted PDF. Recheck it
 // after asynchronous painting and again if publication waits for silence.
-export async function prepareViewport(views,windowRange,current){
+export async function prepareViewport(views,windowRange,current,progress){
   while(current()){
     const {first=0,last=first}=windowRange(views.length);
-    const missing=views.slice(first,last+1).filter(view=>view.ready===false);
+    const visible=views.slice(first,last+1);
+    const missing=visible.filter(view=>view.ready===false);
     if(!missing.length)return true;
-    await Promise.all(missing.map(view=>view.load()));
+    let done=visible.length-missing.length;
+    progress?.(done,visible.length,true);
+    await Promise.all(missing.map(async view=>{
+      await view.load();
+      if(progress&&current()&&view.ready)progress(++done,visible.length,true);
+    }));
   }
   return false;
 }
 
-export async function pdfViews(frame,dimensions,current,signal,windowRange){
+export async function pdfViews(frame,dimensions,current,signal,windowRange,progress){
   const {bytes,registered}=await frame.getPdf();
   if(!current())return;
   const task=await openPdf(bytes);
@@ -109,10 +115,11 @@ export async function pdfViews(frame,dimensions,current,signal,windowRange){
         const view=rasterPage(page,dimensions(box,number-1),size,density);
         view.dl=box;
         views.push(view);
+        progress?.(views.length,doc.numPages);
       }
     }
     if(mapped)for(const [i,view] of views.entries())view.dl=frame.pages.get(i+1).dl;
-    await prepareViewport(views,windowRange,()=>current()&&!closed);
+    await prepareViewport(views,windowRange,()=>current()&&!closed,progress);
     if(!current()||closed)return;
     // A formula or pointer gesture can pin the displayed revision after
     // its successor is computed. Retire that PDF only after the swap.

@@ -152,9 +152,17 @@ try{
   },source);
   await page.locator('.folio-loading').waitFor({timeout:4000});
   assert.match(await page.locator('.folio-loading').innerText(),/Math\.tex/);
-  await page.evaluate(()=>releaseOpen());
+  await page.evaluate(()=>{
+    const drawing=document.querySelector('.folio-loading li:last-child small');
+    window.drawProgress=[];
+    new MutationObserver(()=>drawProgress.push(drawing.textContent))
+      .observe(drawing,{childList:true});
+    releaseOpen();
+  });
   await ready();
   assert.equal(await page.locator('.folio-loading').count(),0);
+  const progress=await page.evaluate(()=>drawProgress);
+  assert.ok(progress.some(value=>/\d+ \/ [1-9]\d*/.test(value)),JSON.stringify(progress));
   const script=await page.evaluate(()=>{
     const {model,layout,scale}=folio;
     const c=layout.objects.find(c=>c.from===model.source.indexOf('$\\widehat'));

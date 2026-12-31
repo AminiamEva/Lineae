@@ -347,7 +347,7 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
     const lines=textRows(rows).map(row=>projectRow(row,views[row.page-1]));
     return {views,lines};
   }
-  async function accept(frame,m,fontSize){
+  async function accept(frame,m,fontSize,progress){
     const {event,pages,source,revision,layout,isCurrent}=frame;
     const warm=event.event==='ParagraphUpdate';
     const current=()=>!closed&&isCurrent()&&source===m.source&&revision===m.revision;
@@ -373,15 +373,16 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
     if(!usePdf){
       const lists=warm?[event.dl]:[...pages.values()].map(page=>page.dl);
       if(overPdf&&changes&&!patch)for(const number of changes.keys())lists.push(pages.get(number).dl);
+      let done=0;
       for(const dl of lists){
-        if(prepared.has(dl))continue;
-        try{await prepare(dl,resources);}
+        try{if(!prepared.has(dl))await prepare(dl,resources);}
         catch{
           if(warm||!current())return;
           usePdf=true;
           break;
         }
         if(!current())return;
+        progress?.(++done,lists.length);
       }
     }
     if(warm&&!changes)return placeBox(frame,doc,full,resources);
@@ -389,7 +390,7 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
     if(usePdf){
       const controller=pending=new AbortController();
       const wanted=()=>!controller.signal.aborted&&current();
-      try{pdf=await pdfViews(frame,dimensions,wanted,controller.signal,windowRange);}
+      try{pdf=await pdfViews(frame,dimensions,wanted,controller.signal,windowRange,progress);}
       catch(error){if(wanted())throw error;}
       finally{if(pending===controller)pending=null;}
       if(!pdf||!wanted()){pdf?.close();return;}

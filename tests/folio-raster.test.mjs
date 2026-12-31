@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {rasterPage} from '../apps/web/folio/native-pdf.mjs';
+import {rasterPage,prepareViewport} from '../apps/web/folio/native-pdf.mjs';
 
 function fixture(){
   const jobs=[],buffers=[];
@@ -61,4 +61,23 @@ test('a failed raster can be retried after leaving and reentering the viewport',
   jobs[1].resolve();await retry;
   assert.ok(view.ready);
   assert.equal(view.error,null);
+});
+
+test('first paint counts only visible pages and ignores obsolete completions',async()=>{
+  const events=[],loaded=[];
+  let current=true;
+  const views=Array.from({length:12},(_,i)=>({
+    ready:i===3,
+    async load(){loaded.push(i);this.ready=true;}
+  }));
+  const prepare=()=>prepareViewport(views,()=>({first:3,last:5}),()=>current,
+    (...args)=>events.push(args));
+  assert.equal(await prepare(),true);
+  assert.deepEqual(loaded,[4,5]);
+  assert.deepEqual(events,[[1,3,true],[2,3,true],[3,3,true]]);
+  views[4].ready=false;
+  const pending=prepare();
+  current=false;
+  assert.equal(await pending,false);
+  assert.deepEqual(events.at(-1),[2,3,true]);
 });

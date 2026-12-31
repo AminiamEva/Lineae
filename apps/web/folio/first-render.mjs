@@ -15,13 +15,19 @@ export function firstRender(name,t){
   let stage=0,page=0;
   const start=performance.now();
   const seconds=ms=>(ms/1000).toFixed(1)+t(' s',' 秒');
-  function update(next,count){
+  function update(next,count,total,viewport=false){
     if(next<stage)return;
     if(next>0&&stage===0)rows[0].lastChild.textContent=seconds(performance.now()-start);
     stage=next;
-    if(count>page){
+    if(next===1&&count>page){
       page=count;
       rows[1].lastChild.textContent=t('Page '+page,'第 '+page+' 页');
+    }
+    if(next===2&&Number.isInteger(total)&&total>0){
+      if(!viewport)rows[1].lastChild.textContent=t(total+(total===1?' page':' pages'),'共 '+total+' 页');
+      const progress=count+' / '+total;
+      rows[2].lastChild.textContent=viewport?t('Viewport '+progress,'首屏 '+progress+' 页'):
+        t('Prepared '+progress,'已准备 '+progress+' 页');
     }
     rows.forEach((row,i)=>row.className=i<stage?'done':i===stage?'current':'');
   }
