@@ -205,6 +205,12 @@ export function createNativeSession(options={}){
       return;
     }
     if(event.event==='Diagnostics'){ctx.diagnostics=event.items??[];return;}
+    if(event.event==='TypesetProgress'){
+      const {job,sourceRevision}=ctx.binding;
+      if(job===wanted&&!job.done&&event.source_revision===sourceRevision)
+        options.onProgress?.(event.page,event.line);
+      return;
+    }
     if(event.event==='PagePreview'){
       const {job,sourceRevision}=ctx.binding;
       if(job===wanted&&!job.done&&event.source_revision===sourceRevision)

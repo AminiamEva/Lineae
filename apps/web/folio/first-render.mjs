@@ -1,5 +1,5 @@
 // Non-modal so that loading never steals focus or prevents publication.
-export function firstRender(name,t){
+export function firstRender(name,t,source){
   const panel=document.createElement('div');
   panel.className='folio-loading';
   panel.innerHTML='<section role="status"><strong></strong><time></time><ol></ol></section>';
@@ -12,16 +12,20 @@ export function firstRender(name,t){
       list.append(row);
       return row;
     });
-  let stage=0,page=0;
+  let stage=0,page=0,line=0;
+  const lines=1+(source.match(/\r\n?|\n/g)?.length??0);
   const start=performance.now();
   const seconds=ms=>(ms/1000).toFixed(1)+t(' s',' 秒');
   function update(next,count,total,viewport=false){
     if(next<stage)return;
     if(next>0&&stage===0)rows[0].lastChild.textContent=seconds(performance.now()-start);
     stage=next;
-    if(next===1&&count>page){
-      page=count;
-      rows[1].lastChild.textContent=t('Page '+page,'第 '+page+' 页');
+    if(next===1){
+      if(Number.isSafeInteger(count)&&count>page)page=count;
+      const pos=line+' / '+lines;
+      rows[1].lastChild.textContent=line?t('Source line '+pos,'源码第 '+pos+' 行'):
+        page?t('Page '+page,'第 '+page+' 页'):'';
+      if(page&&line)rows[2].lastChild.textContent=t('Page '+page,'第 '+page+' 页');
     }
     if(next===2&&Number.isInteger(total)&&total>0){
       if(!viewport)rows[1].lastChild.textContent=t(total+(total===1?' page':' pages'),'共 '+total+' 页');
@@ -45,5 +49,9 @@ export function firstRender(name,t){
   function dismiss(e){if(e.key==='Escape')close();}
   document.addEventListener('keydown',dismiss,true);
   document.addEventListener('pointerdown',close,true);
-  return {update,close};
+  function typesetting(count,sourceLine){
+    if(Number.isSafeInteger(sourceLine)&&sourceLine>line&&sourceLine<=lines)line=sourceLine;
+    update(1,count);
+  }
+  return {update,typesetting,close};
 }

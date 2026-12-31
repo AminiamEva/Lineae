@@ -2136,8 +2136,12 @@ a mapped grid can continue on temporary sheets with matching hit areas.
 See tests/folio-veil-layout.test.mjs and tests/folio-native-structure.mjs.
 
 Folio shows non-blocking progress on initial native file load, dismissed on
-interaction or first usable output. The panel shows the latest page during
-typesetting, then prepared pages against the reported total. PDF painting
+interaction or first usable output. While the page total is unknown, the
+panel shows the current main-file LaTeX line against its source line count
+and the last page emitted. The engine can read ahead of pagination. Missing
+line samples leave page-only progress available. Old revisions cannot
+advance the counter. Once the total is known the panel shows prepared pages
+against that total. PDF painting
 counts only the initial viewport and labels that count separately.
 See tests/folio-raster.test.mjs and tests/folio-native-math-browser.mjs.
 

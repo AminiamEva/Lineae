@@ -551,3 +551,14 @@ test('Veil invalidates old PDFs immediately and dispatches just the latest conti
     assert.deepEqual(sent,['Revision 3','Revision 5']);
   }finally{await f.session.close();}
 });
+
+test('initial source progress belongs to the active revision and ends with layout',async()=>{
+  const seen=[];
+  const progress={event:'TypesetProgress',source_revision:1,page:2,line:13};
+  const f=fixture({native_tex_poll:()=>[{...progress,source_revision:0},progress,layout(1)]},
+    {onProgress:(page,line)=>seen.push([page,line])});
+  await f.session.update(source(1));
+  f.push({...progress,line:14});
+  assert.deepEqual(seen,[[0,undefined],[2,13]]);
+  f.session.close();
+});

@@ -254,7 +254,7 @@ function connect(importing=false){
   disconnect();
   if(!runtime||!requested)return;
   const own={ink:createNativeLayout(project,pages.windowRange)};
-  if(importing)own.loading=firstRender(project.name,t);
+  if(importing)own.loading=firstRender(project.name,t,m.source);
   function failed(reason){
     if(native!==own)return;
     own.loading?.close();
@@ -335,7 +335,7 @@ function connect(importing=false){
     }catch(error){if(!frame.intermediate&&frame.isCurrent())failed(error);}
   }
   own.session=createNativeSession({...runtime,attachedSnapshot:project.attachedSnapshot,language:zh?'zh':'en',onPrefix:receivePrefix,onFrame:received,onIntermediate:received,onWarm:received,onPrepare:own.ink.prime,
-    onProgress:page=>own.loading?.update(1,page),
+    onProgress:(page,line)=>own.loading?.typesetting(page,line),
     onError:failed,onStatus:status=>{
       if(status==='unavailable'||status==='updating'||status==='error')own.loading?.close();
       if(native===own&&status==='declined'){requested=false;disconnect();render();}

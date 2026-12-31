@@ -749,10 +749,43 @@ diff --git a/crates/rtex-core/src/document/tests.rs b/crates/rtex-core/src/docum
 diff --git a/tex/rtex-capture.lua b/tex/rtex-capture.lua
 --- a/tex/rtex-capture.lua
 +++ b/tex/rtex-capture.lua
-@@ -500,6 +500,36 @@
+@@ -269,6 +269,31 @@
+ local function unit_close()
+   local u = C.cur
+   if not u then return end
+   u.end_line = tex.inputlineno
++  -- Only the first load requests source progress. No previews or page
++  -- copies are needed, and a missing progress file cannot fail TeX.
++  if C.report_progress == nil then
++    local dir = os.getenv("RTEX_CAPTURE_DIR") or os.getenv("TEXMF_OUTPUT_DIRECTORY") or "."
++    local request = io.open(dir .. "/folio-line.request", "r")
++    C.report_progress = false
++    if request then
++      local main = request:read("*a")
++      request:close()
++      C.report_progress = function(page)
++        local file = (status.filename or ""):gsub("\\", "/"):gsub("^%./", "")
++        if file == main or file:sub(-#main-1) == "/" .. main then
++          C.main_line = math.max(C.main_line or 0, tex.inputlineno or 0)
++        end
++        if page == C.last_page and (C.main_line or 0) < (C.last_line or 0) + 16 then return end
++        local out = io.open(dir .. "/folio-line.progress", "w")
++        if out then
++          out:write(page, " ", C.main_line or 0, "\n")
++          out:close()
++          C.last_page, C.last_line = page, C.main_line or 0
++        end
++      end
++    end
++  end
++  if C.report_progress then pcall(C.report_progress, C.page) end
+   -- counters the unit advanced (values at its end that differ from its start): the session
+   -- compares them with what a fast compile of the unit advances
+@@ -500,6 +525,37 @@
    local pf = assert(io.open(out_path(string.format("%s.rtex-page%d.bin", C.jobname, C.page)), "wb"))
    pf:write(bytes)
    pf:close()
++  if C.report_progress then pcall(C.report_progress, C.page) end
 +  -- Read once per body, after a warm standby is released.
 +  if C.page == 1 then
 +    C.preview_pages = {}
@@ -789,10 +822,11 @@ diff --git a/tex/rtex-capture.lua b/tex/rtex-capture.lua
 diff --git a/crates/rtex-core/src/ffi.rs b/crates/rtex-core/src/ffi.rs
 --- a/crates/rtex-core/src/ffi.rs
 +++ b/crates/rtex-core/src/ffi.rs
-@@ -264,6 +264,9 @@
+@@ -264,6 +264,10 @@
          Event::EngineState { .. } => (4, vec![]),
          Event::BackgroundScheduled { .. } => (5, vec![]),
          Event::PdfExported { .. } => (6, vec![]),
++        Event::TypesetProgress { .. } => (8, vec![]),
 +        Event::PagePreview { pages_changed, .. } => {
 +            (7, pages_changed.iter().map(|p| p.dl.to_binary()).collect())
 +        }
@@ -802,10 +836,15 @@ diff --git a/crates/rtex-core/src/ffi.rs b/crates/rtex-core/src/ffi.rs
 diff --git a/crates/rtex-core/src/session/events.rs b/crates/rtex-core/src/session/events.rs
 --- a/crates/rtex-core/src/session/events.rs
 +++ b/crates/rtex-core/src/session/events.rs
-@@ -98,6 +98,11 @@
+@@ -98,6 +98,16 @@
          diagnostics: Vec<Diagnostic>,
          timing: Timing,
      },
++    TypesetProgress {
++        source_revision: Revision,
++        page: usize,
++        line: usize,
++    },
 +    PagePreview {
 +        source_revision: Revision,
 +        pages_changed: Vec<PageUpdate>,
@@ -948,7 +987,7 @@ diff --git a/crates/rtex-core/src/session/passes.rs b/crates/rtex-core/src/sessi
 diff --git a/crates/rtex-core/src/session/pass_deliver.rs b/crates/rtex-core/src/session/pass_deliver.rs
 --- a/crates/rtex-core/src/session/pass_deliver.rs
 +++ b/crates/rtex-core/src/session/pass_deliver.rs
-@@ -452,3 +452,151 @@
+@@ -452,3 +452,194 @@
          }
      }
  }
@@ -985,7 +1024,50 @@ diff --git a/crates/rtex-core/src/session/pass_deliver.rs b/crates/rtex-core/src
 +                .map(|placement| placement.page as usize);
 +            (old.pages.len(), page)
 +        };
-+        if count == 0 || fs::create_dir_all(dir).is_err() {
++        if count == 0 {
++            // First load has no prior page count. Sample the small progress
++            // record instead of generating speculative display lists.
++            let marker = dir.join("folio-line.request");
++            let path = dir.join("folio-line.progress");
++            if fs::create_dir_all(dir).is_err()
++                || fs::write(&path, "").is_err()
++                || fs::write(&marker, self.s.cfg.main_file.replace('\\', "/")).is_err()
++            {
++                return run();
++            }
++            return std::thread::scope(|scope| {
++                let (tx, rx) = std::sync::mpsc::channel::<()>();
++                scope.spawn(|| {
++                    let rx = rx;
++                    let mut last = (0, 0);
++                    loop {
++                        let finished = rx.recv_timeout(Duration::from_millis(80))
++                            == Err(std::sync::mpsc::RecvTimeoutError::Disconnected);
++                        if self.rev != self.s.source_revision.load(Ordering::SeqCst) {
++                            break;
++                        }
++                        if let Ok(text) = fs::read_to_string(&path) {
++                            if let Some((p, l)) = text.strip_suffix('\n').and_then(|s| s.split_once(' ')) {
++                                if let (Ok(page), Ok(line)) = (p.parse(), l.trim_end().parse()) {
++                                    if (page, line) > last {
++                                        last = (page, line);
++                                        let _ = self.s.events.send(Event::TypesetProgress {
++                                            source_revision: self.rev, page, line,
++                                        });
++                                    }
++                                }
++                            }
++                        }
++                        if finished { break; }
++                    }
++                });
++                let result = run();
++                drop(tx);
++                let _ = fs::remove_file(marker);
++                result
++            });
++        }
++        if fs::create_dir_all(dir).is_err() {
 +            return run();
 +        }
 +        let mut checkpoints = vec![1];

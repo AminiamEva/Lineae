@@ -154,6 +154,11 @@ try{
   assert.match(await page.locator('.folio-loading').innerText(),/Math\.tex/);
   await page.evaluate(()=>{
     const drawing=document.querySelector('.folio-loading li:last-child small');
+    const typesetting=document.querySelector('.folio-loading li:nth-child(2) small');
+    window.sourceProgress=[];
+    new MutationObserver(records=>{
+      for(const record of records)for(const node of record.addedNodes)sourceProgress.push(node.textContent);
+    }).observe(typesetting,{childList:true});
     window.drawProgress=[];
     new MutationObserver(()=>drawProgress.push(drawing.textContent))
       .observe(drawing,{childList:true});
@@ -161,6 +166,8 @@ try{
   });
   await ready();
   assert.equal(await page.locator('.folio-loading').count(),0);
+  const lines=await page.evaluate(()=>sourceProgress);
+  assert.ok(lines.some(value=>value.includes(' / '+source.split('\n').length)),JSON.stringify(lines));
   const progress=await page.evaluate(()=>drawProgress);
   assert.ok(progress.some(value=>/\d+ \/ [1-9]\d*/.test(value)),JSON.stringify(progress));
   const script=await page.evaluate(()=>{
