@@ -96,11 +96,9 @@ function splitRow(entry,read){
 
 // Reuse the shipping two-key picker. Its field is in the canvas overlay,
 // so scope the picker to this field, not the first equation on the page.
-async function delimiters(field,rightFirst,read){
+export async function pickDelimiters(field,rightFirst=false){
   const selection=structuredClone(field.selection);
   const [from,to]=selection.ranges[0];
-  const source=read(from,to);
-  if(source===null)return;
   if(from!==to)field.position=to;
   const value=field.value,at=field.position;
   const pair=await readDelimiterPair(null,rightFirst,{querySelector:()=>field});
@@ -108,6 +106,14 @@ async function delimiters(field,rightFirst,read){
   // The picker lets navigation and other editing shortcuts through.
   if(field.value!==value||field.position!==at||!field.selectionIsCollapsed)return;
   field.selection=selection;
+  return pair;
+}
+
+async function delimiters(field,rightFirst,read){
+  const [from,to]=field.selection.ranges[0];
+  const source=read(from,to);
+  if(source===null)return;
+  const pair=await pickDelimiters(field,rightFirst);
   if(pair)insert(field,wrapMathWithDelimiters(pair,source===slots?'':source));
 }
 

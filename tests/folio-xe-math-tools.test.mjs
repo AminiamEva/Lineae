@@ -51,3 +51,19 @@ test('a style uses already supplied packages and shifts the formula and selectio
   inherited.doc.inherited.loaded.add('mathtools');
   assert.equal(packageEdit(inherited,['pmatrix'],matrix,op),op);
 });
+
+test('custom matrix fences keep cells and neighbouring control words intact',()=>{
+  for(const bad of [tex`\right)x\left[`,tex`\left(x`,tex`\left[a+\rightfoo)`])
+    assert.equal(completeSelection(bad,0,bad.length),false);
+  const m=tex`\begin{bmatrix}a & b\\ c & d\end{bmatrix}`;
+  const bare=m.replaceAll('bmatrix','matrix');
+  assert.equal(styledMath('A+'+m+'x','matrix',['(','|']),'A+\\left( '+bare+' \\right\\vert x');
+  const custom=styledMath(m,'matrix',['[',')']);
+  assert.equal(styledMath(custom,'matrix',['{','.']),styledMath(m,'matrix',['{','.']));
+  assert.equal(styledMath(custom,'matrix','pmatrix'),m.replaceAll('bmatrix','pmatrix'));
+  assert.equal(styledMath('p+\\left( a+'+m+' \\right)','matrix','matrix'),'p+\\left( a+'+bare+' \\right)');
+  for(const invalid of [['\\input','}'],['['],['{','\\alpha']])
+    assert.equal(styledMath(m,'matrix',invalid),undefined);
+  for(const input of [m+m,m.replace('a ',m),'%'+m])
+    assert.equal(styledMath(input,'matrix',['.','}']),undefined);
+});

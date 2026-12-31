@@ -128,6 +128,7 @@ export function installContext({stack,paper,pages,pick,select,read,transact,acti
       item('editMath','Edit formula','编辑公式',()=>edit());
       item('fraction','Fraction','分数',()=>edit('frac'));
       item('root','Square root','根式',()=>edit('sqrt'));
+      if(m.xe)item('display-style','Toggle display style','切换公式显示样式',()=>edit('toggleDisplayStyle'));
       if(!formulas.matrixMenu?.(formula,{item,message})&&onField&&formulas.inArray){
         item('addRow','Add matrix row','添加矩阵行');
         item('addColumn','Add matrix column','添加矩阵列');

@@ -6,7 +6,7 @@ import {tokenPatch,balanced,mappedRange} from './math-source.mjs';
 import {retainFields} from './rebase.mjs';
 import {clearEmptyScripts,splitRows} from '../src/editor/math-navigation.mjs';
 import {createPalette} from './math-palette.mjs';
-import {mathKey,runMath,arrayAt,markMath,finishScript,templates} from './math-commands.mjs';
+import {mathKey,runMath,arrayAt,pickDelimiters,markMath,finishScript,templates} from './math-commands.mjs';
 import {mathSymbols} from '../latex/math-symbols.mjs';
 import {group,trivia,delimiters} from '../latex/tblr.mjs';
 import {createFormulaField,installMathFieldStyle,setFormulaProfile} from '../src/editor/math-field-style.js';
@@ -1004,6 +1004,10 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
       const entry=entries.get(node.from);
       if(!entry)return false;
       const latex=active===entry?editedBody(host,entry):entry.latex;
+      if(latex)item('copyMath','Copy LaTeX','复制 LaTeX',async()=>{
+        try{await navigator.clipboard.writeText(latex);}
+        catch{message(t('Clipboard unavailable.','无法访问剪贴板。'));}
+      });
       const name=latex&&matrixName(latex);
       if(!name)return false;
       const target=currentTarget(entry,latex);
@@ -1023,9 +1027,10 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
       item('addRow','Add matrix row','添加矩阵行',()=>add('addRow'));
       item('addColumn','Add matrix column','添加矩阵列',()=>add('addColumn'));
       for(const env of matrixNames)item('matrix-'+env,env,env,()=>applyStyle(target,'matrix',env),name===env);
-      item('copyMath','Copy LaTeX','复制 LaTeX',async()=>{
-        try{await navigator.clipboard.writeText(latex);}
-        catch{message(t('Clipboard unavailable.','无法访问剪贴板。'));}
+      item('matrix-custom','Custom delimiters…','自定义左右括号…',async()=>{
+        if(active!==entry&&!api.edit(node))return;
+        const pair=await pickDelimiters(entry.field);
+        if(pair&&active===entry)applyStyle(target,'matrix',pair);
       });
       return true;
     },

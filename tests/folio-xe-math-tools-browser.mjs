@@ -81,6 +81,18 @@ try{
   await reset(matrix,true);
   await page.evaluate(()=>menu()['matrix-bmatrix']());
   assert.equal((await commit()).body,matrix.replaceAll('pmatrix','bmatrix'));
+  await reset('x+y',true);
+  assert.equal(await page.evaluate(()=>typeof menu().copyMath),'function');
+  for(const whole of [true,false]){
+    await reset(matrix,whole);
+    const delimiters=()=>page.evaluate(()=>{window.pick=menu()['matrix-custom']();});
+    await delimiters();
+    await page.keyboard.press('Escape');await page.evaluate(()=>pick);
+    assert.equal(await commit(),undefined);
+    await reset(matrix,whole);await delimiters();
+    await page.keyboard.type('[)');await page.evaluate(()=>pick);
+    assert.equal((await commit()).body,'\\left[ '+matrix.replaceAll('pmatrix','matrix')+' \\right)');
+  }
   await reset(matrix,true);await page.evaluate(()=>menu().addRow());
   assert.equal(await page.evaluate(()=>field._mathfield.model.root.body[1].rowCount),3);
   await reset(matrix,true);await page.evaluate(()=>menu().addColumn());

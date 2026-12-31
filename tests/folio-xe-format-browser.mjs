@@ -31,7 +31,9 @@ const bmat=base.replaceAll('pmatrix','bmatrix');
 const selectedMatrix=base.replace('x+y','\\begin{pmatrix}x+y\\end{pmatrix}');
 const formulaPaste=base.replace('Target','$x+y$');
 const mixedPaste=base.replace('Target','Last $x$');
-const allowed=new Set([base,formulaPaste,mixedPaste,styled,merged,pasted,plain,indented,bold,italic,boxed,colored,bmat,selectedMatrix].flatMap(t=>[t,xeProbe(t)]));
+const displayStyle=base.replace('x+y','\\displaystyle x+y');
+const custom=base.replace('\\begin{pmatrix}','\\left[ \\begin{matrix}').replace('\\end{pmatrix}','\\end{matrix} \\right)');
+const allowed=new Set([base,displayStyle,custom,formulaPaste,mixedPaste,styled,merged,pasted,plain,indented,bold,italic,boxed,colored,bmat,selectedMatrix].flatMap(t=>[t,xeProbe(t)]));
 const host=createXeHost({trust:job=>job.source===base});
 const server=spawn(process.execPath,['scripts/serve.mjs','apps/web','0'],{windowsHide:true,stdio:['ignore','pipe','inherit']});
 let browser;
@@ -164,12 +166,22 @@ try{
   await bar.getByRole('button',{name:'red',exact:true}).click();
   await page.keyboard.press('Control+Shift+j');await wait(colored);
   await action('undo');await wait(base);
-  const rect=await f.evaluate(()=>{
-    const n=folio.layout.objects.find(c=>folio.model.source.startsWith('$\\begin{pmatrix}',c.from));
-    return document.querySelector('math-field[data-from="'+n.from+'"]').getBoundingClientRect().toJSON();
-  });
-  await page.mouse.click(rect.x+rect.width/2,rect.y+rect.height/2,{button:'right'});
-  await f.locator('#folio-context [data-action="matrix-bmatrix"]').click();
+  const mathMenu=async(prefix,command)=>{
+    const rect=await f.evaluate(prefix=>{
+      const n=folio.layout.objects.find(c=>folio.model.source.startsWith(prefix,c.from));
+      return document.querySelector('math-field[data-from="'+n.from+'"]').getBoundingClientRect().toJSON();
+    },prefix);
+    await page.mouse.click(rect.x+rect.width/2,rect.y+rect.height/2,{button:'right'});
+    await f.locator('#folio-context [data-action="'+command+'"]').click({timeout:5000});
+  };
+  await mathMenu('$x+y$','display-style');
+  await page.keyboard.press('Control+Shift+j');await wait(displayStyle);
+  await action('undo');await wait(base);
+  await mathMenu('$\\begin{pmatrix}','matrix-custom');
+  await page.keyboard.type('[)');
+  await page.keyboard.press('Control+Shift+j');await wait(custom);
+  await action('undo');await wait(base);
+  await mathMenu('$\\begin{pmatrix}','matrix-bmatrix');
   await wait(bmat);
   await action('undo');await wait(base);
   assert.deepEqual(errors,[]);

@@ -2293,6 +2293,10 @@ is explicit. There is no JS layout or Draft switch in this mode.
   same document preserves its dimensions and crop and reuses the asset.
   Plain-text paste must never interpret clipboard text as a TeX command.
   Check undo and redo against the exact source and selection.
+- Right-click a Xe formula to copy its LaTeX or toggle display style.
+  On one unambiguous matrix, choose custom delimiters and type the
+  two sides with the same inline picker as the delimiter shortcut.
+  Escape cancels. Preserve the cells, neighboring terms and undo history.
 - Shift+Enter in prose and Enter in a simple table cell leave a writable
   blank line. Take its baseline from the verified native endpoints or the
   observation between consecutive breaks. End stays before the break.

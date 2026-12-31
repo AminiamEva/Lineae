@@ -6,6 +6,7 @@ import {LATEX_COLOR_SWATCHES} from '../src/ui/color-palette.js';
 import {documentOpening} from '../latex/source-structure.mjs';
 import {amsmathProviders,packageDeclarations} from '../latex/packages.mjs';
 import {balanced} from './math-source.mjs';
+import {parseDelimiterPair,wrapMathWithDelimiters} from '../latex/delimiters.mjs';
 
 export const matrixNames=['matrix','pmatrix','bmatrix','Bmatrix','vmatrix','Vmatrix','smallmatrix'];
 export const mathEnvironments=new Set([...matrixNames,'cases','aligned','gathered']);
@@ -36,15 +37,40 @@ export function completeSelection(latex,from,to){
   if(!part.trim()||!balanced(part)||/\\(?:label|tag|notag|nonumber|placeholder)\b/.test(part))return false;
   // The shared completeness check, like MathLive, accepts xcolor's
   // projected argument form. Keep all splice offsets in authored TeX.
-  const display=liveColors(part),inContext=latex.slice(0,from)+display+latex.slice(to);
+  // TeX pairs \left and \right independently of their glyphs ([a,b),
+  // one-sided cases). Only normalize complete, known pairs for validation.
+  let depth=0,invalid=false;
+  const display=liveColors(part).replace(/\\(left|right)\s*(\\[A-Za-z]+|\\.|[()[\].|])/g,(token,side,sign)=>{
+    if(!parseDelimiterPair(sign+' .'))return token;
+    depth+=side==='left'?1:-1;
+    if(depth<0)invalid=true;
+    return '\\'+side+'.';
+  });
+  if(invalid||depth)return false;
+  const inContext=latex.slice(0,from)+display+latex.slice(to);
   return isCompleteMathSelection(inContext,from+display.length-display.trimStart().length,from+display.trimEnd().length);
 }
 
 export function styledMath(latex,key,value){
   if(!completeSelection(latex,0,latex.length))return;
   if(key==='matrix'){
-    if(!matrixNames.includes(value)||!matrixName(latex))return;
-    return switchMatrixEnv(latex,value);
+    if(!matrixName(latex))return;
+    const pair=Array.isArray(value)&&value.length===2&&parseDelimiterPair(value.join(' '));
+    if(!pair&&!matrixNames.includes(value))return;
+    const next=switchMatrixEnv(latex,pair?'matrix':value);
+    const [open,close]=next.matchAll(matrices);
+    let head=next.slice(0,open.index),tail=next.slice(close.index+close[0].length);
+    const body=next.slice(head.length,next.length-tail.length);
+    // Replacing a pair created by the picker must not stack another pair.
+    // Leave enclosing expressions and unknown delimiters untouched.
+    const left=/\\left(\\[A-Za-z]+|\\.|.) $/.exec(head),right=/^ \\right(\\[A-Za-z]+|\\.|.)/.exec(tail);
+    if(left&&right&&parseDelimiterPair(left[1]+' '+right[1])){
+      head=head.slice(0,left.index);
+      tail=tail.slice(right[0].length);
+    }
+    const result=pair?wrapMathWithDelimiters(pair,body):body;
+    const space=/\\[a-zA-Z]+$/.test(result)&&/^[a-zA-Z]/.test(tail)?' ':'';
+    return head+result+space+tail;
   }
   const piece=latex.trim();
   let replacement;
