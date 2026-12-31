@@ -1,7 +1,7 @@
 import {literalTitleValue,nativeTitleSource,writeNativeTitleField} from '../latex/document-metadata.mjs';
 import {headingAt,shortTitleInput} from '../latex/headings.mjs';
 import {caret,escapeText,inside} from './model.mjs';
-import {sourceStructure} from '../latex/source-structure.mjs';
+import {sourceStructure,skipTrivia} from '../latex/source-structure.mjs';
 import {labelCommandAt} from '../latex/caption-model.mjs';
 import {labelTaken} from './prose.mjs';
 import {listFormatEdit} from './lists.mjs';
@@ -9,7 +9,7 @@ import {listFormatEdit} from './lists.mjs';
 const titles={
   title:['Title','标题'],author:['Author','作者'],date:['Date','日期'],short:['Short title','短标题'],
   outline:['Outline','大纲'],desc:['Term','术语'],'•':['Bullet marker','项目符号'],
-  equationLabel:['Equation label','公式标签'],
+  equationLabel:['Equation label','公式标签'],headingLabel:['Heading label','标题标签'],
 };
 
 function changed(m,edit){
@@ -41,6 +41,30 @@ export function fieldDraft(m,key,at=m.selection.head){
     const initial=literalTitleValue(short.startsWith('{')&&short.endsWith('}')&&/[[\]]/.test(short)?short.slice(1,-1):short);
     if(initial==null)return;
     return {initial,apply:text=>changed(m,{from,to,insert:text?'['+shortTitleInput(escapeText(text))+']':''})};
+  }
+  if(key==='headingLabel'){
+    if(block?.type!=='heading'||block.starred)return;
+    const h=headingAt(s,block.from,block.level===5?'subparagraph':'paragraph');
+    if(!h||h.star||block.to!==h.titleFrom+h.title.length+1)return;
+    const tokens=[...sourceStructure(h.title)].filter(t=>t.value==='\\label');
+    // An embedded label inside a macro may name a different object.
+    if(tokens.length>1||tokens.length&&(!tokens[0].topLevel||h.label!=null))return;
+    const at=tokens.length?h.titleFrom+tokens[0].index:skipTrivia(s,block.to);
+    const old=labelCommandAt(s,at);
+    if(tokens.length&&(!old||old.to>=block.to))return;
+    if(!tokens.length&&(old?old.to!==h.end:h.label!=null))return;
+    if(!tokens.length&&old&&labelCommandAt(s,skipTrivia(s,old.to)))return;
+    if(old&&!/^[\p{L}\p{N}._:+/,-]+$/u.test(old.value))return;
+    return {initial:old?.value??'',apply:text=>{
+      if(!text){
+        if(!old||old.source.includes('%'))return;
+        if(/\\[a-zA-Z@]+$/.test(s.slice(0,old.from))&&/^[\p{L}@ ]/u.test(s.slice(old.to)))return;
+        return changed(m,{from:old.from,to:old.to,insert:''});
+      }
+      if(!/^[\p{L}\p{N}._:+/,-]+$/u.test(text)||labelTaken(m,text,old?.from))return;
+      const range=old?.argRange??{from:block.to,to:block.to};
+      return changed(m,{...range,insert:old?text:'\\label{'+text+'}'});
+    }};
   }
   if(key==='equationLabel'){
     if(block?.type!=='math'||!s.startsWith('\\begin{equation}',block.from))return;
@@ -94,8 +118,9 @@ export function editRibbonField(key,at,{m,t,transact,focusPaper,protectedText}){
     if(m.revision!==revision||m.selection!==selection||!draft.options&&input.value===draft.initial&&key!=='•')return dialog.close();
     const op=draft.apply(input.value);
     if(!op){
-      error.textContent=key==='equationLabel'&&labelTaken(m,input.value)?t('This label is already in use.','此标签已被使用。'):
-        key==='equationLabel'?t('Enter one key without spaces.','请输入一个不含空格的键。'):
+      const label=key==='equationLabel'||key==='headingLabel';
+      error.textContent=label&&labelTaken(m,input.value)?t('This label is already in use.','此标签已被使用。'):
+        label?t('Enter one key without spaces.','请输入一个不含空格的键。'):
         t('Use plain text or edit in Source.','请使用纯文本，或在源码中编辑。');
       error.hidden=false;return;
     }

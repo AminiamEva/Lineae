@@ -40,8 +40,26 @@ export async function xePage(api,page){
     const [a,b,c,d,l,t]=tf;
     const x=l+Math.min(0,a)+Math.min(0,c),y=t+Math.max(0,b)+Math.max(0,d);
     const width=Math.abs(a)+Math.abs(c),up=Math.abs(b)+Math.abs(d);
-    const g={image:true,x,y,width,up,down:0,invalid:!axial(tf)||!s.fill||!!obscured(x,y-up,width,up)};
-    if(b||c||a<0||d>0)g.orientation=[a,b,c,d].map(Math.sign).join();
+    // A rotation (including reflection) has perpendicular axes. Skew
+    // transforms remain protected, even with the same outer dimensions.
+    const skew=Math.abs(a*c+b*d)>Number.EPSILON*8*Math.hypot(a,b)*Math.hypot(c,d);
+    const g={image:true,x,y,width,up,down:0,invalid:skew||!Number.isFinite(a*d-b*c)||a*d===b*c||!s.fill||!!s.hidden||!!s.mask};
+    // graphicx implements trim + clip as an axis-aligned path in the
+    // image's local coordinates. Only the visible intersection is a hit.
+    if(s.clip&&!g.invalid){
+      const visible=Util.intersect([x,y-up,x+width,y],s.clip);
+      if(!visible||visible[2]<=visible[0]||visible[3]<=visible[1])g.invalid=true;
+      else{
+        g.unclipped=[x,y,width,up];
+        g.x=visible[0];g.y=visible[3];
+        g.width=visible[2]-g.x;g.up=g.y-visible[1];
+      }
+    }
+    if(b||c||a<0||d>0)g.orientation=[a,b,c,d].join();
+    // Express both image axes and their common origin relative to the
+    // visible box. Scaling a page then needs no new inverse transform.
+    if(!g.invalid&&!axial(tf))g.axes=[a/g.width,b/g.up,c/g.width,d/g.up,
+      (l-g.x)/g.width,(t-g.y+g.up)/g.up];
     ink.push(g);
   }
   const move=(x,y)=>{
@@ -190,6 +208,7 @@ export function bindXePage(clean,probe){
   return clean.ink.every((g,i)=>{
     const p=probe.ink[i];
     const tolerance=.002+(g.em??0)/1000;
+    if(!!g.unclipped!==!!p.unclipped||g.unclipped?.some((value,j)=>!(Math.abs(value-p.unclipped[j])<=tolerance)))return false;
     return !!g.invalid===!!p.invalid&&g.text===p.text&&g.font===p.font&&g.image===p.image&&g.orientation===p.orientation&&g.em===p.em&&
       g.width===p.width&&Object.is(g.up,p.up)&&Object.is(g.down,p.down)&&
       Math.abs(p.y-g.y)<=tolerance&&(

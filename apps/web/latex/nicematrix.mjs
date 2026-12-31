@@ -220,7 +220,7 @@ function projectBlocks(table,colors){
   return blocks;
 }
 
-function niceTable(source,definitions,colors){
+export function niceTable(source,definitions,colors){
   const wrapped=/^\s*(\\\[|\$\$)/.exec(source);
   const from=trivia(source,wrapped?.[0].length??0);
   const begin=/^\\begin\{([^{}]+)\}/.exec(source.slice(from));

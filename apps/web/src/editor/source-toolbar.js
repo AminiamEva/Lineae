@@ -1,3 +1,4 @@
+import { openColorPalette } from '../ui/color-palette.js';
 import { ribbonFlyoutFor } from '../ui/ribbon-groups.js';
 import { folioControl } from '../ui/folio-ribbon.mjs';
 import { openTableSizePicker } from '../ui/table-size-picker.js';
@@ -23,9 +24,10 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
   const ownerOf = control => Object.entries(groups).find(([,panel]) =>
     panel.contains(control) || ribbonFlyoutFor(panel)?.contains(control));
   function reflect(control,action) {
+    if(action?.checked!=null)control.checked=action.checked;
     const value=action?.displayValue;
     if(value==null||control.value===value)return;
-    if(action.key==='fontSize'&&value&&![...control.options].some(o=>o.value===value)){
+    if((action.key==='fontSize'||action.key==='fontFamily')&&value&&![...control.options].some(o=>o.value===value)){
       const option=new Option(value,value);
       option.dataset.betaSize='';
       control.append(option);
@@ -42,6 +44,7 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
     if (!state && parked.size) {
       for (const [control,previous] of parked) {
         control.disabled = previous.disabled;
+        if(previous.checked!=null)control.checked=previous.checked;
         if (previous.pressed===null) control.removeAttribute('aria-pressed');
         else control.setAttribute('aria-pressed',previous.pressed);
         if (previous.unavailable) control.dataset.sourceUnavailable = 'true';
@@ -65,7 +68,7 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
           // The source workspace is only a save mirror. Its command set and
           // selection must never be used for the foreground paper.
           if (!parked.has(control)) {
-            parked.set(control,{disabled:control.disabled,pressed:control.getAttribute('aria-pressed'),
+            parked.set(control,{disabled:control.disabled,checked:control.type==='checkbox'?control.checked:null,pressed:control.getAttribute('aria-pressed'),
               unavailable:control.dataset.sourceUnavailable,hidden:control.hidden,
               value:control.matches('select,input')?control.value:null});
             delete control.dataset.sourceUnavailable;
@@ -99,12 +102,13 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
   document.addEventListener('change',event=>{
     const folio=getFolio?.();
     if(!folio?.active||!parked.has(event.target))return;
+    const control=event.target,group=ownerOf(control)?.[0];
+    const action=folioControl(group,control,refs,folio.state);
+    if(action?.key==='host'&&!folio.state.composing)return;
     // Local column options keep their value until Apply. A live field
     // belongs exclusively to the foreground editor, even on rejection.
     event.stopImmediatePropagation();
-    const control=event.target,group=ownerOf(control)?.[0];
-    const action=folioControl(group,control,refs,folio.state);
-    if(action?.key!=='pageSetup'&&action?.key!=='fontSize')return;
+    if(!['pageSetup','fontSize','fontFamily','spaceBefore','spaceAfter','fitTable','tableSetting'].includes(action?.key))return;
     if(!control.disabled&&!action.disabled&&!folio.state.composing)folio.command(action.key,action.value);
     queueMicrotask(()=>{
       if(folio.active)reflect(control,folioControl(group,control,refs,folio.state));
@@ -117,14 +121,32 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
     if (!owner) return;
     const folio=getFolio?.();
     if (folio?.active) {
+      const action=folioControl(owner[0],control,refs,folio.state);
+      if(action?.key==='host'&&!control.disabled&&!folio.state.composing)return;
+      if(action?.key==='module'&&!control.disabled&&!folio.state.composing&&folio.finish())return;
       event.preventDefault(); event.stopImmediatePropagation();
       if (folio.state.composing) return;
-      const action=folioControl(owner[0],control,refs,folio.state);
       if (!action||control.disabled||action.disabled) return;
-      if (action.key==='leave') void folio.leave().then(ok=>{if(ok)control.click();});
+      if(action.key==='formatPainter')folio.command(action.key,event.detail>1);
+      else if(action.key==='textColor'||action.key==='highlight'){
+        const highlight=action.key==='highlight';
+        const snapshot=folio.state,target=folio.command('editTarget');
+        const apply=value=>{
+          if(folio.active&&target?.current())folio.command(action.key,value);
+        };
+        openColorPalette({anchor:control,value:snapshot[action.key],allowAuto:true,
+          ...(highlight?{autoLabel:['无突出显示','No highlight'],autoTitle:['移除突出显示','Remove highlight']}:{}),
+          onPick:hex=>apply(hex),onAuto:()=>apply('auto')});
+      }
+      else if (action.key==='leave') void folio.leave().then(ok=>{if(ok)control.click();});
+      else if(action.key==='ruleWidth'){
+        refs.tableRuleWidth.focus();
+        try{refs.tableRuleWidth.showPicker?.();}catch{/* Keyboard focus still works. */}
+      }
       else if (action.key==='table') {
+        const target=folio.command('editTarget');
         openTableSizePicker({currentTarget:control,detail:event.detail},null,
-          (rows,cols)=>folio.command('table',{rows,cols}));
+          (rows,cols)=>target?.current()&&folio.command('table',{rows,cols}));
       }
       else folio.command(action.key,action.value);
       return;

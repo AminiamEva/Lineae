@@ -1,3 +1,7 @@
+import {parseTblr} from '../latex/tblr.mjs';
+import {niceTable} from '../latex/nicematrix.mjs';
+import {unwrapParagraphWrappers} from '../latex/paragraph-style.mjs';
+import {parseImageBlock,rasterDrawingRanges} from '../latex/images.mjs';
 import {referenceAt as readReference} from '../latex/reference-commands.mjs';
 import {packageDeclarations,readOptionList} from '../latex/packages.mjs';
 import {colorText,fontGroup,fragmentSizes,namedColors,packageText,resetStyle,runStyles} from './package-text.mjs';
@@ -5,6 +9,7 @@ import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mj
 import {declarations} from './declarations.mjs';
 import {proseStart,textArguments,candidateProse} from './prose-signatures.mjs';
 import {readLabelDefinition} from './list-formats.mjs';
+import {tableStyleParts} from '../latex/table-styles.mjs';
 import {documentOpening,groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
 import {mathSpan} from '../latex/math-delimiters.mjs';
 import {textCommands} from '../latex/inline.mjs';
@@ -298,7 +303,33 @@ function opaqueCall(s,from,to){
   return raw(from,to);
 }
 
-function scan(s,start=0,end=s.length,profile){
+
+export function gridStyle(source,profile){
+  const parts=tableStyleParts(source);
+  if(parts&&profile?.shadowed?.size){
+    for(const token of source.slice(0,parts.from).matchAll(/\\([A-Za-z@]+)/g))
+      if(profile.shadowed.has(token[1]))return;
+  }
+  return parts;
+}
+
+// A styled grid still has a single editable tabular. Resolve only complete,
+// known JS table wrappers, preserving absolute offsets into the original file.
+export const continuationScope='{\\def\\LTcaptype{}\\stepcounter{LT@tables}';
+function styledGrid(s,from,to,profile){
+  if(s.startsWith(continuationScope+'\\begin{longtable}',from)&&s.endsWith('\\end{longtable}}',to)){
+    const [env,other]=scan(s,from+continuationScope.length,to-1,profile,false);
+    if(!other&&env?.name==='longtable'&&env.closed&&env.to===to-1)
+      return {...env,from,to,scoped:true};
+  }
+  const parts=gridStyle(s.slice(from,to),profile);
+  if(!parts?.layers.size)return;
+  const [env,other]=scan(s,from+parts.from,from+parts.to,profile,false);
+  if(!other&&env?.type==='environment'&&env.name==='tabular'&&env.closed&&env.to===from+parts.to)
+    return {...env,from,to,tableAttrs:parts.attrs};
+}
+
+function scan(s,start=0,end=s.length,profile,allowTableStyles=true){
   const pattern=/\\(begin|end)[ \t]*\{([^{}\r\n]+)\}|\\([A-Za-z@]+|[\s\S])|%[^\r\n]*(?:\r\n?|\n)?[ \t]*|\$\$|\$|[{}&~]|[ \t\r\n]+|[^\\%$\s{}&~]+|./gu;
   const root={tokens:[]},stack=[root];
   let match;
@@ -348,8 +379,18 @@ function scan(s,start=0,end=s.length,profile){
       const close=groupEnd(s,from);
       token=close<0?raw(from,end):{type:'group',from,to:close};
       if(close===from+3&&s[from+1]==='*')token={type:'literal',from,to:close,text:'*'};
-      else if(close>0)token=fontGroup(s,from,close,profile)??token;
-      if(profile?.xe&&close>0&&token.type==='group'){
+      else if(close>0){
+        if(profile?.xe&&allowTableStyles&&close<=end)
+          token=styledGrid(s,from,close,profile)??token;
+        if(token.type==='group')token=fontGroup(s,from,close,profile)??token;
+      }
+      if(profile?.xe&&close>0&&token.type==='group'&&s[from+1]==='\\'){
+        const inner=unwrapParagraphWrappers(s.slice(from,close));
+        if(inner.text&&Object.keys(inner.attrs).length){
+          token.paragraph={...inner,profile};
+        }
+      }
+      if(profile?.xe&&close>0&&token.type==='group'&&!token.paragraph){
         const change=/^\{\\([a-zA-Z]+)(?:[ \t\r\n]+|\{\})/.exec(s.slice(from,close));
         const command=change?.[1];
         const mark=switches.get(command)??(sizes.has(command)?'size-command:'+command:null);
@@ -360,6 +401,12 @@ function scan(s,start=0,end=s.length,profile){
       const span=mathSpan(s,from,value);
       token=span?{type:'math',display:value==='$$'||cmd==='[',from,to:span.end,
         bodyFrom:to,bodyTo:span.end-value.length}:raw(from,end);
+    }else if(cmd==='endhead'&&parent.name==='longtable'&&profile?.xe&&!profile.shadowed?.has(cmd)){
+      token={type:'command',name:cmd,from,to};
+    }else if(cmd==='scalebox'&&profile?.xe&&allowTableStyles){
+      const scale=argument(s,to),body=scale&&argument(s,scale.to+1);
+      if(body&&body.to<end)token=styledGrid(s,from,body.to+1,profile);
+      token??=command(s,from,to,cmd,profile);
     }else if(cmd)token=command(s,from,to,cmd,profile);
     else if(value==='&')token={type:'amp',from,to};
     else if(value==='}')token=raw(from,to);
@@ -490,7 +537,7 @@ function list(s,env,depth=0,enumerates=0,itemizes=0){
       if(first>=0)finish(i);
       first=i;
     }else if(first<0&&!trivia(t)){
-      const format=ordered&&depth===0&&readLabelDefinition(s.slice(t.from,t.to));
+      const format=depth===0&&env.name!=='description'&&!t.shadowed&&readLabelDefinition(s.slice(t.from,t.to),ordered);
       if(format&&!group.format){group.format=format;group.formatFrom=t.from;continue;}
       const source=s.slice(t.from,t.to);
       if(env.profile?.xe&&!t.shadowed&&/^\\(?:setlength|addtolength)\s*\{\\(?:itemsep|parsep|topsep|partopsep)\}\s*\{[^{}]+\}$/.test(source)){
@@ -600,7 +647,7 @@ function table(s,env){
   const columns=s.slice(columnFrom,columnTo);
   const align=[],columnRanges=[],paragraphColumns=[];
   // Only rectangular grids with simple separators permit structural edits.
-  let fixedGrid=false;
+  let fixedGrid=false,headerOverride=false;
   for(let i=columnFrom;i<columnTo;){
     if(env.profile?.xe&&s[i]==='%'){
       i=skipTrivia(s,i);
@@ -640,9 +687,16 @@ function table(s,env){
     s.slice(columnRanges[j-1]?.to??columnFrom,from).trim()==='|')&&
     s.slice(columnRanges.at(-1).to,columnTo).trim()==='|';
   const rows=[],rowRanges=[],rules=[],dividers=[];
-  let cells=[],column=0,start=index+1,cellFrom=spec.to,wordEnd,hasCline=false;
+  let cells=[],column=0,start=index+1,cellFrom=spec.to,wordEnd,hasCline=false,head;
   for(let i=start;i<=tokens.length;i++){
     const token=tokens[i];
+    if(token?.name==='endhead'){
+      if(head||cells.length||i!==start||rows.length!==1)return;
+      head={from:token.from,to:token.to};
+      cellFrom=wordEnd=token.to;
+      start++;
+      continue;
+    }
     if(!cells.length&&i===start&&token&&
       (trivia(token)||token.type==='command'&&['hline','toprule','midrule','bottomrule','cline','addlinespace','noalign'].includes(token.name))){
       if(token.name==='cline')hasCline=true;
@@ -671,7 +725,8 @@ function table(s,env){
     if(cellFrom===wordEnd)cell.afterControl=true;
     if(paragraphColumns[column]&&!cell.columns&&cell.runs.length)cell.paragraphColumn=true;
     cells.push(cell);
-    if(cell.columns)fixedGrid=true;
+    if(cell.columns===1&&!rows.length)headerOverride=true;
+    else if(cell.columns)fixedGrid=true;
     column+=cell.columns??1;
     if(!amp){
       if(column>align.length||column!==align.length&&!env.profile?.xe)return;
@@ -688,10 +743,75 @@ function table(s,env){
     start=i+1;
     cellFrom=token?.to;
   }
-  if(!rows.length)return;
+  if(!rows.length||env.name==='longtable'&&(!head||rows.length<2||fixedGrid||headerOverride))return;
   return {type:'table',from:env.from,to:env.to,bodyFrom:spec.to,bodyTo:env.bodyTo,
     rows,rowRanges,hasCline,gridBars,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,
-    ...(fixedGrid?{fixedGrid:true}:{}),stretch:env.name==='tabularx'};
+    ...(env.profile?.xe&&env.name==='tabular'?{tableRange:{from:env.from,to:env.to},tableAttrs:env.tableAttrs}:{}),
+    ...(head?{fixedGrid:true,continuation:{head,scoped:!!env.scoped}}:fixedGrid?{fixedGrid:true}:headerOverride?{fixedGrid:true,headerOverride:true}:{}),stretch:env.name==='tabularx'};
+}
+
+function captionPart(s,token){
+  const children=scan(s,token.bodyFrom,token.bodyTo,token.profile);
+  return {type:'caption',from:token.from,to:token.to,...editable(s,children,token.bodyFrom)};
+}
+
+// Keep the native image and its caption individually addressable, without
+// mapping the wrapping arguments or a generated figure number as prose.
+function pictureParts(source,env){
+  if(!env.closed||env.profile?.captured?.has(env.name)||env.profile?.shadowed?.has('includegraphics'))return;
+  const wrap=env.name==='wrapfigure';
+  if(!wrap&&!(env.name==='figure'||env.name==='figure*'))return;
+  const children=env.tokens.filter(t=>t.type==='environment'&&t.name==='subfigure');
+  if(!wrap&&!children.length)return;
+  const raw=source.slice(env.from,env.to);
+  const image=parseImageBlock(raw);
+  if(wrap?!image?.attrs.wrap:image?.type!=='subfigures'||image.content.length!==children.length)return;
+  const ranges=rasterDrawingRanges(raw,image);
+  if(ranges.length!==(wrap?1:children.length))return;
+  const parts=[];
+  for(const [i,range] of ranges.entries()){
+    const group=wrap?env:children[i];
+    if(!group.closed||group.profile?.captured?.has(group.name))return;
+    const token=group.tokens.find(t=>t.type==='image'&&t.from===env.from+range.from&&t.to===env.from+range.to);
+    if(!token)return;
+    const cap=group.tokens.find(t=>t.type==='command'&&t.name==='caption');
+    const caption=cap&&captionPart(source,cap);
+    if(wrap)return [{...token,from:env.from,to:env.to,wrap:true,caption}];
+    parts.push({...token,subfigure:{from:group.from,to:group.to,groupFrom:env.from,groupTo:env.to,index:i,count:children.length}});
+    if(caption)parts.push(caption);
+  }
+  const caption=env.tokens.find(t=>t.type==='command'&&t.name==='caption');
+  if(caption)parts.push(captionPart(source,caption));
+  return parts.sort((a,b)=>a.from-b.from);
+}
+
+// These adapters own their delimiters, spans and option syntax. Import
+// only exact cell intervals. Native ink still decides which are writable.
+function packageGrid(s,env){
+  const {name,from,to,profile}=env;
+  const tblr=name==='tblr',owner=tblr?'tabularray':'nicematrix';
+  const defs=profile?.parsed;
+  if(!profile?.xe||defs?.definitions?.has(name)||!defs?.packages.some(p=>p.name===owner))return;
+  const src=s.slice(from,to),grid=tblr?parseTblr(src):niceTable(src,defs);
+  if(!grid?.rows?.length||grid.unsupported?.length||!grid.columns)return;
+  const rows=[];
+  let last=from;
+  for(const row of grid.rows){
+    if(!row.length)return;
+    const cells=[];
+    for(const cell of row){
+      const start=from+cell.from,end=from+cell.to;
+      if(start<last||end<start||end>to||cell.text!==s.slice(start,end)||cell.nested||cell.math)return;
+      const body=editable(s,scan(s,start,end,profile),start);
+      if(body.bodyTo>end)return;
+      cells.push({from:start,to:end,...body,...(cell.attrs.colspan>1||cell.attrs.rowspan>1?
+        {columns:cell.attrs.colspan,rowspan:cell.attrs.rowspan}:{})});
+      last=end;
+    }
+    rows.push(cells);
+  }
+  return {type:'table',from,to,bodyFrom:rows[0][0].from,bodyTo:last,
+    family:name,gridFrom:from,gridTo:to,rows,columns:grid.columns,align:[...grid.columns],rules:[],fixedGrid:true};
 }
 
 function environment(s,env,depth=0){
@@ -703,6 +823,11 @@ function environment(s,env,depth=0){
   }
   switch(env.name){
     case 'itemize':case 'enumerate':case 'description':return list(s,env);
+    case 'longtable':
+      if(!env.profile?.xe||env.profile.parsed?.definitions.has('longtable')||
+        env.tokens.some(t=>!trivia(t)&&/^\\(?:endfirsthead|endfoot|endlastfoot|caption|kill)\b/.test(s.slice(t.from,t.to))))return;
+      return table(s,env);
+    case 'tblr':case 'NiceTabular':case 'NiceTabularX':return packageGrid(s,env);
     case 'tabular':case 'tabularx':return table(s,env);
     case 'tabular*':return env.profile?.xe?table(s,env):undefined;
     case 'displaymath':case 'equation':case 'equation*':{
@@ -737,10 +862,9 @@ function environment(s,env,depth=0){
       let object,caption;
       for(const token of env.tokens){
         if(trivia(token)||token.type==='command'&&['label','centering'].includes(token.name))continue;
-        if(env.profile?.xe&&token.type==='prefix'&&sizes.has(token.name))continue;
+        if(env.profile?.xe&&token.type==='prefix'&&(sizes.has(token.name)||['raggedright','raggedleft'].includes(token.name)))continue;
         if(token.type==='command'&&token.name==='caption'&&!caption){
-          const children=scan(s,token.bodyFrom,token.bodyTo,token.profile);
-          caption={type:'caption',from:token.from,to:token.to,...editable(s,children,token.bodyFrom)};
+          caption=captionPart(s,token);
           continue;
         }
         if(object)return;
@@ -773,7 +897,7 @@ function translate(node,delta,seen){
 // Re-tokenise an isolated prose paragraph, including adjacent word spaces.
 // Never infer a new boundary across control sequences, comments or groups.
 export function editParagraph(doc,before,source,block,edits){
-  if(block?.type!=='paragraph'||block.wrapper||block.container||block.argument||block.from===block.to||
+  if(block?.type!=='paragraph'||block.paragraphAttrs||block.wrapper||block.container||block.argument||block.from===block.to||
      edits.some(e=>e.from<block.from||e.to>block.to)||
      block.from&&!/[\s}]/.test(before[block.from-1]))return;
   const delta=source.length-before.length,to=block.to+delta;
@@ -898,7 +1022,7 @@ export function parse(source,{xe=false,inherited}={}){
       body=scan(source,from,to,document.profile);
     }
   }
-  const blocks=paragraphs(source,body,xe);
+  const blocks=paragraphs(source,body,xe,document?.profile??inherited);
   if(!blocks.length)blocks.push({type:'paragraph',from:to,to,bodyFrom:to,bodyTo:to,runs:[]});
   const sizes=(document?document.profile:inherited)?.sizes??fragmentSizes;
   return {from,to,blocks,sizes,...(inherited&&!document?{inherited}:{})};
@@ -951,7 +1075,20 @@ function equationFields(s,env,parent){
   if(cells.length)return cells;
 }
 
-function paragraphs(source,body,xe,container,depth=0){
+function decoratedPicture(source,from,to,profile){
+  const text=source.slice(from,to);
+  if(!/^(?:\\(?:reflectbox|scalebox|colorbox|fcolorbox|fbox)\b|\{\\setlength\{\\fboxrule\})/.test(text)||
+      !text.includes('\\includegraphics')||[...text.matchAll(/\\([A-Za-z]+)/g)].some(([,name])=>profile?.shadowed?.has(name)))return;
+  const picture=parseImageBlock(text);
+  if(!picture||picture.attrs.imageSource!==text)return;
+  const ranges=rasterDrawingRanges(text,picture);
+  if(ranges.length!==1)return;
+  const start=from+ranges[0].from,stop=from+ranges[0].to;
+  const [token]=scan(source,start,stop,profile);
+  if(token?.type==='image'&&token.to===stop)return {...token,from,to,decorated:true};
+}
+
+function paragraphs(source,body,xe,profile,container,depth=0){
   const blocks=[];
   let start=0;
   function flush(end){
@@ -963,7 +1100,13 @@ function paragraphs(source,body,xe,container,depth=0){
     while(end>start&&trivia(body[end-1]))end--;
     if(start===end)return;
     const first=body[start],last=body[end-1];
-    if(first===last&&!first.args&&['image','raw'].includes(first.type)&&!referenceAt(source,first))blocks.push(first);
+    const picture=xe&&decoratedPicture(source,first.from,last.to,profile);
+    if(picture)blocks.push(picture);
+    else if(first===last&&first.paragraph){
+      const {text,from,attrs,profile}=first.paragraph;
+      const at=first.from+from,items=scan(source,at,at+text.length,profile);
+      blocks.push({type:'paragraph',from:first.from,to:first.to,paragraphAttrs:attrs,...editable(source,items,at)});
+    }else if(first===last&&!first.args&&['image','raw'].includes(first.type)&&!referenceAt(source,first))blocks.push(first);
     else{
       const block={type:'paragraph',from:first.from,to:last.to,...editable(source,body.slice(start,end),first.from)};
       if(indentation)block.indentation=indentation;
@@ -976,12 +1119,14 @@ function paragraphs(source,body,xe,container,depth=0){
       flush(i);
       if(t.type==='environment'){
         const cells=xe&&equationFields(source,t,container);
-        const object=environment(source,t);
-        if(cells)blocks.push(...cells);
+        const pictures=xe&&pictureParts(source,t);
+        const object=!pictures&&environment(source,t);
+        if(pictures)blocks.push(...pictures);
+        else if(cells)blocks.push(...cells);
         else if(object)blocks.push(object);
         else if(xe&&t.closed&&depth<24&&(t.prose||candidateProse(source,t))){
           const owner={name:t.name,from:t.from,to:t.to,parent:container};
-          const children=paragraphs(source,t.tokens,xe,owner,depth+1);
+          const children=paragraphs(source,t.tokens,xe,t.profile,owner,depth+1);
           for(const block of children)blocks.push(block);
         }else blocks.push(xe?raw(t.from,t.to):protectedEnvironment(source,t));
       }

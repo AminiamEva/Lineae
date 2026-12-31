@@ -153,6 +153,22 @@ export class Manuscript{
   }
 }
 
+export function fitSize(count,rules){
+  const border=rules?'-'+rules+'\\arrayrulewidth':'';
+  return 'p{\\dimexpr(\\linewidth'+border+')/'+count+'-2\\tabcolsep\\relax}';
+}
+
+// Recompute only our own fit expression when the grid changes. A user
+// supplied paragraph width or a custom preamble remains byte-for-byte.
+function fitChange(source,t,edit,delta){
+  const n=t.align.length,rules=t.columns.split('|').length-1;
+  const old=fitSize(n,rules);
+  if(!t.columnRanges.every(c=>source.slice(c.from,c.to).endsWith(old)))return edit;
+  const added=edit.insert?.replace('c','>{\\centering\\arraybackslash}'+old)??'';
+  const insert=source.slice(t.columnFrom,edit.from)+added+source.slice(edit.to??edit.from,t.columnTo);
+  return {from:t.columnFrom,to:t.columnTo,insert:insert.replaceAll(old,fitSize(n+delta,insert.split('|').length-1))};
+}
+
 export function tableEdit(source,table,cell,action,eol){
   if(table.fixedGrid)return;
   const i=table.rows.findIndex(r=>r.includes(cell));
@@ -200,9 +216,10 @@ export function tableEdit(source,table,cell,action,eol){
   }
   if(action==='columnLeft'){
     if(!spec)return;
-    const insert=bars?'c|':'c';
-    return {edits:[{from:spec.from,insert},...table.rows.map(row=>({from:row[j].from,insert:' & '}))],
-      at:cell.from+insert.length+3*i};
+    const edit=fitChange(source,table,{from:spec.from,insert:bars?'c|':'c'},1);
+    const separator=edit.to==null?' & ':'&';
+    return {edits:[edit,...table.rows.map(row=>({from:row[j].from,insert:separator}))],
+      at:cell.from+edit.insert.length-((edit.to??edit.from)-edit.from)+separator.length*i};
   }
   if(action==='row'){
     const hasEnd=range.to>range.bodyTo;
@@ -245,8 +262,10 @@ export function tableEdit(source,table,cell,action,eol){
     if(!add&&(n===1||table.rows.some(row=>hidden(row[j]))))return;
     const edits=[add?{from:spec.to,insert:bars?'|c':'c'}:
       {from:j?table.columnRanges[j-1].to:spec.from,to:j?spec.to:table.columnRanges[1].from}];
+    edits[0]=fitChange(source,table,edits[0],add?1:-1);
+    const separator=add&&edits[0].to!=null?'&':' & ';
     for(const row of table.rows){
-      if(add){edits.push({from:row[j].to,insert:' & '});continue;}
+      if(add){edits.push({from:row[j].to,insert:separator});continue;}
       if(j){edits.push({from:row[j-1].to,to:row[j].to});continue;}
       // Whitespace terminating \toprule or \midrule belongs to the
       // command, even when there is no padding after the ampersand.
@@ -266,7 +285,7 @@ export function tableEdit(source,table,cell,action,eol){
     // Map the surviving cell's content start, including any padding left
     // after the ampersand. Its source range can start before a writable run.
     const target=add?cell.to:table.rows[i][j?j-1:1].bodyFrom;
-    let at=target+(add?2:0);
+    let at=target+(add?separator.indexOf('&')+1:0);
     for(const e of edits)if(e.from<target)at+=(e.insert?.length??0)-((e.to??e.from)-e.from);
     return {edits,at};
   }

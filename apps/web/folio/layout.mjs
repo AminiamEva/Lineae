@@ -631,6 +631,13 @@ export function hit(layout,x,y){
 export function nativeHit(layout,x,y){
   const found=hit(layout,x,y);
   if(!layout.views||!found)return found;
+  const image=found.cell;
+  if(image?.axes){
+    const [a,b,c,d,x0,y0]=image.axes,det=a*d-b*c;
+    const dx=(x-image.x)/image.width-x0,dy=(y-image.y)/image.height-y0;
+    const u=(d*dx-c*dy)/det,v=(a*dy-b*dx)/det;
+    if(!(u>=0&&u<=1&&v>=0&&v<=1))return null;
+  }
   const {line}=found,view=layout.views[line.page-1];
   if(!view&&line.local&&line.page>layout.views.length&&Math.floor(y/PITCH)===line.page-1)return found;
   // A neighbouring column can belong to a different project file and

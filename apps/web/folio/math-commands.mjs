@@ -227,9 +227,12 @@ function erase(entry,back){
   return true;
 }
 
-export function mathKey(entry,event,{run,open,exit,promote}){
+export function mathKey(entry,event,{run,open,exit,promote,binding}){
   const {field}=entry;
-  const key=event.key,plain=!event.ctrlKey&&!event.metaKey&&!event.altKey;
+  const slot=binding==='nextSlot'||binding==='previousSlot';
+  const key=slot?'Tab':binding==='enterLine'?'Enter':
+    binding==='eraseObject'&&event.key!=='Delete'?'Backspace':event.key;
+  const plain=!event.ctrlKey&&!event.metaKey&&!event.altKey;
   const [from,to]=field.selection.ranges[0],collapsed=from===to;
   const model=field._mathfield.model;
   const turn=entry.arrow;
@@ -247,31 +250,35 @@ export function mathKey(entry,event,{run,open,exit,promote}){
     const action={KeyR:'addRow',KeyC:'addColumn',KeyT:'toggleDisplayStyle'}[event.code];
     if(action){run(action);return true;}
   }
-  if((event.ctrlKey||event.metaKey)&&!event.altKey){
+  if(binding===undefined&&(event.ctrlKey||event.metaKey)&&!event.altKey){
     if(event.code==='KeyE'){entry.prefix=true;return true;}
-    if(event.code==='KeyJ'){
-      if(event.shiftKey)exit('after');
-      else{
-        entry.leavingStructure=true;
-        try{if(leaveEnvironment(field))clearEmptyScripts(field,false,entry.authoredSlots);}
-        finally{entry.leavingStructure=false;}
-      }
-      return true;
-    }
+    if(event.code==='KeyJ')binding=event.shiftKey?'leaveFormula':'leaveEnvironment';
   }
-  const action=shortcut(event);
-  if(action){run(action);return true;}
-  if(!plain)return false;
+  if(binding==='leaveFormula'){exit('after');return true;}
+  if(binding==='leaveEnvironment'){
+    entry.leavingStructure=true;
+    try{if(leaveEnvironment(field))clearEmptyScripts(field,false,entry.authoredSlots);}
+    finally{entry.leavingStructure=false;}
+    return true;
+  }
+  if(binding==='literalFence'){entry.literalFence=true;return true;}
+  if(binding==='palette'){open();return true;}
+  if(binding==='leaveFile')return false;
+  const builtin=slot||binding==='enterLine'||binding==='eraseObject';
+  const action=binding===undefined?shortcut(event):binding;
+  if(action&&!builtin){run(action);return true;}
+  if(!plain&&!builtin)return false;
   if(key==='\\'){open();return true;}
   if((key==='#'||key==='$')&&promote&&!field.value.trim()){
     promote(key);return true;
   }
   if(key==='Tab'){
-    if(!event.shiftKey&&turn?.atom===model.at(to)&&collapsed&&turns[turn.name]){
+    const previous=slot?binding==='previousSlot':event.shiftKey;
+    if(!previous&&turn?.atom===model.at(to)&&collapsed&&turns[turn.name]){
       select(field,[to-1,to]);
       const name=turns[turn.name];insert(field,'\\'+name);
       entry.arrow={name,atom:model.at(field.position)};
-    }else run(event.shiftKey?'previousSlot':'nextSlot');
+    }else run(previous?'previousSlot':'nextSlot');
     return true;
   }
   if(key==='Enter'&&(event.shiftKey||arrayAt(field))){run('newline');return true;}

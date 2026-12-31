@@ -11,7 +11,7 @@ import {referenceAt} from '../latex/reference-commands.mjs';
 
 // Every edit lies outside the selected content. A trailing insertion at the
 // caret belongs after it (e.g. a rule following an unterminated last row).
-function around(m,edits,pkg){
+export function around(m,edits,pkg){
   if(pkg){
     const at=m.doc.from?documentOpening(m.source):-1;
     if(at<0){
@@ -40,22 +40,30 @@ function borderMode(table){
 export function tableBorders(m,mode){
   const t=currentTable(m);
   if(!t||t.fixedGrid||!modes.includes(mode)&&mode!=='booktabs')return;
+  const n=t.rows.length,book=mode==='booktabs';
+  return tableRules(m,t,j=>mode==='grid'||mode==='outer'&&(j===0||j===t.align.length),
+    i=>book?(i===0?'toprule':i===n?'bottomrule':i===1?'midrule':null):
+      mode==='none'||mode==='outer'&&i>0&&i<n?null:'hline',book);
+}
+
+// Undefined means leave an authored edge alone. Null removes one rule.
+export function tableRules(m,t,vertical,horizontal,book){
   const n=t.rows.length,s=m.source;
   if(t.dividers.some(d=>d.length!==1)||/\\cline\b/.test(s.slice(t.bodyFrom,t.bodyTo)))return;
   const edits=[];
-  const book=mode==='booktabs';
   // Preserve column declarations (including >{...} and widths) verbatim.
   for(let j=0;j<=t.align.length;j++){
     const from=t.columnRanges[j-1]?.to??t.columnFrom,to=t.columnRanges[j]?.from??t.columnTo;
     const slot=s.slice(from,to);
-    const bar=mode==='grid'||mode==='outer'&&(j===0||j===t.align.length);
+    const bar=vertical(j);
+    if(bar===undefined)continue;
     if(!bar&&/^\s*@\{\}\s*$/.test(slot))continue;
     if(!/^\s*\|?\s*$/.test(slot))return;
     if(bar!==slot.includes('|'))edits.push({from,to,insert:bar?'|'+slot:slot.replace('|','')});
   }
   for(let i=0;i<=n;i++){
-    const rule=book?(i===0?'toprule':i===n?'bottomrule':i===1?'midrule':null):
-      mode==='none'||mode==='outer'&&i>0&&i<n?null:'hline';
+    const rule=horizontal(i);
+    if(rule===undefined)continue;
     const old=t.dividers[i]?.[0];
     // A booktabs thickness is not cell text. Conversely an ordinary leading
     // bracket must stay literal after adding a booktabs rule or removing a
@@ -81,7 +89,7 @@ export function captionField(m,t,key){
   const src=m.source.slice(t.from,t.to),nl=m.eol;
   const caption=t.caption,float=src.startsWith('\\begin{table}');
   const labels=[];
-  for(const token of sourceStructure(src,{groupMath:false})){
+  if(src.includes('\\label'))for(const token of sourceStructure(src,{groupMath:false})){
     if(token.value==='\\label')labels.push(t.from+token.index);
   }
   if(key==='tableLabel'){
@@ -101,7 +109,7 @@ export function captionField(m,t,key){
     }};
   }
   if(!caption&&labels.length)return;
-  if(!float&&!/^\\begin\{tabularx?\}/.test(src))return;
+  if(!float&&!/^\\begin\{tabularx?\}/.test(src)&&!(t.tableAttrs&&t.tableRange.from===t.from))return;
   if(!float){
     for(let p=t.container;p;p=p.parent)
       if(['minipage','multicols','multicols*','figure','figure*','table','table*'].includes(p.name))return;
@@ -111,8 +119,8 @@ export function captionField(m,t,key){
   if(text&&(!/^\\caption\{[ \t]*$/.test(m.source.slice(caption.from,caption.bodyFrom))||
     !/^[ \t]*\}$/.test(m.source.slice(caption.bodyTo,caption.to))||
     m.source.slice(caption.bodyFrom,caption.bodyTo)!==encodeSpaces(escapeText(value))))return;
-  return {value,apply(value){
-    if(!value.trim()){
+  return {value,canDisable:!labels.length,apply(value,enabled=!!value.trim()){
+    if(!enabled){
       if(!caption||labels.length)return;
       return around(m,[{from:caption.from,to:caption.to}]);
     }

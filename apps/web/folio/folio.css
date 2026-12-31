@@ -192,3 +192,13 @@ body.desktop.embedded dialog button:last-child:enabled:hover{background:var(--li
 body.desktop.embedded .insert-dialog [role=alert]{color:var(--lineae-error)}
 body.desktop.embedded #settings{margin:auto}
 body.desktop.embedded #message{bottom:12px}
+
+.insert-dialog.picture-settings{width:min(590px,95vw)}
+.picture-settings section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;max-height:calc(100dvh - 172px);overflow:auto}
+.picture-settings label{display:grid;grid-template-columns:7.8em minmax(0,1fr);gap:6px;align-items:center;min-width:0;margin:0}
+.picture-settings label[hidden]{display:none}
+.picture-settings :is(input,select){margin:0;width:100%;min-width:0;height:30px;padding:4px 6px;font:inherit;border:1px solid var(--border);border-radius:5px}
+.picture-settings input[type=checkbox]{width:auto;height:auto;justify-self:start}
+.picture-settings form>div{flex-wrap:wrap}
+body.desktop.embedded .picture-settings select{background:var(--lineae-field);color:var(--lineae-ink)}
+@media(max-width:575px){.picture-settings section{grid-template-columns:1fr}}

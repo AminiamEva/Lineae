@@ -61,7 +61,13 @@ try{
     const blank=readFileSync(new URL('../apps/desktop/src-tauri/src/default-writing-paper.tex',import.meta.url),'utf8')
       .replaceAll('\r\n','\n').replace('\\thispagestyle{empty}\\null','');
     const written=blank.replace('\\end{document}','汉A\n\\end{document}');
-    const allowed=new Set([blank,written].flatMap(text=>[xeBlank(text),xeProbe(text)]));
+    const colored=written.replace('\\begin{document}', '\\usepackage{xcolor}\n\\begin{document}');
+    const spaced=colored.replace('汉A','{\\linespread{1.5}\\selectfont 汉A\\par}');
+    const sans=colored.replace('汉A','\\textsf{汉A}');
+    const drawing='\\begin{tikzpicture}\\draw (0,0)--(1,1);\\end{tikzpicture}';
+    const drawn=colored.replace('\\begin{document}','\\usepackage{tikz}\n\\begin{document}').replace('汉A','汉A\n\n'+drawing);
+    const changed=spaced.replace('汉A','汉AX');
+    const allowed=new Set([blank,written,colored,spaced,sans,changed,drawn].flatMap(text=>[xeBlank(text),xeProbe(text)]));
     const host=createXeHost({trust:job=>job.source===xeBlank(blank)});
     try{
       await page.unroute(url+'folio/index.html');
@@ -88,6 +94,45 @@ try{
       await page.keyboard.insertText('汉A');await settled(written);
       await page.keyboard.press('Control+z');await settled(blank);
       await page.keyboard.press('Control+y');await settled(written);
+      // Preamble edits must enter the foreground history and reach Xe;
+      // editing the parent Source mirror would leave this frame stale.
+      await page.keyboard.press('Alt+f');
+      await page.locator('[data-ribbon-page=files]').waitFor();
+      await page.locator('[data-group=modules]').click();
+      await page.locator('[aria-controls=package-manager]').click();
+      const packages=page.locator('dialog[open]').first();
+      await packages.getByText('Load package',{exact:true}).click();
+      await packages.locator('input[placeholder=geometry]').fill('xcolor');
+      await packages.getByRole('button',{name:'Load selected package'}).click();
+      await page.keyboard.press('Escape');
+      await settled(colored);
+      await surface.locator('#input').focus();
+      await page.keyboard.press('Control+z');await settled(written);
+      await page.keyboard.press('Control+y');await settled(colored);
+      await page.locator('[data-group=home]').click();
+      const spacing=page.getByRole('button',{name:'Line spacing',exact:true});
+      await spacing.click();
+      await settled(spaced);
+      await surface.locator('#input').focus();
+      await page.keyboard.press('End');
+      await page.keyboard.insertText('X');await settled(changed);
+      await page.keyboard.press('Control+z');await settled(spaced);
+      await surface.locator('#input').focus();
+      await page.keyboard.press('Control+z');await settled(colored);
+      await surface.locator('#input').focus();
+      await page.keyboard.press('End');await page.keyboard.press('Shift+Home');
+      await page.locator('select[data-format-attribute=fontFamily]').selectOption('Arial');
+      await settled(sans);
+      await surface.locator('#input').focus();
+      await page.keyboard.press('Control+z');await settled(colored);
+      await page.keyboard.press('End');
+      await page.keyboard.press('Control+Shift+t');
+      await page.locator('.tikz-studio-libraries').fill('');
+      await page.locator('.tikz-studio-code').fill(drawing);
+      await page.locator('.tikz-studio-insert').click();
+      await settled(drawn);
+      await surface.locator('#input').focus();
+      await page.keyboard.press('Control+z');await settled(colored);
       await button.click();await frame.waitFor({state:'detached'});
       assert.equal(await selector.getAttribute('data-engine'),'xe');
     }finally{await host.close();}

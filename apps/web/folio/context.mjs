@@ -1,3 +1,4 @@
+import {objectState,objectEdit} from './object-tools.mjs';
 import {bounds,caret,inside} from './model.mjs';
 
 export function installContext({stack,paper,pages,pick,select,read,action,t,copy,paste,erase,formulas,message,focusPaper}){
@@ -82,7 +83,9 @@ export function installContext({stack,paper,pages,pick,select,read,action,t,copy
     const [a,b]=bounds(m.selection);
     const onField=state.math&&formula&&state.active===formula;
     const atom=formula??at?.cell?.atom;
-    if(!onField){
+    const grouped=atom?.type==='image'&&a<=atom.from&&b>=atom.to&&(a!==atom.from||b!==atom.to)&&
+      objectEdit(m,state.layout,null,'groupPictures');
+    if(!onField&&!grouped){
       if(atom)select({anchor:atom.from,head:atom.to},true,false);
       else if(a===b||at.pos<a||at.pos>b)select(caret(at.pos),true,false);
     }
@@ -138,7 +141,13 @@ export function installContext({stack,paper,pages,pick,select,read,action,t,copy
     item('redo','Redo','重做',undefined,!state.math&&!m.redo.length);
     if(!formula){
       separator();
-      if(atom?.type==='image'){
+      if(grouped)item('groupPictures','Group pictures','组合图片');
+      else if(atom?.type==='image'){
+        if(objectEdit(m,state.layout,atom,'groupPictures')){
+          if(atom.subfigure)item('groupPictures','Ungroup pictures','解除组合');
+          else item('groupPictures','Group with next picture','与下一张图片组合');
+        }
+        if(objectState(m,state.layout,atom).canImageSettings)item('imageSettings','Picture…','图片设置…');
         item('replace','Replace image','替换图片');
         item('remove','Delete image','删除图片');
       }else if(atom?.type==='raw'){
@@ -163,19 +172,25 @@ export function installContext({stack,paper,pages,pick,select,read,action,t,copy
           item('selectRow','Select row','选中行',()=>select({anchor:cells[0].bodyFrom,head:cells.at(-1).bodyTo}),
             block.fixedGrid||!cells?.every(c=>mapped.has(c)),groupSelect);
           item('selectTable','Select table','选中表格',()=>select({anchor:block.from,head:block.to}),false,groupSelect);
-          if(!block.fixedGrid&&cells){
-            if(['l','c','r'].includes(current)){
+          const tools=objectState(m,state.layout);
+          if(tools.canMergeCells)item('mergeCells','Merge cells','合并单元格');
+          if(tools.canSplitCell)item('splitCell','Split cell','拆分单元格');
+          if(tools.canDistribute)item('distribute','Distribute columns','平均分布各列');
+          if(tools.canFitTable)item('fitTable',tools.fitted?'Natural width':'Fit page width',tools.fitted?'恢复自然列宽':'适应页宽');
+          if((!block.fixedGrid||block.family==='tblr')&&cells){
+            if(['l','c','r'].includes(current)||m.xe&&/[pmb]\{/.test(current)){
               const group=document.createElement('div');
               group.setAttribute('role','group');
               group.setAttribute('aria-label',t('Column alignment','列对齐'));
               menu.append(group);
               for(const [key,en,zh] of [['leftCell','Left','左对齐'],['centerCell','Center','居中'],['rightCell','Right','右对齐']])
-                item(key,en,zh,undefined,key[0]===current,group);
+                item(key,en,zh,undefined,key[0]===block.align[cells.indexOf(part)],group);
             }
-            item('rowAbove','Insert row above','上方插入行');item('row','Insert row below','下方插入行');
-            item('columnLeft','Insert column left','左侧插入列',undefined,block.hasCline);
+            if(!block.fixedGrid)item('rowAbove','Insert row above','上方插入行');
+            item('row','Insert row below','下方插入行');
+            if(!block.fixedGrid)item('columnLeft','Insert column left','左侧插入列',undefined,block.hasCline);
             item('column','Insert column right','右侧插入列',undefined,block.hasCline);
-            item('hline','Toggle rule below','切换下边线');
+            if(!block.fixedGrid)item('hline','Toggle rule below','切换下边线');
             item('removeRow','Delete row','删除行',undefined,block.rows.length<2);
             item('removeColumn','Delete column','删除列',undefined,block.hasCline||block.rows[0].length<2);
           }

@@ -2608,7 +2608,7 @@ function serializeGraphic(attrs) {
   if (crop) graphic = '\\adjustbox{' + crop + '}{' + graphic + '}';
   if (attrs.border) {
     const framed = /^#[\da-f]{6}$/i.test(attrs.borderColor ?? '') && attrs.borderColor.toLowerCase() !== '#000000'
-      ? '\\fcolorbox[HTML]{' + attrs.borderColor.slice(1).toUpperCase() + '}{white}{' + graphic + '}'
+      ? '\\fcolorbox[HTML]{' + attrs.borderColor.slice(1).toUpperCase() + '}{FFFFFF}{' + graphic + '}'
       : '\\fbox{' + graphic + '}';
     graphic = attrs.borderWidth && attrs.borderWidth !== '0.4pt'
       ? '{\\setlength{\\fboxrule}{' + attrs.borderWidth + '}' + framed + '}'

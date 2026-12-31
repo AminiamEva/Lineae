@@ -2864,7 +2864,7 @@ function applyTikzPreamble(after) {
   projectExplorer?.changed();
 }
 
-function insertTikzStudioBlock({ macros = [], declarations = '', body = '' } = {},nativeDocument=null) {
+function insertTikzStudioBlock({ macros = [], declarations = '', body = '' } = {},nativeDocument=null,target=null) {
   const failed=()=>({error:t('未能插入图形，请核对正文光标和源码。','The drawing could not be inserted. Check the document caret and source.')});
   if(nativeDocument&&editor.state.doc!==nativeDocument)return failed();
   body = body
@@ -2875,7 +2875,7 @@ function insertTikzStudioBlock({ macros = [], declarations = '', body = '' } = {
     .trim();
   const rootId=projectDocument.composition?.rootId;
   const root=nativeDocument&&rootId?projectExplorer.model.file(rootId).draft:null;
-  const before=root?parseDocument(root,{fragment:true}).start:documentParts.start;
+  const before=target?.preamble??(root?parseDocument(root,{fragment:true}).start:documentParts.start);
   const existingMacros = tikzMacroNames(before);
   const seen = new Set();
   const duplicates = [];
@@ -2890,6 +2890,8 @@ function insertTikzStudioBlock({ macros = [], declarations = '', body = '' } = {
     .replace(/\\begin\{document\}/g, '')
     .replace(/\\end\{document\}/g, '');
   const addition = tikzPreambleAddition(before, staged);
+  if(target)return desktopFolio.command('drawing',{target,body,addition,pkg:'tikz'})?{ok:true}:failed();
+  if(desktopFolio?.active)return failed();
   if (nativeDocument) {
     return insertNativeDrawing(body, addition ? [addition] : []) ? {ok:true} : failed();
   }
@@ -3268,7 +3270,15 @@ function writeMeta(key,value) {
   if(!edited||edited.draft===before){renderMeta();return;}
   if(!applyMetadataEdit(before,edited)){refuseStandaloneWriteback(t('无法定位唯一的标题信息，请检查源码。','Check Source for conflicting title fields.'));renderMeta();}
 }
+function folioModuleEdit(before,{draft,change}){
+  if(!desktopFolio.finish()||sourceView.value!==before)return false;
+  if(before===draft)return true;
+  if(!change||before.slice(0,change.from)+change.insert+before.slice(change.to)!==draft)
+    [change]=textPatch(before,draft);
+  return desktopFolio.command('moduleEdit',{...change,before})===true;
+}
 function applyMetadataEdit(before,edited) {
+  if(desktopFolio?.active)return folioModuleEdit(before,edited);
   if(projectDocument.composition)
     return editIncludeSource(text=>text===before?edited.draft:text,projectDocument.composition.rootId);
   if(!sourceView.hidden){sourceView.applyChanges([edited.change]);sourceView.flush();return true;}
@@ -5173,24 +5183,7 @@ function updateSelectedImageAttrs(patch){
   if(updated?.type.name==='documentImage')imagePanel?.setValues?.(updated.attrs);
   return true;
 }
-function sortedParagraphs(items,mode) {
-  let collator;
-  try {
-    collator = mode==='alphabet' ? new Intl.Collator(undefined,{sensitivity:'base'})
-      : mode==='stroke' ? new Intl.Collator('zh-Hans-u-co-stroke',{usage:'sort'})
-        : new Intl.Collator('zh-Hans',{usage:'sort'});
-  } catch {
-    collator = new Intl.Collator('zh-Hans',{usage:'sort'});
-  }
-  return [...items].sort((left,right) => {
-    if (mode==='alphabet') {
-      const leftLatin=/^[\x00-\x7F]/.test(left.node.textContent) ? 0 : 1;
-      const rightLatin=/^[\x00-\x7F]/.test(right.node.textContent) ? 0 : 1;
-      if (leftLatin!==rightLatin) return leftLatin-rightLatin;
-    }
-    return collator.compare(left.node.textContent,right.node.textContent);
-  });
-}
+import {sortedParagraphs} from '../latex/paragraph-style.mjs';
 function sortParagraphs(mode) {
   if(nativeTexPreview.hasNativeTextFocus?.())return sortNativeParagraphs(mode);
   const { from,to }=editor.state.selection;
@@ -8302,9 +8295,9 @@ function syncTableControls(){
   tableFitPage.disabled=disabled;
 }
 tableCaptionEnabled.addEventListener('change',()=>updateTableAttributes({captionEnabled:tableCaptionEnabled.checked,caption:tableCaptionEnabled.checked?(editor.getAttributes('table').caption??''):null,centered:true,placement:editor.getAttributes('table').placement??'htbp'}));
-tableCaptionInput.addEventListener('input',()=>{if(editor.isActive('table'))updateTableAttributes({caption:tableCaptionInput.value,captionEnabled:true,centered:true},false);});
-tableCaptionInput.addEventListener('focus',()=>editor.view.dispatch(closeHistory(editor.state.tr)));
-tableCaptionInput.addEventListener('blur',()=>editor.view.dispatch(closeHistory(editor.state.tr)));
+tableCaptionInput.addEventListener('input',()=>{if(!desktopFolio?.active&&editor.isActive('table'))updateTableAttributes({caption:tableCaptionInput.value,captionEnabled:true,centered:true},false);});
+tableCaptionInput.addEventListener('focus',()=>!desktopFolio?.active&&editor.view.dispatch(closeHistory(editor.state.tr)));
+tableCaptionInput.addEventListener('blur',()=>!desktopFolio?.active&&editor.view.dispatch(closeHistory(editor.state.tr)));
 for(const [control,key] of [[tableLeftRule,'leftRule'],[tableRightRule,'rightRule'],[tableMiddleVerticalRule,'middleVerticalRule'],[tableVerticalFirstRow,'verticalFirstRow'],[tableTopRule,'topRule'],[tableBottomRule,'bottomRule']])control.addEventListener('change',()=>updateTableAttributes({[key]:control.checked}));
 tableMidRule.addEventListener('change',()=>updateTableAttributes({midRuleMode:tableMidRule.value}));
 tableRuleWidth.addEventListener('change',()=>updateTableAttributes({borderWidth:tableRuleWidth.value}));
@@ -8444,7 +8437,11 @@ function commitBibliographyManager(context,state){
   }
   const active=drafts.get(project.activeFileId);
   drafts.delete(project.activeFileId);
+  if(desktopFolio?.active&&(!desktopFolio.finish()||active!==undefined))return false;
   project.editDrafts(drafts);
+  if(desktopFolio?.active&&drafts.size)desktopFolio.command('bibliographyFiles',{
+    before:text,files:[...drafts].map(([id,draft])=>[project.file(id).path,draft])
+  });
   if(active!==undefined){
     sourceView.applyChanges(textPatch(text,active));
     sourceView.flush();
@@ -8748,12 +8745,19 @@ async function editCodeBlockLanguage(){
 }
 groupButton(insert,['CircuiTikZ','CircuiTikZ'],()=>{
   try{
-    const nativeDocument=nativeParagraphFormattingActive()?editor.state.doc:null;
+    const target=desktopFolio?.active?desktopFolio.command('drawingTarget'):null;
+    if(desktopFolio?.active&&!target)return;
+    const nativeDocument=!target&&nativeParagraphFormattingActive()?editor.state.doc:null;
     const editorEl=document.querySelector('.document-page .ProseMirror');
     const textwidthCm=editorEl?editorEl.clientWidth*2.54/96:15;
     const tikz=new TikzEditor({getTextwidthCm:()=>textwidthCm});
     tikz.open(code=>{
       if(!code)return;
+      if(target||desktopFolio?.active){
+        if(!target||!desktopFolio.command('drawing',{target,body:code,pkg:'circuitikz'}))
+          refuseStandaloneWriteback(t('未能插入图形，请核对正文光标和源码。','Check the document caret and source before inserting a drawing.'));
+        return;
+      }
       if(nativeDocument){
         if(editor.state.doc!==nativeDocument||!insertNativeDrawing(code))refuseStandaloneWriteback(t('文档已更新，请重新执行操作。','The document changed. Repeat the action.'));
       }else editor.chain().focus().insertContent({type:'documentImage',attrs:{tikzSource:code,tikzEditor:'circuit',centered:true,align:'center'}}).run();
@@ -8762,9 +8766,11 @@ groupButton(insert,['CircuiTikZ','CircuiTikZ'],()=>{
 });
 const tikzButton=groupButton(insert,['TikZ','TikZ'],()=>{
   try{
-    const nativeDocument=nativeParagraphFormattingActive()?editor.state.doc:null;
+    const target=desktopFolio?.active?desktopFolio.command('drawingTarget'):null;
+    if(desktopFolio?.active&&!target)return;
+    const nativeDocument=!target&&nativeParagraphFormattingActive()?editor.state.doc:null;
     openTikzStudio({
-      onInsert:payload=>insertTikzStudioBlock(payload,nativeDocument),
+      onInsert:payload=>insertTikzStudioBlock(payload,nativeDocument,target),
     });
   }catch(error){ console.error(error); alert('TikZ editor failed: '+(error?.message||error)); }
 });
@@ -8827,6 +8833,7 @@ const documentModuleSource={
   commit(context,edited,documentWide=false){
     if(context.generation!==documentGeneration||currentDocumentText()!==context.text||
         sourceView.composing||editor.view.composing)return false;
+    if(desktopFolio?.active)return folioModuleEdit(context.text,edited);
     if(!documentWide)return applyMetadataEdit(context.text,edited);
     if(projectDocument.composition)return editIncludeSource(text=>text===context.text?edited.draft:text,projectDocument.composition.rootId);
     const fromDocument=sourceView.hidden;
@@ -8839,6 +8846,7 @@ const documentModuleSource={
   },
   openSource(context,from,to){
     if(context.generation!==documentGeneration||currentDocumentText()!==context.text)return;
+    if(desktopFolio?.active)return desktopFolio.command('moduleRange',{before:context.text,from,to});
     setSourceMode(true);
     if(!sourceView.hidden)sourceView.select(from,to);
   },
@@ -9043,6 +9051,16 @@ const homeActions={
   },
   find:documentFind.show,
 };
+// Split-button options already own their typed arguments. Route those
+// callbacks without replaying a command on the parked ProseMirror view.
+for(const name of ['paste','strike','underlineStyle','bulletStyle','numberStyle','lineSpacing',
+                    'paragraphSpacing','paragraphShading','sort']){
+  const normal=homeActions[name];
+  homeActions[name]=(...args)=>{
+    if(!desktopFolio?.active)return normal(...args);
+    desktopFolio.command(name,name==='paragraphSpacing'?args:args[0]);
+  };
+}
 homeRibbon=buildHomeRibbon(home,{documentClass:documentClassFromSource(documentParts.start),actions:homeActions});
 formatPainter=installFormatPainter(editor,{button:homeRibbon.refs.formatPainter,getField:activeMath,
   prepareCapture:()=>!nativeTexPreview.hasNativeTextFocus?.()||nativeTexPreview.useTextSelection(),
@@ -9501,7 +9519,12 @@ ribbon.append(tabs,...Object.values(groups));header.append(ribbon);tools.remove(
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
 const syncFolioLinks=installFolioLinks(referenceGroup,t);
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu,
-  getFolio:()=>desktopFolio,refs:{...homeRibbon.refs,layoutLocalColumns,insertColumnsButton,breakColumn,balanceColumns,
+  getFolio:()=>desktopFolio,refs:{...homeRibbon.refs,colorControl,layoutBefore,layoutAfter,tableFitPage,tableRuleWidth,
+    tableFields:new Map([[tableArrayStretch,'arrayStretch'],[tableFontSize,'fontSize'],[tableScale,'tableScale'],
+      [tableRuleWidth,'borderWidth'],[tableTopRule,'topRule'],[tableBottomRule,'bottomRule'],[tableMidRule,'midRuleMode'],
+      [tableLeftRule,'leftRule'],[tableRightRule,'rightRule'],[tableMiddleVerticalRule,'middleVerticalRule'],
+      [tableVerticalFirstRow,'verticalFirstRow'],[tableCaptionEnabled,'captionEnabled'],[tableCaptionInput,'caption']]),
+    layoutLocalColumns,insertColumnsButton,breakColumn,balanceColumns,
     pagePaper,pageOrientation,pageMarginPreset,pageMarginTop,pageMarginRight,pageMarginBottom,pageMarginLeft,
     layoutColumns,columnLengths}});
 const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,
@@ -9682,6 +9705,27 @@ if(desktopEngineToggle()){
       const documentName=()=>filename.split('/').at(-1);
       const data={name:documentName(),filename:documentName,source,current,language:getLanguage(),project:!!project,
         getBindings:()=>config.bindings,
+        // Keyboard events do not bubble out of the embedded editing surface.
+        // Route host commands here, without synthesizing a second keystroke.
+        globalShortcut(command){
+          if(!current()||!desktopFolio.active||!Object.hasOwn(shortcutActions.global,command))return false;
+          const invoke=()=>shortcutActions.global[command]({source:false},{repeat:false});
+          if(['filePage','settings','toggleRibbon','shortcutPriority','managePackages','manageDefinitions',
+              'manageBibliography','toggleFiles','newProject','openProject'].includes(command)){
+            invoke();
+            return true;
+          }
+          if(command!=='closeDocument'&&(!project||!['saveAll','closeProject','refreshProject',
+              'searchProject','editProjectIncludes','showOutline'].includes(command)))return false;
+          void desktopFolio.leave().then(ok=>{if(ok&&current())return invoke();}).catch(reportFileError);
+          return true;
+        },
+        openTikz:()=>{if(current())tikzButton.click();},
+        exitFile:()=>{
+          if(current()&&desktopFolio.active)void desktopFolio.leave().then(ok=>{
+            if(ok&&current())return projectPresentation?.exitFile();
+          }).catch(reportFileError);
+        },
         zoom:documentZoom,marks:config.value.interface.formattingMarks};
       // Resolve standalone resources with the same engine as the paper.
       if(!project)return {...data,path:'main.tex',assets:new Map(projectAssets()),bom:standaloneHadBom,

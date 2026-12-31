@@ -67,7 +67,7 @@ function box(atom,{a,b,rules},ink){
     top=Math.min(top,g.y-g.up);bottom=Math.max(bottom,g.y+g.down);
   }
   if(!Number.isFinite(end-x+bottom-top)||bottom<=top)return;
-  return {atom,kind:atom.type,from:atom.from,to:atom.to,text:'',page:a.page,
+  return {atom,kind:atom.type,...(items[0]?.axes?{axes:items[0].axes}:{}),from:atom.from,to:atom.to,text:'',page:a.page,
     x,y:top,width:end-x,height:bottom-top,base:a.y,ascent:a.y-top,size:a.em,measure:a.width};
 }
 

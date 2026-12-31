@@ -32,11 +32,15 @@ export function paragraphHasIndent(editor) {
   const index = $from.index($from.depth - 1);
   const previous = index > 0 ? parent.child(index - 1) : null;
   if (previous?.type.name !== 'heading') return true;
+  const preamble = editor.state.doc?.attrs?.layoutPreamble ?? '';
+  const command = previous.attrs?.command ?? 'section';
+  return afterHeadingIndent(preamble, command);
+}
+
+export function afterHeadingIndent(preamble, command) {
   // Only the first paragraph after a heading is affected: indentfirst flips
   // the sectioning switch, while ctex and titlesec can set afterindent for a
   // particular level. Lists, quotes and later paragraphs keep their indent.
-  const preamble = editor.state.doc?.attrs?.layoutPreamble ?? '';
-  const command = previous.attrs?.command ?? 'section';
   const chineseStyle = resolveChineseProfile({preamble}).headingStyles?.[command];
   if (typeof chineseStyle?.afterIndent === 'boolean') return chineseStyle.afterIndent;
   const profile = typesetProfile(preamble);
