@@ -1,4 +1,5 @@
-import {bounds,caret,inside} from './model.mjs';
+import {distributeGridColumns} from '../latex/table-styles.mjs';
+import {bounds,caret,inside,cellSpanEdit} from './model.mjs';
 
 export function installContext({stack,paper,pages,pick,resizeColumn,select,read,action,t,copy,paste,erase,formulas,message,focusPaper}){
   const menu=document.createElement('div');
@@ -174,7 +175,9 @@ export function installContext({stack,paper,pages,pick,resizeColumn,select,read,
           separator();
           item('indent','Indent item','增加列表缩进');item('outdent','Outdent item','减少列表缩进');
         }else if(block?.type==='table'&&part!==block.caption&&block.spanned){
-          separator();item('deleteTable','Delete table','删除表格');
+          separator();
+          if(cellSpanEdit(m.source,block,part,'splitCell'))item('splitCell','Split cell','拆分单元格');
+          item('deleteTable','Delete table','删除表格');
         }else if(block?.type==='table'&&part!==block.caption){
           separator();
           const cells=block.rows.find(row=>row.includes(part));
@@ -188,8 +191,10 @@ export function installContext({stack,paper,pages,pick,resizeColumn,select,read,
             for(const [key,en,zh] of [['leftCell','Left','左对齐'],['centerCell','Center','居中'],['rightCell','Right','右对齐']])
               item(key,en,zh,undefined,key[0]===align,group);
           }
+          if(cellSpanEdit(m.source,block,part,'mergeRight'))item('mergeRight','Merge with right cell','与右侧单元格合并');
           item('rowAbove','Insert row above','上方插入行');item('row','Insert row below','下方插入行');
           item('columnLeft','Insert column left','左侧插入列');item('column','Insert column right','右侧插入列');
+          if(distributeGridColumns(block.columns))item('distributeColumns','Distribute columns evenly','平均分布各列');
           item('hline','Toggle rule below','切换下边线');
           item('removeRow','Delete row','删除行',undefined,block.rows.length<2);
           item('removeColumn','Delete column','删除列',undefined,block.rows[0].length<2);

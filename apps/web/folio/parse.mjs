@@ -1,5 +1,5 @@
 import {environmentEnd,group,trivia as skipSpace} from '../latex/tblr.mjs';
-import {tikzDrawingRanges,imageWidthPattern,wrapEnvironmentParts} from '../latex/images.mjs';
+import {tikzDrawingRanges,imageWidthPattern,wrapEnvironmentParts,parseGraphicsOptions} from '../latex/images.mjs';
 import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {declarations} from './declarations.mjs';
 import {groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
@@ -38,6 +38,29 @@ function argument(s,at,open='{'){
 }
 
 function command(s,from,end,name,profile){
+  // Recognise only the exact wrappers produced by the shared image writer.
+  // The inner command keeps its own coordinates for replacement and sizing.
+  if(name==='reflectbox'||name==='scalebox'){
+    let at=from;
+    const flips=[];
+    for(let i=0;i<2;i++){
+      const horizontal=s.startsWith('\\reflectbox{',at);
+      const key=horizontal?'flipH':'flipV';
+      const prefix=horizontal?'\\reflectbox{':'\\scalebox{1}[-1]{';
+      if(!s.startsWith(prefix,at)||flips.some(f=>f.key===key))break;
+      flips.push({key,from:at,bodyFrom:at+prefix.length});
+      at+=prefix.length;
+    }
+    const literal='\\includegraphics';
+    if(flips.length&&s.startsWith(literal,at)){
+      const image=command(s,at,at+literal.length,'includegraphics',profile);
+      if(image?.type==='image'&&s.startsWith('}'.repeat(flips.length),image.to)){
+        const to=image.to+flips.length;
+        for(const [i,flip] of flips.entries())flip.to=to-i;
+        return {...image,from,to,flips};
+      }
+    }
+  }
   if(name==='verb'){
     const i=s[end]==='*'?end+1:end;
     const stop=s.indexOf(s[i],i+1);
@@ -100,7 +123,10 @@ function command(s,from,end,name,profile){
       if(!path||/[{}\\%\r\n]/.test(path))return raw(from,range.to);
       const opts=options?s.slice(options.from,options.to):'';
       const width=/(?:^|,)\s*width\s*=\s*([^,]+)/.exec(opts)?.[1].trim();
-      return {type:'image',...range,path,width:width??null,optionAt,
+      const attrs=opts.includes('clip')&&parseGraphicsOptions(opts);
+      const trim=attrs?.clip&&attrs.trim?.length===4?attrs.trim.map(v=>texDimension(v)):null;
+      const clip=trim?.every(v=>v!=null&&v>=0)&&!attrs.viewport&&!attrs.bb?trim:null;
+      return {type:'image',...range,path,width:width??null,optionAt,...(clip?{clip}:{}),
         commandFrom:from,commandTo:range.to,optionsFrom:options?.from??null,optionsTo:options?.to??null};
     }
     if(headings.has(name))return {type:'heading',level:headings.get(name),starred:end!==optionAt,...range};
@@ -171,7 +197,9 @@ function scan(s,start=0,end=s.length,profile){
       pattern.lastIndex=token.to;
       continue;
     }
-    if(padding)token={type:'command',name:'tabcolsep',length:padding[1],from,to:to+padding[0].length};
+    if(['figure','figure*','wrapfigure'].includes(parent.name)&&['raggedleft','raggedright'].includes(cmd))
+      token={type:'command',name:cmd,from,to};
+    else if(padding)token={type:'command',name:'tabcolsep',length:padding[1],from,to:to+padding[0].length};
     else if(spacing)token={type:'command',name:'arraystretch',from,to:to+spacing[0].length};
     else if(env==='begin'){
       const close=literalEnvironmentClose(s,name,to);
@@ -519,12 +547,20 @@ function environment(s,env,depth=0){
           noteAfter=true;tokens=tokens.filter(t=>t.to<=grid.to);
         }
       }
-      let object,caption,tabcolsep,arraystretch;
+      let object,caption,tabcolsep,arraystretch,stretchRange,alignment;
       const labels=tokens.filter(t=>t.type==='command'&&t.name==='label');
       for(const token of tokens){
+        if(token.type==='command'&&['centering','raggedright','raggedleft'].includes(token.name)){
+          if(alignment)return;
+          alignment=token;
+          continue;
+        }
         if(!object&&token.type==='command'&&token.name==='tabcolsep'){tabcolsep=token.length;continue;}
         if(!object&&token.type==='command'&&token.name==='arraystretch'){
-          arraystretch=Number(s.slice(token.from,token.to).match(/[\d.]+/)[0]);
+          const match=s.slice(token.from,token.to).match(/[\d.]+/);
+          arraystretch=Number(match[0]);
+          const from=token.from+match.index;
+          stretchRange={from,to:from+match[0].length};
           continue;
         }
         if(trivia(token)||token.type==='command'&&['label','centering','arraystretch','tabcolsep'].includes(token.name))continue;
@@ -542,7 +578,9 @@ function environment(s,env,depth=0){
       const centered=env.name==='center'||tokens.some(t=>t.type==='command'&&t.name==='centering');
       const figure=['figure','figure*'].includes(env.name);
       const float=figure||env.name==='wrapfigure'||env.name==='table';
-      return {...object,from:env.from,to:env.to,caption,...(tabcolsep?{tabcolsep}:{}),...(arraystretch?{arraystretch}:{}),...(noteAfter?{noteAfter}:{}),...(centered?{centered:true}:{}),
+      const graphic=object.type==='image'?{imageFrom:object.from,imageTo:object.to,container:env.name,
+        ...(alignment?{alignment}:{}),align:({centering:'center',raggedleft:'right',raggedright:'left'})[alignment?.name]??(centered?'center':'')}:null;
+      return {...object,...graphic,from:env.from,to:env.to,caption,...(tabcolsep?{tabcolsep}:{}),...(arraystretch!=null?{arraystretch,stretchRange}:{}),...(env.name==='table'?{gridFrom:object.from}:{}),...(noteAfter?{noteAfter}:{}),...(centered?{centered:true}:{}),
         ...(float?{float:env.name,labels,placement:figure?argument(s,env.from+8+env.name.length,'['):null}:{}),
         ...(fixedWrap?{fixedWrap}: {})};
     }

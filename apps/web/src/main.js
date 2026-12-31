@@ -1,3 +1,4 @@
+import {cropFolioImage} from './ui/folio-crop.mjs';
 import {packageContent} from '../latex/package-preview.mjs';
 import {packageNodeView,inlinePackageView} from './editor/package-view.js';
 import {handleStorageId} from './project/handle-storage.mjs';
@@ -8011,6 +8012,12 @@ for(const [value,label] of [['','默认'],['small','small'],['footnotesize','foo
 const tableScale=document.createElement('input');tableScale.type='number';tableScale.min='0.3';tableScale.max='1.5';tableScale.step='0.05';tableScale.value='1';
 const tableFitPage=document.createElement('input');tableFitPage.type='checkbox';
 tableFitPage.dataset.folioAction='fitPage';
+for(const [field,name] of [[tableLeftRule,'leftRule'],[tableRightRule,'rightRule'],
+  [tableMiddleVerticalRule,'middleVerticalRule'],[tableTopRule,'topRule'],[tableBottomRule,'bottomRule'],
+  [tableMidRule,'midRuleMode'],[tableArrayStretch,'arrayStretch']]){
+  field.dataset.folioAction='tableRule';
+  field.dataset.tableRule=name;
+}
 const tableStretchGrid=document.createElement('div');tableStretchGrid.className='table-options-grid';
 tableStretchGrid.append(
   tableOption(t('行距','Row stretch'),tableArrayStretch),
@@ -8741,8 +8748,12 @@ headerFooterPanel=installHeaderFooterPanel({
 });
 headerFooterPanel.refresh();
 imagePanel=installImagePanel({
-  getSpacing:()=>readImageSpacing(documentParts.start),
-  onSpacing:updateImageSpacing,
+  getSpacing:()=>desktopFolio?.active?desktopFolio.state.graphic?.spacing??IMAGE_SPACING_DEFAULTS:readImageSpacing(documentParts.start),
+  onSpacing:spacing=>{
+    if(!desktopFolio?.active)return updateImageSpacing(spacing);
+    const target=desktopFolio.state.graphic;
+    if(target?.spacing&&!desktopFolio.command('graphic',{target,spacing}))imagePanel.setSpacing(target.spacing);
+  },
   onReplace:()=>{
     if(desktopFolio?.active)return desktopFolio.command('graphic',{target:desktopFolio.state.graphic,replace:true});
     if(imageSelection===null)return;
@@ -8750,7 +8761,7 @@ imagePanel=installImagePanel({
     const target=nativeDrawingTargets(rasterDrawingRanges).find(drawing=>drawing.position===imageSelection);
     if(target)return insertNativeImages(false,target);
   },
-  onCrop:()=>{if(imageSelection!==null)startImageCrop(editor,imageSelection);},
+  onCrop:()=>{if(desktopFolio?.active)return cropFolioImage(desktopFolio);if(imageSelection!==null)startImageCrop(editor,imageSelection);},
   onGroup:groupSelectedImages,
   onUngroup:ungroupSelectedImages,
   onInsertFigure:()=>insertSubfigureImage(editor),

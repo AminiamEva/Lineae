@@ -28,6 +28,22 @@ function projectRow(row,view){
       width:scale*c.width,ascent:scale*c.ascent}))};
 }
 
+// Replay the registered bitmap through the same matrix as the clipped
+// form, instead of painting the opaque rule used by the rtex display list.
+function drawClip(ctx,resources,clip,k){
+  const image=resources.images.get(clip.file)?.image;
+  if(!image)return false;
+  const [x,y,w,h]=clip.box,[l,b,r,t]=clip.trim;
+  const sx=image.width/(w*CSS_PER_SP+l+r),sy=image.height/(h*CSS_PER_SP+t+b);
+  ctx.save();
+  try{
+    ctx.setTransform(k,0,0,k,0,0);
+    ctx.transform(...clip.transform);
+    ctx.drawImage(image,l*sx,t*sy,w*CSS_PER_SP*sx,h*CSS_PER_SP*sy,x,y,w,h);
+  }finally{ctx.restore();}
+  return true;
+}
+
 // Native struts have a baseline but no glyph from which to measure the
 // first insertion point. Use the paragraph's own indent until it has ink.
 function emptyStop(line,view,source,doc){
@@ -304,7 +320,10 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
       for(const [i,line] of dl.lines.entries()){
         const replacement=rows?.get(i);
         if(replacement)painter.draw(replacementDl,replacement.line.items,replacement.dx,replacement.dy);
-        else painter.draw(dl,line.items);
+        else{
+          const clip=this.clips?.get(i);
+          if(!clip||!drawClip(ctx,resources,clip,k))painter.draw(dl,line.items);
+        }
       }
     }};
   }
@@ -399,6 +418,17 @@ export function createNativeLayout(project,windowRange=pages=>({start:0,end:Math
         const rest=unchanged(full,source,doc,new Set(lines.map(l=>l.part)));
         if(!rest)return;
         lines=rest.concat(lines).sort((a,b)=>a.from-b.from);
+      }
+      if(!pdf&&!overPdf){
+        const clipped=new Map();
+        for(const row of lines)if(row.clipRaster){
+          const index=row.page-1;
+          if(!clipped.has(index))clipped.set(index,new Map());
+          clipped.get(index).set(row.clipRaster.index,row.clipRaster);
+        }
+        for(const [i,view] of views.entries()){
+          if(view.clips||clipped.has(i))views[i]={...view,clips:clipped.get(i)};
+        }
       }
       if(!current()||frame.intermediate&&!lines.length)return;
       recent=assemble(source,doc,lines,views,warm?'paragraph':frame.intermediate?'intermediate':'converged',revision,fontSize);

@@ -26,7 +26,7 @@ try{
  await page.evaluate(source=>folio.open({name:'measure.tex',source,assets:new Map()}),source);
  const wait=()=>page.waitForFunction(()=>folio.layout.phase==='converged'&&folio.layout.revision===folio.model.revision||document.querySelector('#typesetter').textContent.includes('error'),null,{timeout:60000});
  await wait();
- for(let idx=0;idx<2;idx++){
+ for(let idx=0;idx<2;idx++)for(const dir of ['se','n','w','nw','ne','s','e','sw']){
    const rect=await page.evaluate(i=>{
       const objs=folio.layout.objects.filter(c=>c.atom.tikzSource);
       const c=objs[i];if(!c)return null;
@@ -38,8 +38,15 @@ try{
    await page.mouse.click(...rect.slice(0,2));
    const h=page.locator('.resize-handle:visible');
    assert.equal(await h.count(),8);
-   const b=await page.locator('#handle').boundingBox();
-   await page.mouse.move(b.x+5,b.y+5);await page.mouse.down();await page.mouse.move(b.x+40,b.y+15,{steps:4});await page.mouse.up();
+   const handle=page.locator('.resize-handle[data-direction='+dir+']');
+   await handle.hover();
+   const b=await handle.boundingBox();
+   const dx=dir.includes('w')?-36:dir.includes('e')?36:0;
+   const dy=dir.includes('n')?-28:dir.includes('s')?28:0;
+   await page.mouse.down();
+   await page.mouse.move(b.x+b.width/2+dx,b.y+b.height/2+dy,{steps:4});
+   assert.equal(await page.evaluate(()=>folio.model.source),source);
+   await page.mouse.up();
    const updated=await page.evaluate(()=>folio.model.source);
    const prefix=/\\resizebox\{0\.\d{3}\\textwidth\}\{!\}\{/;
    assert.match(updated,prefix);
@@ -50,5 +57,6 @@ try{
    await page.keyboard.press('Control+z');await wait();
    assert.equal(await page.evaluate(()=>folio.model.source),source);
    assert.deepEqual(errors,[]);
+   console.log('TikZ resize, reconcile and undo passed',idx,dir);
  }
 }finally{await close()}

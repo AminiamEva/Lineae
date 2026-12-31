@@ -1,7 +1,8 @@
+import {ruleState,changeRule} from './table-rules.mjs';
 import {firstRender} from './first-render.mjs';
 import {veilCorrection} from './veil-correction.mjs';
 import {prepareViewport} from './native-pdf.mjs';
-import {graphicEdit,graphicReplace,selectedGraphic,graphicValues} from './graphic-edit.mjs';
+import {graphicSpacing,changeGraphicSpacing,graphicEdit,graphicReplace,selectedGraphic,graphicValues} from './graphic-edit.mjs';
 import {pendingInk,withPrefix,withPreview,renderingDeadline} from './pending-ink.mjs';
 import {dragPreview} from './image-drag.mjs';
 import {createNativeSession} from './native-session.mjs';
@@ -144,7 +145,7 @@ function selectedImageState(){
     // Native pages bypass the draft compositor, which normally starts
     // the bitmap decode. The v0.4 panel still needs intrinsic dimensions.
     if(node?.path)metrics.image(node.path);
-    graphicState=node?{...graphicValues(m.source,node),from:node.from,to:node.to}:null;
+    graphicState=node?{spacing:graphicSpacing(m),...graphicValues(m.source,node),from:node.from,to:node.to}:null;
   }
   return graphicState;
 }
@@ -447,6 +448,7 @@ function paint(reveal=false){
     }
     const graphic=selectedImageState(),graphicImage=graphic?metrics.loaded(graphic.path):null;
     const tableState=table?tableOptions(m.source,block):tableOptions(m.source,null);
+    if(table)tableState.tableRules=ruleState(m.source,block);
     selectionState={...selectionStyle(block,selected,pending),page,kind,table,...tableState,
       canWrapTheorem:block?.type==='paragraph'&&!block.wrapper,
       paperBlocked:!math&&(sourceOnly||input.disabled||input.readOnly||!!(layout.typing&&!layout.liveLines)),
@@ -806,6 +808,12 @@ function action(key,value){
     if(change)tableCreations++;
     return transact(change);
   }
+  if(key==='tableRule'){
+    const op=changeRule(m,value?.key,value?.value);
+    if(!op)return false;
+    const booktabs=op.edits.some(e=>/\\(?:mid|top|bottom)rule/.test(e.insert));
+    return editLocal(withPackages(m,op,booktabs?['booktabs']:[]));
+  }
   if(key==='verticalFirstRow'&&typeof value==='boolean')return editLocal(tableFirstRow(m,value));
   if(key==='tableCaption'||key==='tableCaptionEnabled'){
     const op=tableCaption(m,value);
@@ -813,7 +821,7 @@ function action(key,value){
     return transact(op);
   }
   if(key==='fitPage'&&typeof value==='boolean')return editLocal(withPackages(m,tableFit(m,value,columnWidth(inside(m.doc,m.selection.head).block)),value?['array']:[]));
-  if(['row','column','rowAbove','columnLeft','removeRow','removeColumn','hline','deleteTable','leftCell','centerCell','rightCell'].includes(key))
+  if(['row','column','rowAbove','columnLeft','mergeRight','splitCell','distributeColumns','removeRow','removeColumn','hline','deleteTable','leftCell','centerCell','rightCell'].includes(key))
     return editLocal(tableAction(m,key));
   if(key==='environment')return insertEnvironment(value);
   if(key==='numbered')return insertMath('numbered');
@@ -1513,14 +1521,17 @@ function hostCommand(key,value){
   if(key==='graphic'){
     const current=selectedImageState();
     if(!current||current!==value?.target||sourceOnly||locked()||math)return false;
+    if(value.readBitmap)return current.canCrop&&metrics.loaded(graphicNode.path);
     if(value.replace){
       if(graphicNode.tikzSource)return false;
       active=graphicNode;
       return action('replace');
     }
-    const op=withPackages(m,graphicEdit(m,graphicNode,value.patch),value.patch?.fixed?['float']:[]);
+    const packages=value.patch?.fixed?['float']:value.patch?.wrap?['wrapfig']:
+      value.patch?.captionNumbered===false?['caption']:[];
+    const op=value.spacing?changeGraphicSpacing(m,value.spacing):withPackages(m,graphicEdit(m,graphicNode,value.patch),packages);
     if(!op)return false;
-    if(layout.views&&Object.keys(value.patch).every(k=>['width','height','scale','keepAspect'].includes(k))){
+    if(!value.spacing&&layout.views&&Object.keys(value.patch).every(k=>['width','height','scale','keepAspect'].includes(k))){
       const image=metrics.loaded(graphicNode.path);
       if(image?.naturalWidth&&image.naturalHeight){
         op.resize={from:graphicNode.from,available:columnWidth(graphicNode),
@@ -1528,7 +1539,7 @@ function hostCommand(key,value){
       }
     }
     // Keep focus in the host field for multi-digit input.
-    transact(op,'graphic:'+Object.keys(value.patch).join(','),false);
+    transact(op,value.spacing?'graphic:spacing':'graphic:'+Object.keys(value.patch).join(','),false);
     active=selectedGraphic(m,inside(m.doc,m.selection.anchor).block)??null;
     paint();
     return true;

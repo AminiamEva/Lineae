@@ -119,7 +119,7 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
     }else if(control.type==='checkbox'){
       const checked=control.checked;
       control.checked=action?.checked??checked;
-      if(action&&!action.disabled&&!control.disabled&&checked!==action.checked)folio.command(action.key,checked);
+      if(action&&!action.disabled&&!control.disabled&&checked!==action.checked)folio.command(action.key,action.key==='tableRule'?action.value:checked);
     }else if(action&&!action.disabled&&!control.disabled)folio.command(action.key,action.value);
   },true);
   // Moving focus to a button would commit MathLive before its command runs.

@@ -36,6 +36,13 @@ try{
     else if(name!=='hline')assert.equal(count.length,name==='removeRow'?3:5);
     await key('Control+z');assert.equal(await source(),original);
   }
+  await click('mergeRight');
+  const merged=await source();
+  assert.ok(merged.includes('\\multicolumn{2}{l}{Fundamental $2L$}'));
+  await click('splitCell');
+  assert.ok((await source()).includes('Fundamental $2L$ & '));
+  await key('Control+z');assert.equal(await source(),merged);
+  await key('Control+z');assert.equal(await source(),original);
   for(const [name,spec] of [['centerCell','ccc'],['rightCell','rcc'],['leftCell','lcc']]){
     await click(name);
     assert.ok((await source()).includes('{tabular}{'+spec+'}'));

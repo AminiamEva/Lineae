@@ -459,7 +459,7 @@ export function surface(formulas,metrics,embedded=false,onPageReady=()=>{}){
       }
     }
     const dir=event.currentTarget.dataset.direction;
-    const anchor=graphic.wrap?(graphic.wrapSide==='l'?0:1):obj.atom.centered?.5:0;
+    const anchor=graphic.wrap?(graphic.wrapSide==='l'?0:1):obj.atom.align==='right'?1:obj.atom.centered?.5:0;
     const notify=(width,wrapWidth)=>{
       const host=embedded?window.parent:window;
       host.dispatchEvent(new host.CustomEvent('lineae-image-resize',{detail:{width,wrapWidth}}));

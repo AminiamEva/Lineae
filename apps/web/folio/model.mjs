@@ -1,3 +1,4 @@
+import {resizeGridColumns,distributeGridColumns} from '../latex/table-styles.mjs';
 import {editParagraph,parse} from './parse.mjs';
 import {alignTableColumn} from '../src/editor/table-columns.mjs';
 import {applySourceRanges} from '../src/editor/source-eol.mjs';
@@ -88,7 +89,32 @@ export class Manuscript{
   }
 }
 
+// Operate on one literal row. Never serialize neighboring cells or dividers.
+export function cellSpanEdit(source,table,cell,action){
+  const row=table.rows.find(r=>r.includes(cell));
+  if(!row||table.stretch||table.repeated)return;
+  const plain=c=>c&&!c.stacked&&!c.firstRowFormat&&!c.runs.some(r=>r.type==='raw')&&
+    !source.slice(c.from,c.to).includes('%');
+  if(!plain(cell))return;
+  if(action==='splitCell'&&cell.colspan>1){
+    const from=cell.wrapperFrom,to=cell.wrapperTo;
+    const body=source.slice(cell.wrapperBodyFrom,cell.wrapperBodyTo);
+    const lead=cell.afterControl&&from===cell.from?' ':'';
+    return {edits:[{from,to,insert:lead+body+' & '.repeat(cell.colspan-1)}],at:from+lead.length};
+  }
+  if(action!=='mergeRight'||table.spanned||!/^\|?(?:[lcr]\|?)+$/.test(table.columns))return;
+  const j=row.indexOf(cell),right=row[j+1];
+  if(!plain(right)||!/^\s*&\s*$/.test(source.slice(cell.bodyTo,right.bodyFrom)))return;
+  const first=table.columnRanges[j],last=table.columnRanges[j+1];
+  if(!first||!last||source.slice(cell.from,cell.bodyFrom).trim())return;
+  const format=(source[first.from-1]==='|'?'|':'')+source[first.from]+(source[last.to]==='|'?'|':'');
+  const prefix='\\multicolumn{2}{'+format+'}{';
+  const body=[cell,right].map(c=>source.slice(c.bodyFrom,c.bodyTo)).filter(Boolean).join(' ');
+  return {edits:[{from:cell.bodyFrom,to:right.bodyTo,insert:prefix+body+'}'}],at:cell.bodyFrom+prefix.length};
+}
+
 export function tableEdit(source,table,cell,action,eol){
+  if(action==='splitCell'||action==='mergeRight')return cellSpanEdit(source,table,cell,action);
   if(table.spanned)return;
   const i=table.rows.findIndex(r=>r.includes(cell));
   if(i<0)return;
@@ -111,6 +137,13 @@ export function tableEdit(source,table,cell,action,eol){
     const delta=to-grid.columnTo;
     return {at:result.at,edits:[{from,to,insert},...rest.map(e=>({...e,from:e.from+delta,
       ...(e.to==null?{}:{to:e.to+delta})}))]};
+  }
+  // Only literal editor grids have known padding and rule widths.
+  const gridPatch=insert=>({from:table.columnFrom,to:table.columnTo,insert});
+  if(action==='distributeColumns'){
+    const insert=distributeGridColumns(table.columns);
+    if(!insert)return;
+    return {edits:[gridPatch(insert)],at:cell.bodyFrom+insert.length-table.columns.length};
   }
   const range=table.rowRanges[i];
   const spec=table.columnRanges?.[j];
@@ -159,7 +192,9 @@ export function tableEdit(source,table,cell,action,eol){
     const insert=bars?'c|':'c';
     const edits=[{from:spec.prefixFrom??spec.from,insert},...table.rows.map((row,k)=>({
       from:row[j].from,insert:(k===0?wrap:'')+' & '}))];
-    const at=cell.from+insert.length+3*i+(i?wrap.length:Math.max(0,wrap.length-1));
+    const resized=resizeGridColumns(table.columns,j,j);
+    if(resized)edits[0]=gridPatch(resized);
+    const at=cell.from+(resized?resized.length-table.columns.length:insert.length)+3*i+(i?wrap.length:Math.max(0,wrap.length-1));
     return {edits,at};
   }
   if(action==='row'){
@@ -190,6 +225,8 @@ export function tableEdit(source,table,cell,action,eol){
     const edits=[add?{from:spec.to,insert:bars?'|c':'c'}:
       {from:j?table.columnRanges[j-1].to:(spec.prefixFrom??spec.from),
         to:j?spec.to:(table.columnRanges[1].prefixFrom??table.columnRanges[1].from)}];
+    const resized=resizeGridColumns(table.columns,add?j+1:j,j+1);
+    if(resized)edits[0]=gridPatch(resized);
     for(const row of table.rows){
       if(add){
         const from=row[j].wrapperTo??row[j].bodyTo;

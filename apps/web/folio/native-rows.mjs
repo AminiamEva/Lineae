@@ -2,7 +2,7 @@ import {parse,referenceAt} from './parse.mjs';
 import {paragraphFrame,texQuote} from '../src/typesetting/rtex/paragraph-geometry.mjs';
 import {placedRow,placedRowIndex} from '../src/typesetting/rtex/placed-rows.mjs';
 import {CSS_PER_SP} from '../src/typesetting/rtex/page-pixels.mjs';
-import {registeredRasterHits} from '../src/typesetting/rtex/raster-assets.mjs';
+import {registeredRasterHits,stagedRasterPath} from '../src/typesetting/rtex/raster-assets.mjs';
 import {completePageDeltas} from '../src/typesetting/rtex/page-deltas.mjs';
 import {warmRows} from '../src/typesetting/rtex/warm-rows.mjs';
 
@@ -249,16 +249,37 @@ function picture(block,record){
     return objectLine(block,page,px(line.x),px(line.y-line.h),px(line.w),px(line.h+line.d),px(line.y));
   }
   const images=line.items.filter(item=>item[0]==='i');
+  // LuaTeX's clipped graphic can ship as a form XObject represented by
+  // one rule. Only convert an isolated, owned rectangle when a single
+  // staged bitmap matches the exact authored path.
+  let clipped;
+  if(!images.length&&block.clip&&line.items.every(i=>['M','r','c'].includes(i[0]))){
+    const rules=line.items.filter(i=>i[0]==='r');
+    const assets=Object.entries(dl.images_info??{}).filter(([,info])=>
+      !info.cached_picture&&stagedRasterPath(info.file)===stagedRasterPath(block.path)&&stagedRasterPath(block.path));
+    if(rules.length!==1||assets.length!==1)return [];
+    clipped=rules[0];
+    images.push(['i',assets[0][0],...clipped.slice(1)]);
+  }
   if(images.length!==1)return [];
   const id=images[0][1],info=dl.images_info?.[id];
   if(info?.cached_picture)return [];
   // The source placement owns exactly one graphic. Reuse the painter's
   // transform stack, including graphicx's translate/scale around its origin.
-  const hits=registeredRasterHits({lines:[line],images_info:{[id]:{file:block.path}}},()=>true);
+  const draw=clipped?{...line,items:line.items.map(i=>i===clipped?images[0]:i)}:line;
+  const hits=registeredRasterHits({lines:[draw],images_info:{[id]:{file:block.path}}},()=>true);
   if(hits.length!==1)return [];
   const {transform:[a,b,c,d,e,f],box:[x,y,w,h]}=hits[0];
-  if(b||c||a<=0||d<=0)return [];
-  return objectLine(block,page,px(a*x+e),px(d*y+f),px(a*w),px(d*h),px(line.y));
+  // The display list already accounts for graphicx origin and nesting.
+  // Project all corners, including negative scales and quarter turns.
+  if(Math.abs(a*d-b*c)<1e-10)return [];
+  const left=a*x+c*y+e+Math.min(0,a*w)+Math.min(0,c*h);
+  const top=b*x+d*y+f+Math.min(0,b*w)+Math.min(0,d*h);
+  const result=objectLine(block,page,px(left),px(top),px(Math.abs(a*w)+Math.abs(c*h)),
+    px(Math.abs(b*w)+Math.abs(d*h)),px(line.y));
+  if(clipped&&result.length)result[0].clipRaster={index:record.index,file:info.file,
+    transform:[a,b,c,d,e,f],box:[x,y,w,h],trim:block.clip};
+  return result;
 }
 
 // Ordinary tabular rows share a strut. Recover its advance from the box
@@ -390,6 +411,46 @@ function fillBlankCells(source,block,rows,page,line,dx,dy){
   rows.forEach((row,i)=>row.cells=matrix[i]);
 }
 
+// A paragraph column is a vtop in one physical TeX row. Its source
+// sequence has already been verified by paragraphFrame. Split only on
+// strictly increasing printed baselines inside that cell, never on x alone.
+function paragraphColumn(entry,row,stops,baselines,pages,height){
+  const rows=[],mapped=new Map();
+  let current,previous;
+  for(const [index,stop] of stops){
+    const y=baselines.get(index);
+    let upstream;
+    if(y!=null&&current?.y!==y){
+      if(current){
+        if(y<=current.y||!previous)return [];
+        // Adjacent ideographs share a single source address across a wrap.
+        // Recover its upstream edge from that exact previous printed glyph.
+        if(previous.index===index)return [];
+        const text=entry.text.slice(previous.index,index);
+        if(!/\s$/u.test(text)){
+          const glyph=row.glyphs.find(g=>g.left===previous.stop.x&&g.y===previous.stop.y&&g.char===text);
+          if(!glyph)return [];
+          upstream={row:current,x:glyph.right};
+        }
+      }
+      current={...row,y,baseline:y/height};
+      rows.push(current);
+    }
+    if(!current)return [];
+    mapped.set(index,{...stop,row:current,upstream});
+    if(y!=null)previous={index,stop};
+  }
+  const lines=prose({entry,rows,stops:mapped},pages);
+  if(lines.length!==rows.length)return [];
+  for(const line of lines){
+    line.x=line.stops[0].x;
+    line.width=line.stops.at(-1).x-line.x;
+    if(!(line.width>0))return [];
+    line.wrappedCell=true;
+  }
+  return lines;
+}
+
 // A tabular ships as one outer math box. Remove its envelope only, verify
 // *every* cell in source order and use native body baselines for each row.
 // Never infer a column by searching the page for a cell's text.
@@ -431,7 +492,7 @@ function table(source,block,place,record){
   for(const group of parts){
     const cells=[],levels=new Set(),fallback=new Set();
     let right=-Infinity,firstBase=Infinity;
-    for(const entry of group){
+    for(const [j,entry] of group.entries()){
       if(!entry.text)continue;
       const {part}=entry;
       const breaks=part.stacked?entry.runs.filter(item=>item.run.text==='\n'):[];
@@ -439,7 +500,7 @@ function table(source,block,place,record){
       let start=0;
       for(const separator of [...breaks,null]){
         const end=separator?.start??entry.text.length;
-        const stops=new Map(),textY=new Set(),mathY=new Set();
+        const stops=new Map(),textY=new Set(),mathY=new Set(),baselines=new Map();
         for(let i=start;i<=end;i++){
           const stop=paragraph.stops.get(entry.offset+i);
           if(!stop)continue;
@@ -451,8 +512,20 @@ function table(source,block,place,record){
             const scripted=atom?.type==='math'&&/^[a-zA-Z][_^](?:\d|\{\d+\})$/.test(source.slice(atom.bodyFrom,atom.bodyTo));
             const y=mathLevels[formula]??(scripted?scriptBases[formula]:null);
             formula++;
-            if(y!=null)mathY.add(y);
-          }else if(i<end&&!/\s/.test(entry.text[i]))textY.add(stop.y*px(dl.page_height));
+            if(y!=null){mathY.add(y);baselines.set(i,y);}
+          }else if(i<end&&!/\s/.test(entry.text[i])){
+            const y=stop.y*px(dl.page_height);
+            textY.add(y);baselines.set(i,y);
+          }
+        }
+        if(textY.size>1&&!part.stacked&&!block.spanned){
+          const spec=block.columnRanges[j];
+          if(!spec||!['p','X'].includes(source[spec.from]))return [];
+          const lines=paragraphColumn(entry,row,stops,baselines,pages,px(dl.page_height));
+          if(!lines.length||lines.some(l=>l.x<right))return [];
+          levels.add(lines[0].base);
+          column.push(...lines);
+          continue;
         }
         const [cell]=prose({entry,rows:[row],stops},pages);
         if(!cell||cell.from==null)return [];
@@ -507,9 +580,10 @@ function table(source,block,place,record){
     if(!(y<=base&&base<=end))return [];
     for(const [i,cell] of cells.entries()){
       const previous=cells[i-1],next=cells[i+1];
-      const baseline=cell.part.stacked?cell.base:base;
-      const a=previous?.part===cell.part?baseline-ascent:y;
-      const b=next?.part===cell.part?next.base-ascent:end;
+      const baseline=cell.part.stacked||cell.wrappedCell?cell.base:base;
+      const boundary=(above,below)=>below-Math.min(ascent,(below-above)*.75);
+      const a=previous?.part===cell.part?boundary(previous.base,baseline):y;
+      const b=next?.part===cell.part?boundary(baseline,next.base):end;
       if(!(a<=baseline&&baseline<=b))return [];
       const box={base:baseline,y:a,height:b-a,ascent:baseline-a};
       Object.assign(cell,box);
@@ -891,7 +965,7 @@ function placed(source,blocks,place,pages,warm,unlabelled=false){
     const records=recordsFor(place,pages);
     if(!records)return [];
     const graphic=block.type==='image';
-    const candidates=records.filter(r=>block.tikzSource?vectorRow(r.line):graphic?r.line.items.some(i=>i[0]==='i'):
+    const candidates=records.filter(r=>block.tikzSource?vectorRow(r.line):graphic?r.line.items.some(i=>i[0]==='i'||block.clip&&i[0]==='r'):
       r.line.items[0]?.[0]==='m'&&r.line.items.at(-1)?.[0]==='m');
     if(candidates.length===1){
       const [record]=candidates;

@@ -2140,3 +2140,22 @@ interaction or first usable output. Accent arguments such as \widehat{v_i}
 allow direct script clicks and single-character edits. The ribbon color
 underline follows the current text color, including a collapsed selection.
 See tests/folio-native-math-browser.mjs and tests/folio-v04-ribbon.mjs.
+
+### Folio Veil R11 — focused acceptance
+
+The v0.4 Image ribbon now routes supported controls to the selected Folio
+graphic. Rotation, origin, horizontal and vertical flips, raster crop,
+global float spacing and supported figure or wrap settings use source edits.
+Escape abandons a crop. Apply writes graphicx trim and clip. Cropping needs
+a loaded bitmap. TikZ pictures use eight proportional resize handles and
+retain their original drawing commands. The model changes on release.
+
+Ordinary horizontal table neighbors can merge via the context menu. Splitting
+a literal supported multicolumn keeps its content in the first resulting cell.
+Use undo to recover the original division of content. Fixed editor grids
+redistribute width on insert/delete and can equalize unequal columns.
+Supported rule changes and array stretch preserve selection. Paragraph
+columns can map printed continuation lines to the same source cell.
+
+See [Folio acceptance record](FOLIO_CONTRACT_AUDIT.md) for evidence and
+remaining checks. These additions do not change the non-Beta contract.

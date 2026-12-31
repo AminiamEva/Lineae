@@ -44,7 +44,7 @@ const familyDisplay={roman:'Latin Modern Roman',sans:'Arial',mono:'Latin Modern 
 const presentation=new Set(['page','pages','phase','status','zoom','linked','cjk','native','canEnableCtex','sourceFocused','tableCreations']);
 const owner=new Map([['canExport','files'],['canUndo','home'],['canRedo','home'],['graphic','image'],
   ['graphicNaturalWidth','image'],['graphicNaturalHeight','image'],['graphicTextWidth','image'],
-  ['spanned','table'],['verticalFirstRow','table'],['fitPage','table'],['canFitPage','table']]);
+  ['tableRules','table'],['spanned','table'],['verticalFirstRow','table'],['fitPage','table'],['canFitPage','table']]);
 export function changedFolioGroups(next,previous){
   if(!next||!previous)return;
   const groups=new Set();
@@ -110,6 +110,13 @@ function resolve(group,control,refs,state){
     if(symbolGroup)return {key:'formula',value:'\\'+action};
     const name=shortcut?.startsWith('math.')?shortcut.slice(5):action;
     if(templates[name])return {key:'formula',value:templates[name]};
+  }
+  if(folioAction==='tableRule'){
+    const key=control.dataset.tableRule,current=state.tableRules?.[key];
+    const checkbox=control.type==='checkbox';
+    return {key:folioAction,value:{key,value:checkbox?control.checked:control.value},
+      ...(checkbox?{checked:current===true}:{display:current??''}),
+      disabled:state.math||!state.table||current==null};
   }
   if(folioAction==='verticalFirstRow')return {key:'verticalFirstRow',checked:state.verticalFirstRow===true,
     disabled:state.math||!state.table||state.verticalFirstRow==null};

@@ -42,7 +42,7 @@ export function withPackages(m,op,marks){
     for(const name of match[1].split(','))loaded.add(name.trim());
   }
   let insert='';
-  for(const pkg of ['graphicx','amsmath','array','booktabs','float']){
+  for(const pkg of ['graphicx','amsmath','array','booktabs','float','wrapfig','caption']){
     if(marks.includes(pkg)&&!loaded.has(pkg))insert+='\\usepackage{'+pkg+'}'+m.eol;
   }
   if(marks.includes('strike')&&!loaded.has('ulem'))insert+='\\usepackage[normalem]{ulem}'+m.eol;

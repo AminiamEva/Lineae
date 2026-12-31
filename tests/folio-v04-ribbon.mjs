@@ -258,6 +258,12 @@ export async function verifyRibbon({page,surface,button,input,native}){
     assert.equal(await read(),withCaption.replace('\\caption{}','\\caption{Results $x$}'));
     await undo(withCaption);await undo(table);await tab('table');
   }
+  const left=page.locator('input[data-table-rule=leftRule]:visible');
+  if(!await left.count())await page.locator('[data-ribbon-group=table-rules] .ribbon-group-toggle:visible').click();
+  await left.check();
+  assert.equal(await read(),table.replace('{cc}','{|cc}'));
+  await undo(table);await tab('table');
+  console.log('Table border change and source-exact undo');
   let control=await appearance('verticalFirstRow','table-rules');
   assert.equal(await control.isChecked(),false);
   const wrapped=await read();
@@ -369,7 +375,7 @@ export async function verifyRibbon({page,surface,button,input,native}){
   assert.ok(states.image.home.some(c=>c.command==='B'&&c.disabled));
   assert.ok(states.image.math.every(c=>c.disabled));
   assert.ok(states.caret.home.some(c=>c.command==='B'&&!c.disabled));
-  const supported=new Set(['Width','Width unit','Height','Height unit','Scale']);
+  const supported=new Set(['Width','Width unit','Height','Height unit','Scale','Rotation','Origin','Flip horizontal','Flip vertical','Crop image']);
   for(const control of states.image.image)
     if(control.title&&!supported.has(control.title))assert.ok(control.disabled,control.title+' must not reach the parked editor');
   if(process.argv.includes('--inventory')){
@@ -378,6 +384,59 @@ export async function verifyRibbon({page,surface,button,input,native}){
     await writeFile('test-results/folio-v04-'+(native?'native':'draft')+'.json',JSON.stringify(states,null,2)+'\n');
   }
   const handles=frame.locator('.resize-handle:visible');
+  for(const [selector,value,pattern] of [
+    ['input[aria-label="Rotation"]','35',/angle=35/],
+    ['select[aria-label="Origin"]','lt',/origin=lt/],
+    ['.image-flips button:first-child',null,/\\reflectbox\{\\includegraphics/],
+    ['.image-flips button:last-child',null,/\\scalebox\{1\}\[-1\]\{\\includegraphics/]
+  ]){
+    await tab('image');
+    const control=page.locator(selector+':visible');
+    if(value===null)await control.click();
+    else if(selector.startsWith('select'))await control.selectOption(value);
+    else await control.fill(value);
+    assert.match(await read(),pattern);
+    await ready();
+    assert.equal(await handles.count(),8,selector);
+    await undo(inserted);await ready();
+  }
+  console.log('Rotation, origin and both reflection wrappers stay selectable through undo');
+  await tab('image');
+  const spacing=page.locator('[data-image-spacing=intextsep]:visible');
+  if(!await spacing.count())await page.locator('[data-ribbon-group=image-spacing] .ribbon-group-toggle:visible').click();
+  await spacing.fill('17');await spacing.press('Tab');
+  assert.ok((await read()).includes('\\setlength{\\intextsep}{17pt}'));
+  await ready();await undo(inserted);await ready();
+  console.log('Global image spacing and exact undo passed');
+  await tab('image');
+  const useFigure=page.locator('input[data-graphic-capability=canFloat]:visible');
+  if(!await useFigure.count())await page.locator('[data-ribbon-group=image-layout] .ribbon-group-toggle:visible').click();
+  await useFigure.check();
+  assert.ok((await read()).includes('\\begin{figure}[tbp]'));
+  await ready();
+  assert.equal(await handles.count(),8,'floating image can still be selected');
+  await undo(inserted);await ready();await tab('image');
+  const crop=page.locator('.image-crop-button:visible');
+  const cropLayer=page.locator('dialog.folio-crop[open]');
+  async function openCrop(){
+    if(!await crop.count())await page.locator('[data-ribbon-group=image-appearance] .ribbon-group-toggle').click();
+    await crop.click();
+  }
+  await openCrop();await cropLayer.waitFor({timeout:5000});
+  await page.keyboard.press('Escape');
+  await cropLayer.waitFor({state:'detached'});
+  assert.equal(await read(),inserted);
+  await openCrop();
+  const edge=await cropLayer.locator('[data-crop-dir=w]').boundingBox();
+  await page.mouse.move(edge.x+4,edge.y+4);await page.mouse.down();
+  await page.mouse.move(edge.x+70,edge.y+4,{steps:4});await page.mouse.up();
+  await cropLayer.locator('.image-crop-apply').click();
+  assert.match(await read(),/trim=[1-9][\d.]*bp/);
+  assert.match(await read(),/clip/);
+  await ready();
+  assert.equal(await handles.count(),8,'cropped bitmap remains editable');
+  await undo(inserted);await ready();await tab('image');
+  console.log('Crop Escape, drag, apply, handles and exact undo passed');
   await width.fill('0.42');
   if(native){
     assert.equal(await handles.count(),8);

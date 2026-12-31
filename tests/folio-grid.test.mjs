@@ -70,3 +70,28 @@ test('typing right after a grid edit targets the cell, never the preceding TeX r
     assert.equal(m.source,result);
   }
 });
+
+test('fixed grids redistribute available width on insertion, deletion and equalization',()=>{
+  const source=grid.replace('|l|c|r|','|p{70.00pt}|p{90.00pt}|p{80.00pt}|');
+  for(const i of [0,1])for(const j of [0,1,2]){
+    for(const action of ['column','columnLeft','removeColumn','distributeColumns']){
+      const {result,column}=edit(source,action,i,j);
+      const widths=[...result.matchAll(/p\{([\d.]+)pt\}/g)].map(m=>Number(m[1]));
+      assert.equal(column,action==='column'?j+1:action==='removeColumn'?Math.max(0,j-1):j);
+      assert.equal(widths.length,action==='removeColumn'?2:action==='distributeColumns'?3:4);
+      assert.ok(Math.abs(widths.reduce((a,w)=>a+w+12.4,0)-277.2)<0.03);
+      if(action==='distributeColumns')assert.deepEqual(widths,[80,80,80]);
+    }
+  }
+});
+
+test('horizontal spans keep rules and inline content, split keeps text in first cell',()=>{
+  const {result}=edit(grid,'mergeRight',1,1);
+  assert.equal(result,grid.replace('D&F','\\multicolumn{2}{|c|}{D F}'));
+  assert.equal(edit(result,'splitCell',1,1).result,grid.replace('D&F','D F & '));
+  for(const source of [grid.replace('D&F','D% note\n&F'),grid.replace('D&F','D&\\opaque{F}')]){
+    const m=new Manuscript(source);
+    m.selection=caret(source.indexOf('D'));
+    assert.equal(tableAction(m,'mergeRight'),undefined);
+  }
+});
