@@ -44,4 +44,10 @@ test('a style uses already supplied packages and shifts the formula and selectio
   const inherited={...m,doc:{from:0,inherited:{loaded:new Set(['amssymb'])}}};
   assert.equal(packageEdit(inherited,['mathbb'],body,op),op);
   assert.equal(packageEdit(inherited,['textcolor'],body,op),undefined);
+  const matrix='\\begin{pmatrix}x+y\\end{pmatrix}';
+  assert.equal(packageEdit(inherited,['pmatrix'],matrix,op),undefined);
+  assert.equal(packageEdit(m,['pmatrix'],matrix,op).edits[0].insert,'\\usepackage{amsmath}\r\n');
+  assert.equal(packageEdit(m,['pmatrix'],body,op),op); // insertion was undone
+  inherited.doc.inherited.loaded.add('mathtools');
+  assert.equal(packageEdit(inherited,['pmatrix'],matrix,op),op);
 });
