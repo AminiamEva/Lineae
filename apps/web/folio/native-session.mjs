@@ -345,7 +345,7 @@ export function createNativeSession(options={}){
     const args={source:fallback?fallback.stage(entrySource):entrySource,files,spanPaths};
     let reply;
     try{
-      reply=old?await invoke('native_tex_update',{...args,sessionId:old.id,
+      reply=old?await invoke('native_tex_update',{...args,sessionId:old.id,language,
         mainFile:previous.mainFile===mainFile?undefined:mainFile}):
         await invoke('native_tex_open',{...args,mainFile,windowOwner,language,xeLayout:false});
     }catch(reason){

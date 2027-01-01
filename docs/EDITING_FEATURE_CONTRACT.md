@@ -2311,7 +2311,13 @@ Do not claim a settled native layout on the strength of Draft positions.
 For a new standalone blank document, use the same built-in writing sheet
 as the regular desktop editor. The temporary shipout commands belong only
 to the compilation request. They must never enter Source, history or the
-saved file. Custom preambles and projects retain the native trust checks.
+saved file. For LuaLaTeX, open and edit an ordinary document or a project
+with recognised typesetting commands, staged TeX chapters and images
+without a trust dialog. Adding a script, unknown macro, external input
+or unverified dependency must ask before that revision can run. Decline,
+undo the change and check that ordinary editing can compile again. An
+automatically admitted project never grants approval for arbitrary code.
+Formula observations must meet the same policy. XeLaTeX still asks on open.
 When typing or extending a selection on a stable native sheet, restore the
 old selection and changed lines together, including any displaced content.
 An unchanged neighbouring page keeps its ink.

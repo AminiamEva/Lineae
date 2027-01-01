@@ -1407,7 +1407,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
         const files=!changedEntry&&snapshot.compilerKey===sentSnapshot.compilerKey&&snapshot.dependencySignature===sentSnapshot.dependencySignature?undefined:snapshot.compilerFiles;
         const sample=pendingLatency;
         try {
-          const result=await invoke('native_tex_update',{sessionId:session,source:snapshot.compilerSource,files,
+          const result=await invoke('native_tex_update',{sessionId:session,source:snapshot.compilerSource,files,language:getLanguage(),
             mainFile:changedEntry?snapshot.mainFile:undefined,spanPaths:spanPaths(snapshot)});
           if(attempt!==generation){
             if(result.sessionId)await invoke('native_tex_close',{sessionId:result.sessionId}).catch(()=>{});
