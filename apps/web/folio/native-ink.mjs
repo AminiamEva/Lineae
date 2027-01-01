@@ -1,5 +1,5 @@
 import {textInk} from './type.mjs';
-import {bounds} from './model.mjs';
+import {bounds,intersectsSelection} from './model.mjs';
 import {PITCH} from './layout.mjs';
 
 // Rasterize only a visible page, once per native drawing or zoom. A
@@ -56,6 +56,10 @@ export function nativeInk(canvas,sheet,sx,sy,state,first,last,refresh){
       right+shift,row.y,w,row.height);
     for(const c of insert)if(!c.atom)textInk(ctx,c,row,state.preedit);
   }
+  for(const row of layout.alignmentRows??[]){
+    if(row.page!==sheet+1)continue;
+    ctx.fillStyle='#fff';ctx.fillRect(row.x,row.y,row.width,row.height);
+  }
   const field=layout.field;
   if(field?.row.page===sheet+1){
     const {row,left,right,shift}=field;
@@ -64,20 +68,22 @@ export function nativeInk(canvas,sheet,sx,sy,state,first,last,refresh){
       right+shift,row.y,w,row.height);
     ctx.fillStyle='white';ctx.fillRect(left,row.y,right-left+shift,row.height);
   }
-  if(a!==b||active){
+  if(!selection.grid&&(a!==b||active)){
     // Blend the union once. Separate translucent fills leave seams at
     // fractional advances and darken overlapping glyph boxes.
     ctx.beginPath();
     for(const line of layout.lines){
       if(line.page!==sheet+1||line.local)continue;
-      if(!active&&(line.to<=a||line.from>=b))continue;
+      if(!active&&!intersectsSelection(selection,line))continue;
+      if(!line.cells.length&&line.part?.runs&&line.block?.type!=='table'&&intersectsSelection(selection,line))
+        ctx.rect(line.stops[0].x,line.y,Math.min(12,line.height*.55),line.height);
       for(const [i,c] of line.cells.entries()){
         if(state.math&&active&&c.atom===active&&active.type==='math'){
           ctx.fillStyle='white';ctx.fillRect(c.x,c.y,c.width,c.height);
-        }else if(a!==b&&c.to>a&&c.from<b){
+        }else if(intersectsSelection(selection,c)){
           const next=line.cells[i+1];
           // Formatting braces can separate adjacent painted cells in source.
-          const advance=next&&next.to>a&&next.from<b?next.x-c.x:c.width;
+          const advance=next&&intersectsSelection(selection,next)?next.x-c.x:c.width;
           ctx.rect(c.x,c.y,Math.max(c.width,advance,1),c.height);
         }
       }

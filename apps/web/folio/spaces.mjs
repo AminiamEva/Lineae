@@ -53,7 +53,9 @@ export function settleSpaces(m,part,op){
   const {from,to,insert}=e;
   const candidate=(a,b)=>s[a]===' '&&b===a+1||b-a===protectedSpace.length&&s.startsWith(protectedSpace,a);
   if(!(s[from-1]===' '||s.endsWith(protectedSpace,from)||s[to]===' '||s.startsWith(protectedSpace,to)))return op;
-  const eligible=r=>r?.type==='text'&&r.text===' '&&candidate(r.from,r.to)&&typedHere(m.undo,r.from,r.to);
+  const {previousRange,nextRange}=m.selection;
+  const eligible=r=>r?.type==='text'&&r.text===' '&&candidate(r.from,r.to)&&
+    !(r.from<previousRange?.to||r.to>nextRange?.from)&&typedHere(m.undo,r.from,r.to);
   const runs=part.runs;
   let a=from,b=to,before=0,after=0;
   for(let i=runs.findLastIndex(r=>r.to<=from);runs[i]?.to===a&&eligible(runs[i]);i--){
@@ -63,8 +65,10 @@ export function settleSpaces(m,part,op){
     b=runs[i].to;after++;
   }
   if(!before&&!after)return op;
-  const left=s.slice(part.bodyFrom,a),right=s.slice(b,part.bodyTo);
-  const first=before&&spelling(left,insert||(after?protectedSpace:right),before);
+  // Only the left splice owns a separator between two selections.
+  // Every later selection is deleted, so look past it for the new neighbour.
+  const left=s.slice(part.bodyFrom,a),right=s.slice(b===nextRange?.from?nextRange.to:b,part.bodyTo);
+  const first=before&&a!==previousRange?.to&&spelling(left,insert||(after?protectedSpace:right),before);
   const last=after&&spelling(insert||(before?protectedSpace:left),right,after);
   let shift=0;
   if(first&&first!==s.slice(a,from)){

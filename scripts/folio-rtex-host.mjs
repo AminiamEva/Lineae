@@ -242,11 +242,19 @@ export async function startRtex({source,files=[],mainFile='main.tex',activeFile=
       return result;
     }
     revision=(await within(request('status'),45000,'status')).versions.source_revision;
-    async function apply(next,stream,onEvent){
+    async function apply(next,stream,onEvent,spanPaths=[activeFile]){
       // The local streaming adapter sends only the main buffer. Explicit
       // chapter probes use update() with the selected chapter's text.
       if(stream&&activeFile!==mainFile)throw Error('The local stream requires the main TeX file');
       checkSource(next);
+      // A chapter is an attachment to the compiled entry. Request its
+      // own stops without ever splicing chapter text into the entry.
+      if(!Array.isArray(spanPaths)||spanPaths.length>512)throw Error('Invalid span paths');
+      const paths=[...new Set(spanPaths)];
+      for(const path of paths){
+        if(!staged.has(relative(path).toLowerCase())||path!==mainFile&&!/\.tex$/i.test(path))
+          throw Error('Requested source path is not staged');
+      }
       return enqueue(stream?'edit':'layout',async()=>{
         if(!stream&&next===active&&last)return last;
         notify=null;
@@ -268,9 +276,13 @@ export async function startRtex({source,files=[],mainFile='main.tex',activeFile=
             throw Error('rtex layout failed: '+JSON.stringify(diagnostics??frame.convergence).slice(-1600));
           if(!events.includes(frame))events.push(frame);
         }
-        const {spans}=await request('spans',{path:activeFile});
-        if(!Array.isArray(spans))throw Error('Invalid rtex span reply');
-        const result={events:events.splice(0),spans,revision,source:active,mainFile,path:activeFile,edit};
+        const sourceSpans=Object.create(null);
+        for(const path of paths){
+          const {spans}=await request('spans',{path});
+          if(!Array.isArray(spans))throw Error('Invalid rtex span reply');
+          sourceSpans[path]=spans;
+        }
+        const result={events:events.splice(0),spans:sourceSpans[activeFile],sourceSpans,revision,source:active,mainFile,path:activeFile,edit};
         if(stream)notify=onEvent;
         else last=result;
         return result;
@@ -279,7 +291,7 @@ export async function startRtex({source,files=[],mainFile='main.tex',activeFile=
     function update(next){return apply(next,false);}
     // Events accumulated through ACK appear in result.events exactly once.
     // Later packets go directly to onEvent, until the next edit takes over.
-    function edit(next,{onEvent}={}){return apply(next,true,onEvent);}
+    function edit(next,{onEvent,spanPaths}={}){return apply(next,true,onEvent,spanPaths);}
     function exportPdf(expected){
       return enqueue('export_pdf',async()=>{
         if(expected!=null&&expected!==revision)

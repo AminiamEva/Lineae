@@ -8,10 +8,11 @@ import {parseEnvironmentDefinitions} from '../latex/environment-definitions.mjs'
 import {resolveTheoremDeclarations,packageDeclarations} from '../latex/packages.mjs';
 import {documentOpening,skipTrivia,sourceStructure,staticCommands} from '../latex/source-structure.mjs';
 import {referenceAt} from '../latex/reference-commands.mjs';
+import {tableStyleParts,writeTableStyle} from '../latex/table-styles.mjs';
 
 // Every edit lies outside the selected content. A trailing insertion at the
 // caret belongs after it (e.g. a rule following an unterminated last row).
-function around(m,edits,pkg){
+export function around(m,edits,pkg,next=m.selection){
   if(pkg){
     const at=m.doc.from?documentOpening(m.source):-1;
     if(at<0){
@@ -22,12 +23,15 @@ function around(m,edits,pkg){
   }
   const map=pos=>edits.reduce((n,{from,to=from,insert='',trailing})=>
     to<pos||to===pos&&!trailing?n+insert.length-(to-from):n,pos);
-  return {edits,next:{anchor:map(m.selection.anchor),head:map(m.selection.head)},preserveSourcePosition:true};
+  const selection={anchor:map(next.anchor),head:map(next.head)};
+  if(next.grid)selection.grid={anchor:map(next.grid.anchor),starts:new Set([...next.grid.starts].map(map))};
+  return {edits,next:selection,preserveSourcePosition:true};
 }
 
 function currentTable(m){
   const [a,b]=bounds(m.selection),{block,part}=inside(m.doc,a);
-  if(block?.type==='table'&&part&&block.rows.some(row=>row.includes(part))&&b<=part.bodyTo)return block;
+  if(block?.type!=='table'||!part||!block.rows.some(row=>row.includes(part)))return;
+  if(b<=part.bodyTo||m.selection.grid&&inside(m.doc,b).block===block)return block;
 }
 
 const modes=['grid','outer','horizontal','none'];
@@ -39,22 +43,28 @@ function borderMode(table){
 
 export function tableBorders(m,mode){
   const t=currentTable(m);
-  if(!t||t.fixedGrid||!modes.includes(mode)&&mode!=='booktabs')return;
+  const option=typeof mode==='object'&&mode;
+  if(!t||t.fixedGrid||!option&&!modes.includes(mode)&&mode!=='booktabs')return;
   const n=t.rows.length,s=m.source;
   if(t.dividers.some(d=>d.length!==1)||/\\cline\b/.test(s.slice(t.bodyFrom,t.bodyTo)))return;
   const edits=[];
   const book=mode==='booktabs';
   // Preserve column declarations (including >{...} and widths) verbatim.
   for(let j=0;j<=t.align.length;j++){
+    if(option&&option.field!==(j===0?'leftRule':j===t.align.length?'rightRule':'middleVerticalRule'))continue;
     const from=t.columnRanges[j-1]?.to??t.columnFrom,to=t.columnRanges[j]?.from??t.columnTo;
     const slot=s.slice(from,to);
-    const bar=mode==='grid'||mode==='outer'&&(j===0||j===t.align.length);
+    const bar=option?option.value:mode==='grid'||mode==='outer'&&(j===0||j===t.align.length);
     if(!bar&&/^\s*@\{\}\s*$/.test(slot))continue;
     if(!/^\s*\|?\s*$/.test(slot))return;
     if(bar!==slot.includes('|'))edits.push({from,to,insert:bar?'|'+slot:slot.replace('|','')});
   }
   for(let i=0;i<=n;i++){
-    const rule=book?(i===0?'toprule':i===n?'bottomrule':i===1?'midrule':null):
+    if(option&&option.field!==(i===0?'topRule':i===n?'bottomRule':'midRule'))continue;
+    const name=i===0?'toprule':i===n?'bottomrule':'midrule';
+    const on=option&&(option.field==='midRule'?option.value==='all'||option.value==='first'&&i===1:option.value);
+    const rule=option?(on?t.rules[i]??(t.rules.includes('toprule')?name:'hline'):null):
+      book?(i===0?'toprule':i===n?'bottomrule':i===1?'midrule':null):
       mode==='none'||mode==='outer'&&i>0&&i<n?null:'hline';
     const old=t.dividers[i]?.[0];
     // A booktabs thickness is not cell text. Conversely an ordinary leading
@@ -62,7 +72,7 @@ export function tableBorders(m,mode){
     // separator immediately after a row break.
     const at=skipTrivia(s,old?.to??t.rowRanges[i-1]?.to??t.bodyFrom);
     if(s[at]==='['&&old&&t.rules[i]!=='hline')return;
-    if(book&&rule&&s[at]==='['||i>0&&old&&!rule&&['[','*'].includes(s[at]))
+    if(rule&&rule!=='hline'&&s[at]==='['||i>0&&old&&!rule&&['[','*'].includes(s[at]))
       edits.push({from:at,to:at+1,insert:guardInitial(s[at])});
     if(old){
       if(s.slice(old.from,old.to)!=='\\'+t.rules[i])return;
@@ -75,6 +85,22 @@ export function tableBorders(m,mode){
     }
   }
   return around(m,edits,book?'booktabs':null);
+}
+
+// Style wrappers never own cell text. Keep the grid and any outer float
+// byte-identical, including line endings, caption and selection direction.
+export function tableStyle(m,t,key,value){
+  if(key==='borderWidth'&&value&&(!/^\d+(?:\.\d+)?pt$/.test(value)||parseFloat(value)>100))return;
+  const original=m.source.slice(t.styleFrom,t.styleTo);
+  const next=writeTableStyle(original,key,value,m.eol);
+  if(!next||next===original)return;
+  const parts=tableStyleParts(next);
+  if(!parts||parts.body!==m.source.slice(t.gridFrom,t.gridTo))return;
+  const edits=[
+    {from:t.styleFrom,to:t.gridFrom,insert:next.slice(0,parts.from)},
+    {from:t.gridTo,to:t.styleTo,insert:next.slice(parts.to)},
+  ].filter(e=>m.source.slice(e.from,e.to)!==e.insert);
+  return around(m,edits,key==='tableScale'&&Number(value)!==1?'graphicx':null);
 }
 
 export function captionField(m,t,key){
@@ -101,7 +127,7 @@ export function captionField(m,t,key){
     }};
   }
   if(!caption&&labels.length)return;
-  if(!float&&!/^\\begin\{tabularx?\}/.test(src))return;
+  if(!float&&!/^\\begin\{tabularx?\}/.test(src)&&!(t.tableStyle&&t.styleFrom===t.from))return;
   if(!float){
     for(let p=t.container;p;p=p.parent)
       if(['minipage','multicols','multicols*','figure','figure*','table','table*'].includes(p.name))return;
@@ -111,8 +137,8 @@ export function captionField(m,t,key){
   if(text&&(!/^\\caption\{[ \t]*$/.test(m.source.slice(caption.from,caption.bodyFrom))||
     !/^[ \t]*\}$/.test(m.source.slice(caption.bodyTo,caption.to))||
     m.source.slice(caption.bodyFrom,caption.bodyTo)!==encodeSpaces(escapeText(value))))return;
-  return {value,apply(value){
-    if(!value.trim()){
+  return {value,apply(value,enabled=!!value.trim()){
+    if(!enabled){
       if(!caption||labels.length)return;
       return around(m,[{from:caption.from,to:caption.to}]);
     }
@@ -131,13 +157,16 @@ export function tableAppearance(key,{m,t,transact,protectedText,focusPaper}){
   if(!table)return protectedText();
   const mode=borderMode(table);
   if(key==='booktabs')return transact(tableBorders(m,mode==='booktabs'?'horizontal':'booktabs'));
-  const borders=key==='borders';
-  const field=borders?{value:mode,apply:value=>tableBorders(m,value)}:captionField(m,table,key);
+  const borders=key==='borders',width=key==='tableRuleWidth';
+  const field=borders?{value:mode,apply:value=>tableBorders(m,value)}:
+    width?{value:table.tableStyle?.borderWidth??'0.4pt',apply:value=>tableStyle(m,table,'borderWidth',value.trim())}:
+      captionField(m,table,key);
   if(!field)return protectedText();
   const make=tag=>document.createElement(tag);
   const dialog=make('dialog'),form=make('form'),label=make('label'),input=make(borders?'select':'input');
   dialog.className='insert-dialog';dialog.dataset.kind=key;
-  label.textContent=borders?t('Borders','边框'):key==='tableLabel'?t('Table label','表格标签'):t('Table caption','表格题注');
+  label.textContent=borders?t('Borders','边框'):width?t('Table rule width','表格线宽'):
+    key==='tableLabel'?t('Table label','表格标签'):t('Table caption','表格题注');
   dialog.setAttribute('aria-label',label.textContent);
   if(borders){
     const options=[t('Grid','全部'),t('Outer','外框'),t('Horizontal','横线'),t('None','无')];

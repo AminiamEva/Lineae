@@ -29,16 +29,34 @@ test('B27 cancelling a resize restores the original bytes and history',async()=>
   await select(0,source.length);
   const handle=page.locator('#handle');
   const {x,y}=await handle.boundingBox();
-  await page.mouse.move(x+4,y+4);
-  await page.mouse.down();
-  await page.mouse.move(x+53,y+4,{steps:3});
-  assert.notEqual(await page.evaluate(()=>folio.cm.state.doc.toString()),source);
+  const preview=page.locator('#stack > div:not(#sheets) > canvas');
+  const drag=async()=>{
+    await page.mouse.move(x+4,y+4);
+    await page.mouse.down();
+    await page.mouse.move(x+53,y+4,{steps:3});
+    // Only the transient image scales. Source, neighbours and undo remain
+    // on the committed revision until pointerup.
+    assert.ok(await preview.evaluate(el=>el.getBoundingClientRect().width>el.parentNode.getBoundingClientRect().width));
+    assert.equal(await page.evaluate(()=>folio.cm.state.doc.toString()),source);
+    assert.equal(await read(),source);
+    assert.equal(await page.evaluate(()=>folio.model.undo.length),0);
+  };
+  await drag();
   await handle.dispatchEvent('pointercancel',{pointerId:1});
   await page.mouse.up();
   await page.evaluate(()=>new Promise(requestAnimationFrame));
+  assert.equal(await preview.count(),0);
   assert.equal(await read(),source);
   assert.equal(await page.evaluate(()=>folio.cm.state.doc.toString()),source);
   assert.equal(await page.evaluate(()=>folio.model.undo.length),0);
+  await drag();
+  await page.mouse.up();
+  assert.equal(await preview.count(),0);
+  assert.notEqual(await read(),source);
+  assert.equal(await page.evaluate(()=>folio.cm.state.doc.toString()),await read());
+  assert.equal(await page.evaluate(()=>folio.model.undo.length),1);
+  await page.keyboard.press('Control+z');
+  assert.equal(await read(),source);
 });
 test('B28 after scrolling, table handles still hide when the pointer leaves',async()=>{
   await open('\\begin{tabular}{cc}A&B\\\\C&D\\end{tabular}');
@@ -61,7 +79,18 @@ test('B09 inserting an image loads graphicx even if a comment names it first',as
   await open(src);await select(src.indexOf('Hello'));
   await page.locator('#upload').setInputFiles({name:'x.svg',mimeType:'image/svg+xml',
     buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="20"/>')});
+  // Raw SVG cannot be passed to graphicx. A rejected import must not load
+  // a package or create an undo entry.
+  await page.locator('#message').filter({hasText:'PNG'}).waitFor();
+  assert.equal(await read(),src);
+  assert.equal(await page.evaluate(()=>folio.model.undo.length),0);
+  const png=await page.evaluate(()=>document.createElement('canvas').toDataURL().split(',')[1]);
+  await page.locator('#upload').setInputFiles({name:'x.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+  await page.waitForFunction(()=>folio.model.source.includes('{x.png}'));
   assert.ok((await read()).includes('\n\\usepackage{graphicx}\n\\begin{document}'));
+  assert.ok((await read()).includes('% \\usepackage{graphicx}\n'));
+  await page.keyboard.press('Control+z');
+  assert.equal(await read(),src);
 });
 test('B29 deleting an inline picture does not turn prose into a control word',async()=>{
   const src='\\TeX\\includegraphics{x.png}abc';

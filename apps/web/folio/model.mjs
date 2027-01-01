@@ -1,5 +1,6 @@
 import {editParagraph,parse} from './parse.mjs';
 import {mapped} from './rebase.mjs';
+import {alignFittedColumn,editFittedColumns} from './table-columns.mjs';
 import {applySourceRanges} from '../src/editor/source-eol.mjs';
 import {ChangeSet,Text} from '@codemirror/state';
 
@@ -15,8 +16,19 @@ export function guardInitial(text,star=true){
   return star&&text[0]==='*'?literalStar+text.slice(1):text;
 }
 export const caret=pos=>({anchor:pos,head:pos});
+// Disjoint paper ranges use the ordinary selection as the moving end.
+// Test glyphs and damaged rows against the same union of source spans.
+export function intersectsSelection(selection,span){
+  const {anchor,head,ranges}=selection;
+  // A zero-length line owns its following break, never the preceding one.
+  const end=span.from===span.to?span.to+1:span.to;
+  return ranges?ranges.some(r=>span.from<r.to&&r.from<end):
+    anchor!==head&&span.from<Math.max(anchor,head)&&Math.min(anchor,head)<end;
+}
 export const bounds=({anchor,head})=>[Math.min(anchor,head),Math.max(anchor,head)];
-export const slices=block=>block.type==='table'?block.rows.flat():block.items??block.prose??[block];
+// A multirow's covered slots are delimiters of the physical grid. They
+// cannot be selected and must not require an empty-cell rendering target.
+export const slices=block=>block.type==='table'?block.rows.flat().filter(c=>!c.covered):block.items??block.prose??[block];
 export function fields(doc){
   const result=[];
   function visit(part){
@@ -97,7 +109,8 @@ export class Manuscript{
     this.source=out;
     this.revision++;
     const after=next??caret(reverse.at(-1).to);
-    this.selection={anchor:Math.min(after.anchor,out.length),head:Math.min(after.head,out.length)};
+    this.selection={anchor:Math.min(after.anchor,out.length),head:Math.min(after.head,out.length),
+      ...(after.grid&&{grid:after.grid}),...(after.ranges&&{ranges:after.ranges})};
     if(!history){
       const last=this.undo.at(-1),time=Date.now();
       const entry={edits:sorted,reverse,before,after:this.selection};
@@ -154,7 +167,7 @@ export class Manuscript{
 }
 
 export function tableEdit(source,table,cell,action,eol){
-  if(table.fixedGrid)return;
+  if(table.fixedGrid&&!(table.regularSpans&&['row','rowAbove','removeRow'].includes(action)))return;
   const i=table.rows.findIndex(r=>r.includes(cell));
   if(i<0)return;
   const j=table.rows[i].indexOf(cell),n=table.rows[0].length;
@@ -164,7 +177,7 @@ export function tableEdit(source,table,cell,action,eol){
   // A newly exposed [ after a row break would become TeX's optional height.
   function protectStart(edits,part){
     const at=part?.bodyFrom;
-    if(!part?.stacked&&(source[at]==='['||source[at]==='*'))
+    if(!part?.stacked&&!part?.columns&&(source[at]==='['||source[at]==='*'))
       edits.push({from:at,to:at+1,insert:guardInitial(source[at])});
   }
   const boundary=k=>source.slice(table.rowRanges[k-1]?.to??table.bodyFrom,table.rowRanges[k]?.from??table.bodyTo);
@@ -188,6 +201,7 @@ export function tableEdit(source,table,cell,action,eol){
     return {edits:[{from:range.to,insert:(range.to===range.bodyTo?' \\\\':'')+eol+'\\hline'+eol}],at:cell.bodyFrom};
   }
   if(['leftCell','centerCell','rightCell'].includes(action)){
+    if(spec&&source[spec.to-1]==='}')return alignFittedColumn(table,j,action,cell.bodyFrom);
     if(!spec||!/[lcr]$/.test(source.slice(spec.from,spec.to))||
        /\\(?:centering|raggedleft|raggedright)\b/.test(source.slice(spec.from,spec.to)))return;
     return {edits:[{from:spec.to-1,to:spec.to,insert:action[0]}],at:cell.bodyFrom};
@@ -200,9 +214,10 @@ export function tableEdit(source,table,cell,action,eol){
   }
   if(action==='columnLeft'){
     if(!spec)return;
-    const insert=bars?'c|':'c';
-    return {edits:[{from:spec.from,insert},...table.rows.map(row=>({from:row[j].from,insert:' & '}))],
-      at:cell.from+insert.length+3*i};
+    const edit=editFittedColumns(table,{from:spec.from,insert:bars?'c|':'c'});
+    if(!edit)return;
+    return {edits:[edit,...table.rows.map(row=>({from:row[j].from,insert:' & '}))],
+      at:cell.from+edit.insert.length-((edit.to??edit.from)-edit.from)+3*i};
   }
   if(action==='row'){
     const hasEnd=range.to>range.bodyTo;
@@ -220,7 +235,10 @@ export function tableEdit(source,table,cell,action,eol){
     const next=table.rows[i?i-1:i+1][j].bodyFrom;
     // The outer rules belong to the grid. Remove only the inner separator
     // made redundant by this deletion, retaining surrounding comments.
-    const edits=[{from:range.from,to:range.to}];
+    // A row occupying its own physical line owns its line ending. Leaving
+    // it behind introduces an empty paragraph after Tab and Delete row.
+    const newline=/[\r\n]/.test(source[range.from-1])?/^(?:\r\n?|\n)/.exec(source.slice(range.to,range.to+2))?.[0]:'';
+    const edits=[{from:range.from,to:range.to+(newline?.length??0)}];
     if(i===0||i===table.rows.length-1){
       // A simple booktabs spacer belongs to the boundary between rows.
       // Preserve comments and reject ambiguous or compound spacers.
@@ -243,8 +261,10 @@ export function tableEdit(source,table,cell,action,eol){
     if(!spec)return;
     const add=action==='column';
     if(!add&&(n===1||table.rows.some(row=>hidden(row[j]))))return;
-    const edits=[add?{from:spec.to,insert:bars?'|c':'c'}:
-      {from:j?table.columnRanges[j-1].to:spec.from,to:j?spec.to:table.columnRanges[1].from}];
+    const edit=editFittedColumns(table,add?{from:spec.to,insert:bars?'|c':'c'}:
+      {from:j?table.columnRanges[j-1].to:spec.from,to:j?spec.to:table.columnRanges[1].from});
+    if(!edit)return;
+    const edits=[edit];
     for(const row of table.rows){
       if(add){edits.push({from:row[j].to,insert:' & '});continue;}
       if(j){edits.push({from:row[j-1].to,to:row[j].to});continue;}

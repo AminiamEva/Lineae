@@ -28,11 +28,11 @@ export function nativeHostInvoke(host,push){
         let early=[];
         const onEvent=event=>early?early.push(event):enqueue(event);
         const stream=cmd==='native_tex_open'?host.open:host.edit;
-        const result=stream?await stream.call(host,args.source,{onEvent}):await host.update(args.source);
+        const result=stream?await stream.call(host,args.source,{onEvent,spanPaths:args.spanPaths}):await host.update(args.source);
         if(result.source!==args.source||result.mainFile&&result.mainFile!==main)throw stale();
         for(const event of [...result.events,...early])enqueue(event);
         early=null;
-        return {sessionId:id,sourceRevision:result.revision,sourceSpans:{[main]:result.spans},
+        return {sessionId:id,sourceRevision:result.revision,sourceSpans:result.sourceSpans??{[main]:result.spans},
           routed:result.edit?.routed};
       }
       case 'native_tex_poll':

@@ -43,8 +43,11 @@ export function pageControls(m){
 
 export function pageEdit(m,{field,value}={}){
   const current=pageControls(m);
-  if(!current||typeof value!=='string'||!Object.hasOwn(current,field))return;
-  value=value.trim();
+  if(!current)return;
+  if(field!=='layout'){
+    if(typeof value!=='string'||!Object.hasOwn(current,field))return;
+    value=value.trim();
+  }
   if(current[field]===value)return;
   const before=m.source.slice(0,m.doc.from);
   let after;
@@ -58,7 +61,17 @@ export function pageEdit(m,{field,value}={}){
     after=writeColumnLength(before,field,Number(value));
   }else{
     const setup=readPageSetup(before,engine);
-    if(field==='paper'&&['a4','a5','letter','legal'].includes(value)){
+    if(field==='layout'){
+      // A settings submission is one document edit, even if all four
+      // margins and both page attributes changed together.
+      if(!['a3','a4','a5','letter','legal',setup.paper].includes(value?.paper)||
+          !['portrait','landscape'].includes(value.orientation)||
+          !sides.every(side=>/^(?:\d+\.?\d*|\.\d+)(?:mm|cm|in|pt)$/.test(value.margins?.[side])))return;
+      if(setup.paper!==value.paper)delete setup.customSize;
+      setup.paper=value.paper;
+      setup.orientation=value.orientation;
+      for(const side of sides)setup.margins[side]=value.margins[side];
+    }else if(field==='paper'&&['a4','a5','letter','legal'].includes(value)){
       setup.paper=value;
       delete setup.customSize;
     }

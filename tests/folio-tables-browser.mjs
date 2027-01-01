@@ -21,11 +21,12 @@ const state=()=>page.evaluate(()=>{
   return {source,anchor,head,selected:source.slice(anchor,head),columns:table?.columns,
     rows:table?.rows.map(row=>row.map(cell=>source.slice(cell.bodyFrom,cell.bodyTo)))};
 });
-const paste=text=>page.evaluate(text=>{
+const paste=(text,html)=>page.evaluate(([text,html])=>{
   const clipboardData=new DataTransfer();
-  clipboardData.setData('text/plain',text);
+  if(text!=null)clipboardData.setData('text/plain',text);
+  if(html)clipboardData.setData('text/html',html);
   document.querySelector('#input').dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));
-},text);
+},[text,html]);
 try{
   await page.goto(url.href);
   await page.waitForFunction(()=>window.folio?.layout);
@@ -83,6 +84,32 @@ try{
   await open(expanded.source,2,2);
   assert.deepEqual((await state()).rows,expanded.rows);
   console.log('TSV, escaping, growth, undo, redo and reopen passed');
+
+  await open();
+  await paste(null,'<meta charset="utf-8"><div><!--StartFragment-->'+
+    '<table><thead><tr><th>A &amp; B</th><th>50%</th></tr></thead>'+
+    '<tbody><tr><td><b>X</b><br>Y</td><td>\\input{x}</td></tr></tbody></table><!--EndFragment--></div>');
+  const imported=await state();
+  assert.deepEqual(imported.rows,[['A \\& B','50\\%'],['X\\\\\\strut{}Y','\\textbackslash{}input\\{x\\}']]);
+  assert.ok(imported.source.includes('\\shortstack{\\strut{}X\\\\\\strut{}Y}'));
+  await replay(initial);
+  await open(grid,0,1);
+  await paste('First\nSecond','<table><tr><td>First</td></tr><tr><td>Second</td></tr></table>');
+  assert.deepEqual((await state()).rows,[['A','First'],['C','Second']]);
+  await open();
+  const requests=[];
+  await page.route('https://clipboard.invalid/**',route=>{requests.push(route.request().url());return route.abort();});
+  for(const invalid of [
+    '<tr><td colspan="2">Wide</td></tr><tr><td>C</td><td>D</td></tr>',
+    '<tr><td>A</td></tr><tr><td>C</td><td>D</td></tr>',
+    '<tr><td><table><tr><td>Nested</td></tr></table></td></tr>',
+    '<tr><td><img src="https://clipboard.invalid/image"><iframe src="https://clipboard.invalid/frame"></iframe></td></tr>',
+  ]){
+    await paste('overwrite\there','<table>'+invalid+'</table>');
+    assert.deepEqual(await state(),initial);
+  }
+  assert.deepEqual(requests,[]);
+  console.log('External HTML grids, literal TeX, hard breaks, single columns and rejected spans passed');
 
   for(const tail of ['','\r\n\r\nTail']){
     await open(grid+tail,1,1);

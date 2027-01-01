@@ -10,7 +10,7 @@ function closeMenu(entry) {
   openMenus.delete(entry);
 }
 
-function closeMenus(except) {
+export function closeMenus(except) {
   for (const entry of [...openMenus]) if (entry !== except) closeMenu(entry);
 }
 
@@ -49,6 +49,7 @@ function button({iconName,zh,en,hintZh,hintEn,action,disabled,sourceAction,large
   control.className = `${large ? 'rb-large' : 'rb-small'} ${className}`.trim();
   describe(control,{zh,en,hintZh,hintEn});
   if (sourceAction) control.dataset.sourceAction = sourceAction;
+  if (action?.command) control.homeCommand = action.command;
   if (!action || disabled) control.disabled = true;
   control.addEventListener('mousedown',event => event.preventDefault());
   if (action) control.addEventListener('click',event => { event.preventDefault(); action(event); });
@@ -67,6 +68,7 @@ function menuItem({zh,en,action,disabled,shortcut,preview}) {
   control.type = 'button';
   control.className = 'rb-menu-item';
   control.setAttribute('role','menuitem');
+  if (action?.command) control.homeCommand = action.command;
   describe(control,{zh,en});
   if (!action || disabled) control.disabled = true;
   control.addEventListener('mousedown',event => event.preventDefault());
@@ -148,6 +150,7 @@ function splitControl(parent, main, items) {
   const wrapper = document.createElement('span');
   wrapper.className = 'rb-split';
   const caret = caretButton();
+  caret.homeOwner = main;
   wrapper.append(main,caret);
   parent.append(wrapper);
   attachMenu(wrapper,caret,items,{align:'start'});
@@ -158,6 +161,7 @@ function largeSplitControl(parent, main, items) {
   const wrapper = document.createElement('span');
   wrapper.className = 'rb-large-wrap';
   const caret = caretButton('rb-caret rb-caret-bottom');
+  caret.homeOwner = main;
   wrapper.append(main,caret);
   parent.append(wrapper);
   attachMenu(wrapper,caret,items,{align:'start'});
@@ -193,6 +197,8 @@ function closeGroupFlyout({focus = false} = {}) {
   state.toggle.setAttribute('aria-expanded','false');
   if (focus) state.toggle.focus();
 }
+
+export const homeFlyoutFor = panel => panel === panelElement ? openFlyout?.flyout : null;
 
 function openGroupFlyout(state) {
   if (!panelElement) return;
@@ -381,6 +387,12 @@ function installResponsiveGroups(panel,states) {
 
 export function buildHomeRibbon(panel,{actions = {},documentClass = 'article'} = {}) {
   const run = name => (typeof actions[name] === 'function' ? actions[name] : undefined);
+  // Both editing surfaces use these literal command arguments. Do not
+  // recover a command from a translated label or an item's menu index.
+  function bind(name,...args) {
+    const action=run(name);
+    return action && Object.assign(()=>action(...args),{command:{name,args}});
+  }
   const refs = {align:{},styles:new Map()};
   panelElement = panel;
   groupStates.length = 0;
@@ -391,20 +403,19 @@ export function buildHomeRibbon(panel,{actions = {},documentClass = 'article'} =
   const clipboard = group(panel,'clipboard','剪贴板','Clipboard','paste');
   const clipboardRow = clipboard.row();
   const pasteStack = stack(clipboardRow);
-  const pasteAction = run('paste');
   const paste = button({
     iconName:'paste',zh:'粘贴',en:'Paste',
     hintZh:'粘贴剪贴板中的内容；可选保留源格式或只保留文本',
     hintEn:'Paste clipboard content; optionally keep source formatting or text only',
     large:true,
-    action:pasteAction ? () => pasteAction('keep') : undefined,
+    action:bind('paste','keep'),
   });
   refs.paste = paste;
   pasteStack.append(paste);
   largeSplitControl(pasteStack,paste,[
-    {zh:'保留源格式',en:'Keep source formatting',action:pasteAction ? () => pasteAction('keep') : undefined},
-    {zh:'合并格式',en:'Merge formatting',action:pasteAction ? () => pasteAction('merge') : undefined},
-    {zh:'只保留文本',en:'Keep text only',action:pasteAction ? () => pasteAction('text') : undefined},
+    {zh:'保留源格式',en:'Keep source formatting',action:bind('paste','keep')},
+    {zh:'合并格式',en:'Merge formatting',action:bind('paste','merge')},
+    {zh:'只保留文本',en:'Keep text only',action:bind('paste','text')},
     {separator:true},
     {zh:'选择性粘贴…',en:'Paste special…',disabled:true},
   ]);
@@ -433,13 +444,13 @@ export function buildHomeRibbon(panel,{actions = {},documentClass = 'article'} =
   fontActions.append(refs.bold,refs.italic);
   const underline = button({iconName:'underline',zh:'下划线',en:'Underline',hintZh:'给选区加下划线（\\underline）',hintEn:'Underline the selection (\\underline)',action:run('underline'),sourceAction:'U'});
   refs.underline = splitControl(fontActions,underline,[
-    {zh:'单下划线',en:'Single underline',action:run('underlineStyle') ? () => run('underlineStyle')('single') : undefined},
-    {zh:'双下划线',en:'Double underline',action:run('underlineStyle') ? () => run('underlineStyle')('double') : undefined},
-    {zh:'波浪下划线',en:'Wavy underline',action:run('underlineStyle') ? () => run('underlineStyle')('wavy') : undefined},
+    {zh:'单下划线',en:'Single underline',action:bind('underlineStyle','single')},
+    {zh:'双下划线',en:'Double underline',action:bind('underlineStyle','double')},
+    {zh:'波浪下划线',en:'Wavy underline',action:bind('underlineStyle','wavy')},
   ]);
   const strike = button({iconName:'strike',zh:'删除线',en:'Strikethrough',hintZh:'给选区加删除线（\\sout）',hintEn:'Strike through the selection (\\sout)',action:run('strike'),sourceAction:'S'});
   refs.strike = splitControl(fontActions,strike,[
-    {zh:'单删除线',en:'Single strikethrough',action:run('strike')},
+    {zh:'单删除线',en:'Single strikethrough',action:bind('strike')},
     {zh:'双删除线',en:'Double strikethrough',disabled:true},
   ]);
   refs.subscript = button({iconName:'subscript',zh:'下标',en:'Subscript',hintZh:'将选区设为下标',hintEn:'Make the selection subscript',action:run('subscript'),sourceAction:'x₂'});
@@ -465,49 +476,49 @@ export function buildHomeRibbon(panel,{actions = {},documentClass = 'article'} =
   const paragraphLists = paragraph.row();
   const bullets = button({iconName:'list',zh:'项目符号',en:'Bullets',hintZh:'创建无序列表（itemize）',hintEn:'Create an unordered list (itemize)',action:run('bullets'),sourceAction:'itemize'});
   refs.bullets = splitControl(paragraphLists,bullets,[
-    {zh:'实心圆点',en:'Filled bullet',preview:'•',action:run('bulletStyle') ? () => run('bulletStyle')('•') : undefined},
-    {zh:'空心圆点',en:'Hollow bullet',preview:'◦',action:run('bulletStyle') ? () => run('bulletStyle')('◦') : undefined},
-    {zh:'方块',en:'Square bullet',preview:'▪',action:run('bulletStyle') ? () => run('bulletStyle')('▪') : undefined},
-    {zh:'短横线',en:'Dash bullet',preview:'–',action:run('bulletStyle') ? () => run('bulletStyle')('–') : undefined},
-    {zh:'星号',en:'Asterisk bullet',preview:'*',action:run('bulletStyle') ? () => run('bulletStyle')('*') : undefined},
+    {zh:'实心圆点',en:'Filled bullet',preview:'•',action:bind('bulletStyle','•')},
+    {zh:'空心圆点',en:'Hollow bullet',preview:'◦',action:bind('bulletStyle','◦')},
+    {zh:'方块',en:'Square bullet',preview:'▪',action:bind('bulletStyle','▪')},
+    {zh:'短横线',en:'Dash bullet',preview:'–',action:bind('bulletStyle','–')},
+    {zh:'星号',en:'Asterisk bullet',preview:'*',action:bind('bulletStyle','*')},
   ]);
   const numbering = button({iconName:'numberedList',zh:'编号',en:'Numbering',hintZh:'创建有序列表（enumerate）',hintEn:'Create an ordered list (enumerate)',action:run('numbering'),sourceAction:'enumerate'});
   refs.numbering = splitControl(paragraphLists,numbering,[
-    {zh:'阿拉伯数字',en:'Arabic numerals',preview:'1.',action:run('numberStyle') ? () => run('numberStyle')('decimal') : undefined},
-    {zh:'小写字母',en:'Lowercase letters',preview:'a.',action:run('numberStyle') ? () => run('numberStyle')('lower-alpha') : undefined},
-    {zh:'大写字母',en:'Uppercase letters',preview:'A.',action:run('numberStyle') ? () => run('numberStyle')('upper-alpha') : undefined},
-    {zh:'小写罗马数字',en:'Lowercase Roman numerals',preview:'i.',action:run('numberStyle') ? () => run('numberStyle')('lower-roman') : undefined},
-    {zh:'大写罗马数字',en:'Uppercase Roman numerals',preview:'I.',action:run('numberStyle') ? () => run('numberStyle')('upper-roman') : undefined},
-    {zh:'天干',en:'Heavenly stems',preview:'甲',action:run('numberStyle') ? () => run('numberStyle')('cjk-heavenly-stem-bare') : undefined},
-    {zh:'中文数字',en:'Chinese numerals',preview:'一、',action:run('numberStyle') ? () => run('numberStyle')('cjk-ideographic-comma') : undefined},
-    {zh:'带圈数字',en:'Circled numbers',preview:'①',action:run('numberStyle') ? () => run('numberStyle')('circled-decimal-bare') : undefined},
+    {zh:'阿拉伯数字',en:'Arabic numerals',preview:'1.',action:bind('numberStyle','decimal')},
+    {zh:'小写字母',en:'Lowercase letters',preview:'a.',action:bind('numberStyle','lower-alpha')},
+    {zh:'大写字母',en:'Uppercase letters',preview:'A.',action:bind('numberStyle','upper-alpha')},
+    {zh:'小写罗马数字',en:'Lowercase Roman numerals',preview:'i.',action:bind('numberStyle','lower-roman')},
+    {zh:'大写罗马数字',en:'Uppercase Roman numerals',preview:'I.',action:bind('numberStyle','upper-roman')},
+    {zh:'天干',en:'Heavenly stems',preview:'甲',action:bind('numberStyle','cjk-heavenly-stem-bare')},
+    {zh:'中文数字',en:'Chinese numerals',preview:'一、',action:bind('numberStyle','cjk-ideographic-comma')},
+    {zh:'带圈数字',en:'Circled numbers',preview:'①',action:bind('numberStyle','circled-decimal-bare')},
   ]);
   paragraphLists.append(
     button({iconName:'indentDecrease',zh:'减少缩进',en:'Decrease indent',hintZh:'减少段落或列表的缩进',hintEn:'Decrease the paragraph or list indent',action:run('indentDecrease')}),
     button({iconName:'indentIncrease',zh:'增加缩进',en:'Increase indent',hintZh:'增加段落或列表的缩进',hintEn:'Increase the paragraph or list indent',action:run('indentIncrease')}),
   );
-  const spacing = button({iconName:'lineSpacing',zh:'行距',en:'Line spacing',hintZh:'设置行距',hintEn:'Set the line spacing',action:run('lineSpacing') ? () => run('lineSpacing')(1.5) : undefined});
+  const spacing = button({iconName:'lineSpacing',zh:'行距',en:'Line spacing',hintZh:'设置行距',hintEn:'Set the line spacing',action:bind('lineSpacing',1.5)});
   splitControl(paragraphLists,spacing,[
-    {zh:'单倍行距',en:'Single',action:run('lineSpacing') ? () => run('lineSpacing')(1) : undefined},
-    {zh:'1.15 倍行距',en:'1.15 lines',action:run('lineSpacing') ? () => run('lineSpacing')(1.15) : undefined},
-    {zh:'1.5 倍行距',en:'1.5 lines',action:run('lineSpacing') ? () => run('lineSpacing')(1.5) : undefined},
-    {zh:'双倍行距',en:'Double',action:run('lineSpacing') ? () => run('lineSpacing')(2) : undefined},
+    {zh:'单倍行距',en:'Single',action:bind('lineSpacing',1)},
+    {zh:'1.15 倍行距',en:'1.15 lines',action:bind('lineSpacing',1.15)},
+    {zh:'1.5 倍行距',en:'1.5 lines',action:bind('lineSpacing',1.5)},
+    {zh:'双倍行距',en:'Double',action:bind('lineSpacing',2)},
     {separator:true},
-    {zh:'清除行距',en:'Clear line spacing',action:run('lineSpacing') ? () => run('lineSpacing')(null) : undefined},
+    {zh:'清除行距',en:'Clear line spacing',action:bind('lineSpacing',null)},
   ]);
-  const paragraphSpacing = button({iconName:'paragraphSpacing',zh:'段前段后间距',en:'Paragraph spacing',hintZh:'设置段前和段后间距',hintEn:'Set space before and after paragraphs',action:run('paragraphSpacing') ? () => run('paragraphSpacing')('6pt','6pt') : undefined});
+  const paragraphSpacing = button({iconName:'paragraphSpacing',zh:'段前段后间距',en:'Paragraph spacing',hintZh:'设置段前和段后间距',hintEn:'Set space before and after paragraphs',action:bind('paragraphSpacing','6pt','6pt')});
   splitControl(paragraphLists,paragraphSpacing,[
-    {zh:'无段间距',en:'No paragraph spacing',action:run('paragraphSpacing') ? () => run('paragraphSpacing')(null,null) : undefined},
-    {zh:'段前 6pt',en:'6pt before',action:run('paragraphSpacing') ? () => run('paragraphSpacing')('6pt',null) : undefined},
-    {zh:'段后 6pt',en:'6pt after',action:run('paragraphSpacing') ? () => run('paragraphSpacing')(null,'6pt') : undefined},
-    {zh:'段前段后各 6pt',en:'6pt before and after',action:run('paragraphSpacing') ? () => run('paragraphSpacing')('6pt','6pt') : undefined},
-    {zh:'段前段后各 12pt',en:'12pt before and after',action:run('paragraphSpacing') ? () => run('paragraphSpacing')('12pt','12pt') : undefined},
+    {zh:'无段间距',en:'No paragraph spacing',action:bind('paragraphSpacing',null,null)},
+    {zh:'段前 6pt',en:'6pt before',action:bind('paragraphSpacing','6pt',null)},
+    {zh:'段后 6pt',en:'6pt after',action:bind('paragraphSpacing',null,'6pt')},
+    {zh:'段前段后各 6pt',en:'6pt before and after',action:bind('paragraphSpacing','6pt','6pt')},
+    {zh:'段前段后各 12pt',en:'12pt before and after',action:bind('paragraphSpacing','12pt','12pt')},
   ]);
-  const sort = button({iconName:'sortAZ',zh:'排序',en:'Sort',hintZh:'按拼音、笔画或字母排序选中的段落',hintEn:'Sort the selected paragraphs by pinyin, stroke count or alphabet',action:run('sort') ? () => run('sort')('pinyin') : undefined});
+  const sort = button({iconName:'sortAZ',zh:'排序',en:'Sort',hintZh:'按拼音、笔画或字母排序选中的段落',hintEn:'Sort the selected paragraphs by pinyin, stroke count or alphabet',action:bind('sort','pinyin')});
   splitControl(paragraphLists,sort,[
-    {zh:'按拼音排序',en:'Sort by pinyin',action:run('sort') ? () => run('sort')('pinyin') : undefined},
-    {zh:'按笔画排序',en:'Sort by stroke count',action:run('sort') ? () => run('sort')('stroke') : undefined},
-    {zh:'按字母排序',en:'Sort alphabetically',action:run('sort') ? () => run('sort')('alphabet') : undefined},
+    {zh:'按拼音排序',en:'Sort by pinyin',action:bind('sort','pinyin')},
+    {zh:'按笔画排序',en:'Sort by stroke count',action:bind('sort','stroke')},
+    {zh:'按字母排序',en:'Sort alphabetically',action:bind('sort','alphabet')},
   ]);
   const paragraphAlign = paragraph.row();
   for (const [key,iconName,zh,en,hintZh,hintEn] of [
@@ -520,13 +531,13 @@ export function buildHomeRibbon(panel,{actions = {},documentClass = 'article'} =
     paragraphAlign.append(refs.align[key]);
   }
   const paragraphMarks = paragraphAlign;
-  const shading = button({iconName:'shading',zh:'段落底纹',en:'Paragraph shading',hintZh:'给整个段落添加背景色',hintEn:'Add a background colour to the paragraph',action:run('paragraphShading') ? () => run('paragraphShading')('yellow') : undefined});
+  const shading = button({iconName:'shading',zh:'段落底纹',en:'Paragraph shading',hintZh:'给整个段落添加背景色',hintEn:'Add a background colour to the paragraph',action:bind('paragraphShading','yellow')});
   refs.shading = splitControl(paragraphMarks,shading,[
-    {zh:'无底纹',en:'No shading',action:run('paragraphShading') ? () => run('paragraphShading')(null) : undefined},
-    {zh:'黄色',en:'Yellow',action:run('paragraphShading') ? () => run('paragraphShading')('yellow') : undefined},
-    {zh:'浅灰',en:'Light gray',action:run('paragraphShading') ? () => run('paragraphShading')('lightgray') : undefined},
-    {zh:'青色',en:'Cyan',action:run('paragraphShading') ? () => run('paragraphShading')('cyan') : undefined},
-    {zh:'浅绿',en:'Light green',action:run('paragraphShading') ? () => run('paragraphShading')('green') : undefined},
+    {zh:'无底纹',en:'No shading',action:bind('paragraphShading',null)},
+    {zh:'黄色',en:'Yellow',action:bind('paragraphShading','yellow')},
+    {zh:'浅灰',en:'Light gray',action:bind('paragraphShading','lightgray')},
+    {zh:'青色',en:'Cyan',action:bind('paragraphShading','cyan')},
+    {zh:'浅绿',en:'Light green',action:bind('paragraphShading','green')},
   ]);
   refs.border = button({iconName:'paragraphBorders',zh:'段落边框',en:'Paragraph borders',hintZh:'给段落添加或取消边框',hintEn:'Add or remove a border around the paragraph',action:run('paragraphBorder')});
   paragraphMarks.append(refs.border);

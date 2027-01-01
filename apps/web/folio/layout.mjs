@@ -1,3 +1,4 @@
+import {codeRange} from './code-body.mjs';
 import {containsCjk,isCjk,isOpening,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
 import {punctuationBreakRules} from '../src/typesetting/cjk-punctuation.mjs';
 import {luaCjk} from '../src/typesetting/lua-jfm.mjs';
@@ -26,7 +27,7 @@ export function paragraphMetrics(source,doc){
 }
 export function paragraphInset(source,doc,index,metrics){
   const block=doc.blocks[index],previous=doc.blocks[index-1];
-  if(block?.type!=='paragraph'||block.wrapper)return 0;
+  if(block?.type!=='paragraph'||block.wrapper||block.paragraphAttrs?.align||block.paragraphAttrs?.border||block.paragraphAttrs?.shading)return 0;
   // A local draft can start midway through the document. Scanning back to
   // doc.from would borrow the indent command of an unrelated paragraph.
   if(block.indentation?.name==='noindent')return 0;
@@ -41,6 +42,7 @@ const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
 // word before orphaning a closing mark or splitting an ellipsis / dash pair.
 function penaltyAt(a,b){
   if(!b||a.hard)return 0;
+  if(b.writeMark)return 10000;
   if(a.insideBox)return 10000;
   const left=a.text,right=b.text;
   if(a.ideograph&&b.ideograph)return 0;
@@ -267,8 +269,9 @@ export class Compositor{
     this.metrics=metrics;
     this.cache=new Map();
   }
-  layout(source,doc,nativeMeasure){
+  layout(source,doc,nativeMeasure,continuedTables=true){
     const metrics=this.metrics,cache=new Map(),lines=[],frames=[],objects=[],rules=[],areas=[];
+    let tableHeads;
     let y=0,page=0,shaped=0,reused=0,equation=0;
     const preamble=source.slice(0,doc.from);
     const profile=paragraphMetrics(source,doc);
@@ -313,7 +316,9 @@ export class Compositor{
     const mathClass=sizes.normalsize===10.95?11:sizes.normalsize;
     function atom(node,available,origin,runIndex,size=fontSize){
       let dim;
-      if(node.type==='math'){
+      if(node.writeMark){
+        dim={writeMark:true,width:0,height:size*.7,ascent:size*.7};
+      }else if(node.type==='math'){
         const {width,height,ascent}=metrics.math(node,source.slice(node.bodyFrom,node.bodyTo),size,mathClass);
         dim={width,height,ascent};
       }else if(node.type==='rule'){
@@ -323,10 +328,9 @@ export class Compositor{
         const w=Math.min(imageWidth(node.width,available,scale,size/scale),Math.max(1,bottom-top-12)/ratio);
         dim={width:w,height:w*ratio,ascent:w*ratio,imageVersion:metrics.imageVersion?.(node.path)??(loaded?1:0)};
       }else{
-        const literal=source.slice(node.from,node.to);
-        const code=/^\\begin\{verbatim\}[ \t]*\r?\n([\s\S]*?)\\end\{verbatim\}$/.exec(literal);
+        const code=codeRange(source,doc,node);
         if(code){
-          const rows=code[1].replace(/\r?\n$/,'').split(/\r\n?|\n/);
+          const rows=source.slice(code.from,code.to).split(/\r\n?|\n/);
           const height=Math.min(rows.length*18+16,H-2*top-8);
           return {text:'',kind:'raw',runIndex,from:node.from-origin,to:node.to-origin,kern:0,
             width:available,height,ascent:height,code:rows};
@@ -336,7 +340,9 @@ export class Compositor{
       return {...dim,text:'',kind:node.type,runIndex,from:node.from-origin,to:node.to-origin,kern:0};
     }
     const compose=(part,w,name='normalsize',bold=false,indent=0,record)=>{
-      const size=sizes[name]*pxPerPt*scale,leading=sizes.baselines[name]*pxPerPt*scale;
+      const size=sizes[name]*pxPerPt*scale;
+      const spread=part.paragraphAttrs?.lineSpacing;
+      const leading=sizes.baselines[name]*pxPerPt*scale*(spread>0&&spread<=4?spread:1);
       // Measure live fields every pass, including cache hits. Only their
       // dimensions, relative ranges and indices can affect cached geometry.
       const runs=part.runs,objects=[],styles=[];
@@ -346,7 +352,7 @@ export class Compositor{
         if(run.type!=='text')objects.push(atom(run,w,part.bodyFrom,index,size));
         if(run.marks?.length)styles.push([run.from-part.bodyFrom,run.to-part.bodyFrom,run.marks]);
       }
-      const justify=part.type==='paragraph'&&!part.wrapper;
+      const justify=part.type==='paragraph'&&!part.wrapper&&(!part.paragraphAttrs?.align||part.paragraphAttrs.align==='justify');
       const jfm=justify&&chinese&&metrics.cjkStyle==='song'&&this.jfm;
       const key=JSON.stringify([w,indent,size,leading,bold,justify,chinese&&metrics.cjkStyle,jfm,text,styles,objects]);
       let shapedPart=cache.get(key)??this.cache.get(key);
@@ -497,8 +503,16 @@ export class Compositor{
         }
         if(above)y+=5;
       }
-      if(block.type==='table'){
+      if(block.pictures){
+        const part={bodyFrom:block.from,bodyTo:block.to,runs:block.pictures};
+        for(const line of compose(part,width)){
+          fit(line.height);
+          place(line,block,left+Math.max(0,width-line.width)/2,y,width);
+          y+=line.height;
+        }
+      }else if(block.type==='table'){
         const {rows,edges,bars,pads}=tableGrid(source,block,compose,left,width,scale,fontSize);
+        let header;
         for(const [j,row] of rows.entries()){
           const groups=row.map(({part,group,start,end})=>{
             const available=Math.max(1,edges[end]-edges[start]-pads[start]-pads[end]);
@@ -511,11 +525,22 @@ export class Compositor{
             heights[i]-group.at(-1).height+group.at(-1).ascent:group[0].ascent);
           const baseline=Math.max(...anchors);
           const rowHeight=4+baseline+Math.max(...heights.map((h,i)=>h-anchors[i]));
-          fit(rowHeight+((above?j===0:j===block.rows.length-1)?captionHeight:0));
+          const priorPage=page,required=rowHeight+((above?j===0:j===block.rows.length-1)?captionHeight:0);
+          fit(required);
+          if(header&&page!==priorPage&&header.height+required<=bottom-top){
+            // One first row, painted at another origin. No cloned cells,
+            // formula fields, selection stops or entries in the hit index.
+            (tableHeads??=new Map()).set(page,{...header,top:y});
+            rules.push({edges,bars,y,height:header.height,top:block.rules[0],bottom:block.rules[1]});
+            y+=header.height;
+          }
           if(above&&!j)placeCaption();
+          const first=lines.length;
           row.forEach(({part,start,end},i)=>{
+            if(part.covered)return;
             const cx=edges[start],colWidth=edges[end]-cx;
-            areas.push({x:cx,y,width:colWidth,height:rowHeight,part});
+            areas.push({x:cx,y,width:colWidth,height:rowHeight,part,block,
+              columnBox:{width:colWidth,content:colWidth-pads[start]-pads[end],scale,available:width}});
             const align=block.align?.[start]??'l';
             const stackWidth=part.stacked?Math.max(...groups[i].map(l=>l.width)):0;
             let cy=y+2+baseline-anchors[i];
@@ -530,12 +555,19 @@ export class Compositor{
           rules.push({edges:visible?visible.map(i=>edges[i]):edges,bars:visible?visible.map(i=>bars[i]):bars,
             y,height:rowHeight,top:block.rules[j],bottom:block.rules[j+1],
             from:block.from,to:block.to});
+          if(!j&&continuedTables&&!nativeMeasure&&!block.fixedGrid&&!block.hasCline&&!visible&&rows.length>1){
+            const ink=lines.slice(first);
+            if(ink.some(l=>l.row.cells.length)&&!ink.some(l=>l.row.hasObject))
+              header={origin:y,height:rowHeight,lines:ink,left:edges[0],right:edges.at(-1)};
+          }
           y+=rowHeight;
         }
       }else if(['paragraph','heading','list'].includes(block.type)){
         const isList=block.type==='list';
         const size=blockSizeName(block);
         for(const [i,part] of (isList?block.items:[block]).entries()){
+          const attrs=part.paragraphAttrs;
+          if(attrs?.spaceBefore)y+=texDimension(attrs.spaceBefore)*scale;
           const inset=isList?36*(part.depth+1):block.wrapper==='quote'?30:0;
           const measure=width-inset-(block.wrapper==='quote'?inset:0);
           const firstIndent=nativeMeasure?.indents?.get(block)??paragraphInset(source,doc,index,profile)*scale;
@@ -543,7 +575,7 @@ export class Compositor{
           // Plain text has no independently changing field or asset. Its
           // exact body and indent suffice while the preamble is unchanged.
           let group,record;
-          if(draft&&block.type==='paragraph'&&!block.wrapper&&!block.caption&&
+          if(draft&&block.type==='paragraph'&&!block.wrapper&&!block.caption&&!attrs&&
             part.runs.every(r=>r.type==='text'&&!r.marks?.length)){
             const old=prior?.[index],text=source.slice(part.bodyFrom,part.bodyTo);
             if(old?.indent===indent&&old.text===text){
@@ -567,10 +599,12 @@ export class Compositor{
           for(const [j,line] of group.entries()){
             fit(line.height,line);
             if(!j&&isList)line.marker=listMarker(part);
-            const shift=block.wrapper==='center'?.5:block.wrapper==='flushright'?1:0;
+            const shift=block.wrapper==='center'||attrs?.align==='center'?.5:block.wrapper==='flushright'||attrs?.align==='right'?1:0;
             place(line,block,left+inset+(j?0:indent)+Math.max(0,measure-line.width)*shift,y,measure);
+            if(attrs?.border||attrs?.shading)line.decoration={x:left,width:measure,first:j===0,last:j===group.length-1};
             y+=line.height;
           }
+          if(attrs?.spaceAfter)y+=texDimension(attrs.spaceAfter)*scale;
           if(isList)y+=3;
           if(record){record.group=group;record.bottom=y;record.page=page;}
         }
@@ -603,11 +637,13 @@ export class Compositor{
     }
     this.cache=cache;
     this.draft=draft;
-    return {lines,objects,frames,areas,rules,pages:page+1,shaped,reused,left,width,top,fontSize};
+    return {lines,objects,frames,areas,rules,tableHeads,pages:page+1,shaped,reused,left,width,top,bottom,fontSize};
   }
 }
 
 export function hit(layout,x,y){
+  const head=layout.tableHeads?.get(Math.floor(y/PITCH));
+  if(head&&y>=head.top&&y<head.top+head.height&&x>=head.left&&x<head.right)return null;
   const area=layout.areas.find(a=>y>=a.y&&y<a.y+a.height&&x>=a.x&&x<a.x+a.width);
   let best=null,distance=Infinity;
   for(const line of layout.lines){
@@ -619,19 +655,27 @@ export function hit(layout,x,y){
     if(area&&d===0)break;
   }
   if(!best)return null;
-  const cell=best.cells.findLast(c=>c.x<=x&&c.x+c.width>x);
+  const cell=(best.atoms??(best.hasObject?best.cells:null))?.find(c=>{
+    if(!c.atom?.writeMark)return false;
+    const size=writeMarkSize(c);
+    return Math.abs(x-c.x)<=size/2&&y>=c.y&&y<=c.y+size;
+  })??best.cells.findLast(c=>c.x<=x&&c.x+c.width>x);
   // Adjacent groups can share a visual edge but not a source offset.
   // Pick the edge owned by the glyph under the pointer.
   const stop=cell?best.stops.find(s=>s.pos===(x<cell.x+cell.width/2?cell.from:cell.to)):
     best.stops.reduce((a,b)=>Math.abs(a.x-x)<=Math.abs(b.x-x)?a:b);
   return {...stop,line:best,cell};
 }
+// A small annotation, independent of the zero-width TeX write. Use the
+// same extent to paint and pick it without intercepting regular text below.
+export const writeMarkSize=cell=>Math.max(4,Math.min(10,cell.ascent*.48));
 // A native page can contain unowned ink. Extend only the trailing side of
 // a mapped prose line, never blank space alongside a table or a picture.
-export function nativeHit(layout,x,y){
-  const found=hit(layout,x,y);
+export function nativeHit(layout,x,y,found=hit(layout,x,y)){
   if(!layout.views||!found)return found;
   const {line}=found,view=layout.views[line.page-1];
+  // A vertical gap within a grid can contain a read-only formula row.
+  if(line.block.type==='table'&&(y<line.y||y>=line.y+line.height))return null;
   if(!view&&line.local&&line.page>layout.views.length&&Math.floor(y/PITCH)===line.page-1)return found;
   // A neighbouring column can belong to a different project file and
   // therefore have no editable line in this layout.
@@ -645,10 +689,38 @@ export function nativeHit(layout,x,y){
   if(!line.part.runs||!['paragraph','list','heading'].includes(line.block.type))return null;
   return found;
 }
-export function locate(layout,pos,affinity=1){
+// A published line array is immutable. Ordinary prose is in source order,
+// but placed objects and repeated runs can overlap. Check once per array.
+const orderedLines=new WeakMap();
+export function locate({lines},pos,affinity=1){
+  let ordered=orderedLines.get(lines);
+  if(ordered===undefined){
+    ordered=lines.every((l,i)=>!i||lines[i-1].to<=l.from);
+    orderedLines.set(lines,ordered);
+  }
+  let start=0,end=lines.length;
+  if(ordered){
+    // Include both sides of a soft wrap, even when several empty rows
+    // share that position. In a source gap either neighbour can win.
+    let lo=0,hi=end;
+    while(lo<hi){
+      const mid=(lo+hi)>>>1;
+      if(lines[mid].to<pos)lo=mid+1;
+      else hi=mid;
+    }
+    start=Math.max(0,lo-1);
+    // A position in a source gap keeps the first equidistant stop.
+    while(start>0&&lines[start-1].to===lines[start].to)start--;
+    while(lo<end&&lines[lo].from<=pos)lo++;
+    end=Math.min(end,lo+1);
+  }
   let nearest=null,d=Infinity,closest=Infinity;
-  for(const line of layout.lines)closest=Math.min(closest,Math.abs(line.from-pos),Math.abs(line.to-pos));
-  for(const line of layout.lines){
+  for(let i=start;i<end;i++){
+    const line=lines[i];
+    closest=Math.min(closest,Math.abs(line.from-pos),Math.abs(line.to-pos));
+  }
+  for(let i=start;i<end;i++){
+    const line=lines[i];
     // A line with a range containing a macro may have no stop inside
     // that macro. Compare the actual distances before skipping neighbours.
     const gap=Math.max(line.from-pos,pos-line.to,0);

@@ -188,6 +188,8 @@ test('removing the first line text still gives the retained hard break horizonta
 });
 
 test('an unbreakable line still accepts an optional skip until a length has been given',()=>{
+  type(setup(R`\strut{}\\|B`),'[2pt]',R`\strut{}\\\lbrack{}2pt]B`);
+  type(setup(R`\strut{}\\*|B`),'[a]',R`\strut{}\\*\lbrack{}a]B`);
   const m=setup(R`A\\*|B`);
   type(m,'[item]',R`A\\*\lbrack{}item]B`);
   const n=setup(R`A\\*|x|[a]B`);

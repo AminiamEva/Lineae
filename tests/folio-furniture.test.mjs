@@ -48,3 +48,47 @@ test('reject unsupported styles, ambiguous markup, manual edits and commands in 
   change(m,{headerEnabled:true,'header-left':'A'});
   assert.equal(furnitureDraft(new Manuscript(m.source.replace('\\pagestyle{fancy}','\\pagestyle{fancy}% custom'))),undefined);
 });
+
+test('disabling the last custom slot keeps the named style and odd/even settings until restored',()=>{
+  for(const separate of [true,false]){
+    const m=new Manuscript(source);
+    change(m,{scope:'section',oddEven:true,headerEnabled:true,'header-left':'Odd','header-left-even':separate?'Even':'Odd'});
+    const enabled=m.source;
+    change(m,{headerEnabled:false});
+    assert.doesNotMatch(m.source,/\\usepackage\{fancyhdr\}/);
+    const reopened=new Manuscript(m.source);
+    const draft=furnitureDraft(reopened);
+    assert.equal(draft.values.scope,'section');
+    assert.equal(draft.values.oddEven,true);
+    change(reopened,{headerEnabled:true});
+    assert.equal(reopened.source,enabled);
+  }
+});
+
+for(const scope of ['document','section']){
+  test('odd and even running fields, marks and coloured rules round-trip in '+scope+' style',()=>{
+    const m=new Manuscript(source.replace('{article}','[oneside,a4paper]{article}'));
+    const before=m.source;
+    const values={scope,oddEven:true,headerEnabled:true,headerRule:true,headerWidth:'0.8pt',headerColor:'#397235',
+      'header-left':'Odd & \\thepage','header-left-even':'Even \\leftmark','header-right-even':'\\rightmark 页',
+      footerRule:true,footerWidth:'1pt',footerColor:'#204080'};
+    change(m,values);
+    assert.match(m.source,/\\documentclass\[twoside,a4paper\]\{article\}/);
+    assert.match(m.source,/\\fancyhead\[LE\]\{Even \\leftmark\}/);
+    assert.match(m.source,/\\fancyhead\[RE\]\{\\rightmark\{\} 页\}/);
+    assert.match(m.source,/\\renewcommand\{\\headrulewidth\}\{0.8pt\}/);
+    assert.match(m.source,/\\color\[HTML\]\{204080\}/);
+    const after=m.source;
+    const reopened=furnitureDraft(new Manuscript(after));
+    for(const [key,value] of Object.entries(values))assert.equal(reopened.values[key],value,key);
+    assert.equal(m.selection.head,m.source.indexOf('Here.'));
+    assert.ok(!/(?<!\r)\n/.test(after));
+    for(const invalid of [{headerWidth:'1\\input{file}'},{headerColor:'red'},{'header-left-even':'\\input{}'}])
+      assert.equal(reopened.apply({...reopened.values,...invalid}),undefined);
+    m.history();assert.equal(m.source,before);
+    m.history(true);assert.equal(m.source,after);
+    change(m,{oddEven:false});
+    assert.match(m.source,/\\fancyhead\[L\]\{Odd \\& \\thepage\}/);
+    assert.doesNotMatch(m.source,/\\fancyhead\[LE\]/);
+  });
+}

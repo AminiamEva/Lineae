@@ -1,3 +1,4 @@
+import {sortedParagraphs} from '../latex/paragraph-wrappers.mjs';
 import {packageContent} from '../latex/package-preview.mjs';
 import {packageNodeView,inlinePackageView} from './editor/package-view.js';
 import {handleStorageId} from './project/handle-storage.mjs';
@@ -28,7 +29,7 @@ import {savedBoxCommand} from '../latex/text-environments.mjs';
 import {pictureNodeView} from './editor/picture-view.mjs';
 import {insertTableSourceColumn,insertTableSourceRow,mergeTableSourceCells,mergeTableSourceRows,removeTableSourceColumn,removeTableSourceRow,replaceTableSourcePreamble,splitTableSourceCell,splitTableSourceRowspan} from '../latex/tabularx.mjs';
 import {editTblrColumn,editTblrRow,mergeTblrCells,mergeTblrRows,splitTblrCell} from '../latex/tblr.mjs';
-import {fitCellTikz,isCaptionOnlyFigure,rasterDrawingRanges,tikzDrawingRanges} from '../latex/images.mjs';
+import {fitCellTikz,isCaptionOnlyFigure,rasterDrawingRanges,tikzDrawingRanges,tikzLooksCircuit} from '../latex/images.mjs';
 import {headingAt,shortTitleInput} from '../latex/headings.mjs';
 import {desktopEngineToggle,loadLegacyMath,nativeOnlyAcceptance,nativeWorkspaceRequested} from './editor/native-surface/acceptance-mode.mjs';
 import {sameTable} from './editor/native-surface/document-session.mjs';
@@ -169,7 +170,7 @@ import {TabbingSource} from './editor/tabbing-extension.js';
 import {codeListing} from '../latex/code-listing.mjs';
 import {installCodeAssist} from './editor/code-assist.js';
 import {isPairKey} from './editor/code-braces.js';
-import {codeEdit,codeKey} from './editor/code-editing.js';
+import {codeEdit,codeKey,installCodeInput} from './editor/code-editing.js';
 import { setHeadingBase, setNamedFontSizes, listRawRange } from '../latex/blocks.mjs';
 import { cssPoints, namedFontSizes } from '../latex/typeset-layout.mjs';
 import { CommandManager, Editor, Node, Extension, Mark, mergeAttributes, wrappingInputRule } from '@tiptap/core';
@@ -203,7 +204,7 @@ import {editPageFootnote} from './ui/page-footnote.mjs';
 import {latexCompletion} from './ui/latex-completion.mjs';
 import { getLanguage, localize, normalizeLanguage, setLanguage, t } from './ui/i18n.mjs';
 import { TikzEditor } from './tikz/controllers/tikzEditor.js';
-import { openTikzStudio, tikzPreambleAddition } from './ui/tikz-studio.js';
+import { openTikzStudio, tikzPreambleAddition, tikzStagingFromPreamble } from './ui/tikz-studio.js';
 
 await Promise.all([loadLegacyMath(), window.lineaeDesktop?.prepareTitlebar?.()]);
 // Apply the same policy to transient command/dialog fields and editing hosts.
@@ -1348,18 +1349,22 @@ function outdentCurrentLine(editor) {
 let backticks = null;
 let nativeTexPreview,documentStatus,startPage,sharedDocument,sharing,desktopFolio;
 let ctexControl=null;
+function typedLigature(before) {
+  const { ligatures } = config.value.editing;
+  const word = /[a-zA-Z]+$/.exec(before)?.[0];
+  if (!word) return;
+  const patterns = Object.keys(ligatures).filter(key => ligatures[key]).sort((a,b) => b.length-a.length);
+  if (!patterns.length) return;
+  const replacement = word.replace(new RegExp(patterns.join('|'), 'g'), letters => ligatures[letters]);
+  if (replacement !== word) return {word,replacement};
+}
 function replaceTypedLigatures(view, from, to, text, defaultTransaction) {
-  const { autoReplaceLigatures, ligatures } = config.value.editing;
-  if (!autoReplaceLigatures || from !== to || !/^[\s.,;:!?)]$/u.test(text)) return false;
+  if (!config.value.editing.autoReplaceLigatures || from !== to || !/^[\s.,;:!?)]$/u.test(text)) return false;
   const before = view.state.doc.resolve(from).nodeBefore;
   if (!before?.isText || before.marks.some(mark => ['code', 'textCommand'].includes(mark.type.name)) || editor.isActive('code')) return false;
-  const word = /[a-zA-Z]+$/.exec(before.text)?.[0];
-  if (!word) return false;
-  const patterns = Object.keys(ligatures).filter(key => ligatures[key]).sort((a,b) => b.length-a.length);
-  if (!patterns.length) return false;
-  const replacement = word.replace(new RegExp(patterns.join('|'), 'g'), letters => ligatures[letters]);
-  if (replacement === word || defaultTransaction().getMeta('composition')) return false;
-  view.dispatch(closeHistory(view.state.tr.insertText(replacement + text, from - word.length, to)));
+  const change = typedLigature(before.text);
+  if (!change || defaultTransaction().getMeta('composition')) return false;
+  view.dispatch(closeHistory(view.state.tr.insertText(change.replacement + text, from - change.word.length, to)));
   return true;
 }
 function listItemDepthAt($pos) {
@@ -2864,7 +2869,29 @@ function applyTikzPreamble(after) {
   projectExplorer?.changed();
 }
 
-function insertTikzStudioBlock({ macros = [], declarations = '', body = '' } = {},nativeDocument=null) {
+function editBetaDrawing({body,before,replace}){
+  const stale=t('文档已更新，请重新打开图形。','The document changed. Reopen the drawing.');
+  const initialLibraries=tikzStagingFromPreamble(before).replace(/\r\n?/g,'\n');
+  const studio=()=>openTikzStudio({initialBody:body,initialLibraries,onInsert:payload=>{
+    // The library pane is a projection. It may append declarations, never
+    // overwrite the document's interleaved preamble or comments.
+    if(!payload.declarations.startsWith(initialLibraries))
+      return {error:t('请在源码中更改已有的导言区设置。','Edit existing preamble settings in Source.')};
+    const extra=payload.declarations.slice(initialLibraries.length);
+    if(!payload.body)return {error:t('请保留图形内容。','Keep the drawing body.')};
+    return replace(payload.body,tikzPreambleAddition(before,extra))?{ok:true}:{error:stale};
+  }});
+  if(tikzLooksCircuit(body)){
+    const tikz=new TikzEditor();
+    tikz.open(code=>{
+      if(tikz.baseline===undefined||!code)return;
+      if(!replace(code))refuseStandaloneWriteback(stale);
+    },body,studio);
+  }else studio();
+  return true;
+}
+
+function insertTikzStudioBlock({ macros = [], declarations = '', body = '' } = {},nativeDocument=null,drawing=null) {
   const failed=()=>({error:t('未能插入图形，请核对正文光标和源码。','The drawing could not be inserted. Check the document caret and source.')});
   if(nativeDocument&&editor.state.doc!==nativeDocument)return failed();
   body = body
@@ -2875,7 +2902,7 @@ function insertTikzStudioBlock({ macros = [], declarations = '', body = '' } = {
     .trim();
   const rootId=projectDocument.composition?.rootId;
   const root=nativeDocument&&rootId?projectExplorer.model.file(rootId).draft:null;
-  const before=root?parseDocument(root,{fragment:true}).start:documentParts.start;
+  const before=drawing?.before??(root?parseDocument(root,{fragment:true}).start:documentParts.start);
   const existingMacros = tikzMacroNames(before);
   const seen = new Set();
   const duplicates = [];
@@ -2890,6 +2917,7 @@ function insertTikzStudioBlock({ macros = [], declarations = '', body = '' } = {
     .replace(/\\begin\{document\}/g, '')
     .replace(/\\end\{document\}/g, '');
   const addition = tikzPreambleAddition(before, staged);
+  if(drawing)return drawing.insert(body,addition)?{ok:true}:failed();
   if (nativeDocument) {
     return insertNativeDrawing(body, addition ? [addition] : []) ? {ok:true} : failed();
   }
@@ -3079,6 +3107,11 @@ function updateDetachedProjectLayout(project,transform){
   applyPageSetup();projectExplorer.changed();nativeTexPreview?.refresh();
 }
 function updatePageSetup(patch){
+  if(desktopFolio?.active){
+    if(!desktopFolio.command('pageSetup',{field:'layout',value:patch}))
+      throw Error(t('无法应用页面设置。请检查纸张大小和页边距。','Check the paper size and margins.'));
+    return;
+  }
   const project=projectExplorer?.model;
   const transform=preamble=>writePageSetup(preamble,mergePageLayout(readPageSetup(preamble,activeEngine),patch),activeEngine);
   if(projectFileKind==='tex'&&project&&project.activeFileId!==project.mainFileId){
@@ -3125,6 +3158,7 @@ function updateCtexEnabled(enabled) {
   }
   const before=sourceView.value, after=setCtexEnabled(before, enabled);
   if (after===before) return;
+  if(desktopFolio?.active)return applyMetadataEdit(before,{draft:after,change:textPatch(before,after)[0]});
   sourceView.applyChanges(textPatch(before, after));
   sourceView.flush();
   applyPageSetup();
@@ -3269,6 +3303,7 @@ function writeMeta(key,value) {
   if(!applyMetadataEdit(before,edited)){refuseStandaloneWriteback(t('无法定位唯一的标题信息，请检查源码。','Check Source for conflicting title fields.'));renderMeta();}
 }
 function applyMetadataEdit(before,edited) {
+  if(desktopFolio?.active)return desktopFolio.command('moduleEdit',{before,...edited});
   if(projectDocument.composition)
     return editIncludeSource(text=>text===before?edited.draft:text,projectDocument.composition.rootId);
   if(!sourceView.hidden){sourceView.applyChanges([edited.change]);sourceView.flush();return true;}
@@ -5173,24 +5208,6 @@ function updateSelectedImageAttrs(patch){
   if(updated?.type.name==='documentImage')imagePanel?.setValues?.(updated.attrs);
   return true;
 }
-function sortedParagraphs(items,mode) {
-  let collator;
-  try {
-    collator = mode==='alphabet' ? new Intl.Collator(undefined,{sensitivity:'base'})
-      : mode==='stroke' ? new Intl.Collator('zh-Hans-u-co-stroke',{usage:'sort'})
-        : new Intl.Collator('zh-Hans',{usage:'sort'});
-  } catch {
-    collator = new Intl.Collator('zh-Hans',{usage:'sort'});
-  }
-  return [...items].sort((left,right) => {
-    if (mode==='alphabet') {
-      const leftLatin=/^[\x00-\x7F]/.test(left.node.textContent) ? 0 : 1;
-      const rightLatin=/^[\x00-\x7F]/.test(right.node.textContent) ? 0 : 1;
-      if (leftLatin!==rightLatin) return leftLatin-rightLatin;
-    }
-    return collator.compare(left.node.textContent,right.node.textContent);
-  });
-}
 function sortParagraphs(mode) {
   if(nativeTexPreview.hasNativeTextFocus?.())return sortNativeParagraphs(mode);
   const { from,to }=editor.state.selection;
@@ -6279,10 +6296,10 @@ async function ensureProjectDirectory(project,directory){
 // Inserted figures belong on disk inside the project, not only in the
 // in-memory asset map. Place the file in the .tex \graphicspath directory (the
 // first literal entry, else the project root) and give the node the stored path.
-async function persistProjectImage(file,previousPath){
+async function persistProjectImage(file,previousPath,besideMaster=false){
   const project=projectExplorer?.model;
   if(!project)return null;
-  const directory=projectFigureDirectory(project);
+  const directory=projectFigureDirectory(project)||(besideMaster?project.file(project.mainFileId).path.replace(/(?:^|\/)[^/]*$/,''):'');
   const occupied=new Set([...project.files.keys(),...project.directories].map(path=>path.toLowerCase()));
   const path=availableImagePath(file,previousPath,name=>occupied.has(name.toLowerCase()),directory);
   await ensureProjectDirectory(project,directory);
@@ -8018,6 +8035,7 @@ continueTablesButton=groupButton(tableGroup,['续表','Continue'],()=>{
   const enabled=!typesetPagination?.getTableContinuation();
   typesetPagination?.setTableContinuation(enabled);
   config.updateInterface({continuedTables:enabled});
+  desktopFolio?.command('continuedTables',enabled);
   updateContinueTablesButton();
 });
 updateContinueTablesButton();
@@ -8302,9 +8320,9 @@ function syncTableControls(){
   tableFitPage.disabled=disabled;
 }
 tableCaptionEnabled.addEventListener('change',()=>updateTableAttributes({captionEnabled:tableCaptionEnabled.checked,caption:tableCaptionEnabled.checked?(editor.getAttributes('table').caption??''):null,centered:true,placement:editor.getAttributes('table').placement??'htbp'}));
-tableCaptionInput.addEventListener('input',()=>{if(editor.isActive('table'))updateTableAttributes({caption:tableCaptionInput.value,captionEnabled:true,centered:true},false);});
-tableCaptionInput.addEventListener('focus',()=>editor.view.dispatch(closeHistory(editor.state.tr)));
-tableCaptionInput.addEventListener('blur',()=>editor.view.dispatch(closeHistory(editor.state.tr)));
+tableCaptionInput.addEventListener('input',()=>{if(!desktopFolio?.active&&editor.isActive('table'))updateTableAttributes({caption:tableCaptionInput.value,captionEnabled:true,centered:true},false);});
+tableCaptionInput.addEventListener('focus',()=>!desktopFolio?.active&&editor.view.dispatch(closeHistory(editor.state.tr)));
+tableCaptionInput.addEventListener('blur',()=>!desktopFolio?.active&&editor.view.dispatch(closeHistory(editor.state.tr)));
 for(const [control,key] of [[tableLeftRule,'leftRule'],[tableRightRule,'rightRule'],[tableMiddleVerticalRule,'middleVerticalRule'],[tableVerticalFirstRow,'verticalFirstRow'],[tableTopRule,'topRule'],[tableBottomRule,'bottomRule']])control.addEventListener('change',()=>updateTableAttributes({[key]:control.checked}));
 tableMidRule.addEventListener('change',()=>updateTableAttributes({midRuleMode:tableMidRule.value}));
 tableRuleWidth.addEventListener('change',()=>updateTableAttributes({borderWidth:tableRuleWidth.value}));
@@ -8346,6 +8364,7 @@ function applyWorkspaceAppearance(){
   root.style.setProperty('--document-scrollbar-width',ui.documentScrollbarWidth+'px');
   typesetPagination?.setCompactPageSpace(ui.hidePageMargins);
   nativeTexPreview?.setCompactPageSpace?.(ui.hidePageMargins);
+  if(desktopFolio?.active)desktopFolio.command('hidePageMargins',ui.hidePageMargins);
 }
 document.addEventListener('lineae-page-space-change',event=>{
   config.updateInterface({hidePageMargins:event.detail});
@@ -8748,13 +8767,17 @@ async function editCodeBlockLanguage(){
 }
 groupButton(insert,['CircuiTikZ','CircuiTikZ'],()=>{
   try{
-    const nativeDocument=nativeParagraphFormattingActive()?editor.state.doc:null;
+    const drawing=desktopFolio?.active&&desktopFolio.command('drawing');
+    if(desktopFolio?.active&&!drawing)return;
+    const nativeDocument=!drawing&&nativeParagraphFormattingActive()?editor.state.doc:null;
     const editorEl=document.querySelector('.document-page .ProseMirror');
     const textwidthCm=editorEl?editorEl.clientWidth*2.54/96:15;
     const tikz=new TikzEditor({getTextwidthCm:()=>textwidthCm});
     tikz.open(code=>{
       if(!code)return;
-      if(nativeDocument){
+      if(drawing){
+        if(!drawing.insert(code,'',true))refuseStandaloneWriteback(t('未能插入电路图，请核对正文光标与主文件的 circuitikz 宏包。','Check the document caret and the main file’s circuitikz package.'));
+      }else if(nativeDocument){
         if(editor.state.doc!==nativeDocument||!insertNativeDrawing(code))refuseStandaloneWriteback(t('文档已更新，请重新执行操作。','The document changed. Repeat the action.'));
       }else editor.chain().focus().insertContent({type:'documentImage',attrs:{tikzSource:code,tikzEditor:'circuit',centered:true,align:'center'}}).run();
     });
@@ -8762,13 +8785,16 @@ groupButton(insert,['CircuiTikZ','CircuiTikZ'],()=>{
 });
 const tikzButton=groupButton(insert,['TikZ','TikZ'],()=>{
   try{
-    const nativeDocument=nativeParagraphFormattingActive()?editor.state.doc:null;
+    const drawing=desktopFolio?.active&&desktopFolio.command('drawing');
+    if(desktopFolio?.active&&!drawing)return;
+    const nativeDocument=!drawing&&nativeParagraphFormattingActive()?editor.state.doc:null;
     openTikzStudio({
-      onInsert:payload=>insertTikzStudioBlock(payload,nativeDocument),
+      onInsert:payload=>insertTikzStudioBlock(payload,nativeDocument,drawing),
     });
   }catch(error){ console.error(error); alert('TikZ editor failed: '+(error?.message||error)); }
 });
 import { installMathFloatToolbar } from './ui/math-float-toolbar.js';
+import { installFolioTextToolbar } from './ui/folio-text-toolbar.mjs';
 import { installTextFloatToolbar } from './ui/text-float-toolbar.js';
 const files=header.querySelector('.tools');
 const attachFolder=groupButton(files,['关联资源目录','Attach asset folder'],()=>{
@@ -8827,7 +8853,7 @@ const documentModuleSource={
   commit(context,edited,documentWide=false){
     if(context.generation!==documentGeneration||currentDocumentText()!==context.text||
         sourceView.composing||editor.view.composing)return false;
-    if(!documentWide)return applyMetadataEdit(context.text,edited);
+    if(desktopFolio?.active||!documentWide)return applyMetadataEdit(context.text,edited);
     if(projectDocument.composition)return editIncludeSource(text=>text===context.text?edited.draft:text,projectDocument.composition.rootId);
     const fromDocument=sourceView.hidden;
     if(fromDocument)setSourceMode(true,{focus:false});
@@ -8839,6 +8865,7 @@ const documentModuleSource={
   },
   openSource(context,from,to){
     if(context.generation!==documentGeneration||currentDocumentText()!==context.text)return;
+    if(desktopFolio?.active)return desktopFolio.command('moduleSource',{before:context.text,from,to});
     setSourceMode(true);
     if(!sourceView.hidden)sourceView.select(from,to);
   },
@@ -8861,7 +8888,9 @@ const moduleManagers=[
   installObjectManager(documentModuleSource),
 ];
 for(const {id,labels,icon:glyph,show} of moduleManagers){
-  const control=groupButton(modulesGroup,labels,show);
+  const control=groupButton(modulesGroup,labels,()=>{
+    if(!desktopFolio?.active||desktopFolio.finish())show();
+  });
   control.dataset.uiControl='button';
   control.dataset.uiButton='text';
   control.classList.add('icon-button');
@@ -9163,6 +9192,8 @@ function applyImportedPreferences() {
   scheduleEngine();
   clearTimeout(zoomSaveTimer);
   language.value=configuredLanguage();
+  typesetPagination?.setTableContinuation(config.value.interface.continuedTables);
+  desktopFolio?.command('continuedTables',config.value.interface.continuedTables);
   theme.set(config.value.interface.theme);
   documentZoom=config.value.interface.zoom;syncViewZoom();
   updateEditorDisplayPreferences();
@@ -9203,6 +9234,7 @@ function updateLanguage() {
   shortcutPriority.relocalize();
   nativeTexPreview?.relocalize();
   desktopFolio?.relocalize();
+  if(desktopFolio?.active)desktopFolio.command('locale',getLanguage());
   for(const tab of tabs.children)tab.textContent=t(captions[tab.dataset.group][0],captions[tab.dataset.group][1]);
   completion.localize();
   headingMenu.setAttribute('aria-label',t('段落样式','Paragraph style'));
@@ -9436,7 +9468,7 @@ function updateSelectedSubfigureAttrs(patch){
   subfigurePanel?.setValues(updated?.type.name==='documentImage'?updated.attrs:null);
 }
 function syncImageTab({activateRibbon=true}={}){
-  if(!imageTab)return;
+  if(!imageTab||desktopFolio?.active)return;
   const found=sourceView.hidden ? currentImageSelection() : null;
   imageSelection=found?.position??null;
   const subSel=sourceView.hidden&&editor.state.selection instanceof NodeSelection&&editor.state.selection.node.type.name==='subfigures'?editor.state.selection.node:null;
@@ -9501,9 +9533,11 @@ ribbon.append(tabs,...Object.values(groups));header.append(ribbon);tools.remove(
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
 const syncFolioLinks=installFolioLinks(referenceGroup,t);
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu,
-  getFolio:()=>desktopFolio,refs:{...homeRibbon.refs,layoutLocalColumns,insertColumnsButton,breakColumn,balanceColumns,
+  getFolio:()=>desktopFolio,refs:{...homeRibbon.refs,inputFilePicker,language,importConfig,exportConfig,continueTablesButton,layoutLocalColumns,insertColumnsButton,breakColumn,balanceColumns,
     pagePaper,pageOrientation,pageMarginPreset,pageMarginTop,pageMarginRight,pageMarginBottom,pageMarginLeft,
-    layoutColumns,columnLengths}});
+    layoutColumns,columnLengths,layoutBefore,layoutAfter,
+    tableCaptionEnabled,tableCaptionInput,tableLeftRule,tableRightRule,tableMiddleVerticalRule,tableVerticalFirstRow,
+    tableTopRule,tableBottomRule,tableMidRule,tableRuleWidth,tableArrayStretch,tableFontSize,tableScale,tableFitPage}});
 const toolbarController=installFloatingToolbar({header,ribbon,tabs,sourceView,
   room:{open:openCollaboration,close:closeAccountRoom,flush:()=>sharing?.disk?sharing.saveLocal():undefined},
   getAutoHide:()=>sourceView.hidden||desktopFolio?.active?config.value.interface.toolbarAutoHide:config.value.interface.sourceToolbarAutoHide});
@@ -9524,6 +9558,7 @@ autosave?.addEventListener('change',async()=>{
   }
 });
 installMathFloatToolbar({ editor });
+const syncFolioTextToolbar=installFolioTextToolbar(()=>desktopFolio);
 installTextFloatToolbar({editor,actions:homeActions,applyStyle:applyTextStyle,
   isUnavailable:()=>Boolean(activeMath())||Boolean(nativeTexPreview.hasNativeTextFocus?.())});
 function restoreSettingsFocus() {
@@ -9531,7 +9566,16 @@ function restoreSettingsFocus() {
   if (sourceView.editorView?.hasFocus) sourceView.focus();
   else if (editor.view.hasFocus()) editor.view.focus();
 }
-settingsPanel=installSettingsPanel({config,isMac,isWindows,ctexControl,shortcutPriority,onClose:restoreSettingsFocus,getEngine:engineSettingsState,applyEngine:changeEngine,onApply:applyImportedPreferences,onImport:()=>importConfig.click(),onExport:()=>exportConfig.click(),getDocument:()=>{sourceView.flush();return documentParts.start?structuredClone(pageSetup):null;},applyDocument:updatePageSetup});
+settingsPanel=installSettingsPanel({config,isMac,isWindows,ctexControl,shortcutPriority,onClose:restoreSettingsFocus,getEngine:engineSettingsState,applyEngine:changeEngine,onApply:applyImportedPreferences,onImport:()=>importConfig.click(),onExport:()=>exportConfig.click(),getDocument:()=>{
+    if(desktopFolio?.active){
+      const setup=desktopFolio.state?.pageSetup;
+      if(!setup)return null;
+      const {paper,orientation,top,right,bottom,left}=setup;
+      return {paper,orientation,margins:{top,right,bottom,left}};
+    }
+    sourceView.flush();
+    return documentParts.start?structuredClone(pageSetup):null;
+  },applyDocument:updatePageSetup});
 scheduleEngine();
 const settingsButton=document.createElement('button');settingsButton.id='settings-open';settingsButton.type='button';settingsButton.append(icon('settings'));settingsButton.onclick=()=>settingsPanel.show();
 const narrowStatus=matchMedia('(max-width:540px)');
@@ -9647,10 +9691,15 @@ if(desktopEngineToggle()){
   useBlankDocumentSource();
   nativeTexPreview.documentModeChanged?.();
   desktopFolio=installDesktopFolio({
+    editDrawing:editBetaDrawing,
     preview:nativeTexPreview,source:sourceView,setSourceMode,t,report:reportFileError,
     onState(state,previous){
       syncFolioLinks(state);
+      syncFolioTextToolbar(state);
+      imagePanel.syncBeta(state,(key,value)=>desktopFolio.command(key,value));
+      subfigurePanel.syncBeta(state,(key,value)=>desktopFolio.command(key,value));
       if(!state){
+        syncImageTab({activateRibbon:false});
         syncViewZoom();
         updateSourceButton();
         syncTableTab();
@@ -9662,6 +9711,13 @@ if(desktopEngineToggle()){
         documentFind.hide();
         toolbarController.show();
         selectGroup('home');
+      }
+      if(!previous||!!previous.imageAttrs!==!!state.imageAttrs||!!previous.imageSubfigure!==!!state.imageSubfigure){
+        imageTab.hidden=!state.imageAttrs;
+        subfigureTab.hidden=!state.imageSubfigure;
+        if(state.imageSubfigure)selectGroup('subfigure');
+        else if(state.imageAttrs)selectGroup('image');
+        else if(['image','subfigure'].includes(ribbon.dataset.ribbonPage))selectGroup('home');
       }
       if(previous?.view!==state.view)showViewMode(state.view);
       if(state.zoom&&previous?.zoom!==state.zoom)showZoom(state.zoom);
@@ -9681,7 +9737,26 @@ if(desktopEngineToggle()){
       const current=()=>generation===documentGeneration&&project===projectExplorer?.model&&id===project?.activeFileId;
       const documentName=()=>filename.split('/').at(-1);
       const data={name:documentName(),filename:documentName,source,current,language:getLanguage(),project:!!project,
-        getBindings:()=>config.bindings,
+        getBindings:()=>config.bindings,getEditing:()=>config.value.editing,typedLigature,
+        hidePageMargins:config.value.interface.hidePageMargins,
+        setPageMarginsHidden:detail=>document.dispatchEvent(new CustomEvent('lineae-page-space-change',{detail})),
+        continuedTables:config.value.interface.continuedTables,
+        installCodeInput(input,language,cancel){
+          installCodeInput(input,language,cancel,config.value.editing.codeBlockAssistance);
+        },
+        editCode(code,language){
+          return promptDialog({title:t('代码块','Code block'),value:code,multiline:true,codeLanguage:language||null,
+            codeBlockAssistance:config.value.editing.codeBlockAssistance,suggestions:config.value.interface.suggestions});
+        },
+        hostShortcut(command,event){
+          if(!current()||!desktopFolio?.active)return false;
+          if(command==='openTikz'){tikzButton.click();return true;}
+          if(command==='leaveFile')return shortcutActions.editor.leaveFile();
+          if(!['filePage','open','browse','newDocument','closeDocument','newProject','openProject',
+            'toggleFiles','settings','toggleRibbon','managePackages','manageDefinitions','manageBibliography',
+            'showOutline','searchProject','shortcutPriority','zoomIn','zoomOut','zoomReset'].includes(command))return false;
+          return shortcutActions.global[command]({},event)??true;
+        },
         zoom:documentZoom,marks:config.value.interface.formattingMarks};
       // Resolve standalone resources with the same engine as the paper.
       if(!project)return {...data,path:'main.tex',assets:new Map(projectAssets()),bom:standaloneHadBom,
@@ -9708,7 +9783,7 @@ if(desktopEngineToggle()){
       documentStatus?.schedule();scheduleDesktopTitle();
     },
     asset:async(file,path)=>{
-      if(projectExplorer?.active)return persistProjectImage(file);
+      if(projectExplorer?.active)return persistProjectImage(file,undefined,true);
       rememberAsset(path,file);
       return path;
     },

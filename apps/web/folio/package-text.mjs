@@ -1,5 +1,5 @@
 import {colorContext,colorHex,inlineColorCommand,texColor} from '../latex/colors.mjs';
-import {declarationStep} from '../latex/inline.mjs';
+import {declarationStep,highlightAt} from '../latex/inline.mjs';
 import {skipTrivia,staticCommands} from '../latex/source-structure.mjs';
 import {packageCommands} from '../latex/package-commands.mjs';
 import {extensionArguments} from '../latex/package-extension.mjs';
@@ -64,7 +64,9 @@ export function packageText(s,from,label){
   if(!call)return;
   const body=call.slots.at(-1);
   if(body.kind!=='m'||body.unbraced||body.from===body.to)return;
-  return {type:'mark',mark:'package',internalLink:label.cmd.name==='hyperlink',styles:label.style?[label.style]:[],from,to:from+call.end,
+  const underlineStyle=({uline:'single',uuline:'double',uwave:'wavy'})[label.cmd.name];
+  return {type:'mark',mark:'package',...(underlineStyle?{underlineStyle}:{}),...(label.cmd.name==='hl'?{soul:true}:{}),
+    internalLink:label.cmd.name==='hyperlink',styles:label.style?[label.style]:[],from,to:from+call.end,
     bodyFrom:from+body.from,bodyTo:from+body.to};
 }
 
@@ -80,6 +82,20 @@ export const fragmentSizes=namedFontSizes('');
 export function fontGroup(s,from,to,profile){
   let at=skipTrivia(s,from+1);
   if(s[at]!=='\\')return;
+  // Keep the colour group and the inner \hl as two scopes. Splitting
+  // or deleting text must close each group exactly once.
+  if(!profile?.xe&&profile?.labels?.has('hl')&&
+     (s.startsWith('\\sethlcolor',at)||s.startsWith('\\definecolor',at))&&
+     !profile.shadowed.has('sethlcolor')&&!profile.shadowed.has('definecolor')){
+    const hit=highlightAt(s.slice(from,to),profile.colors);
+    if(hit&&hit.end===to-from&&hit.bodyEnd===to-from-2){
+      const bodyFrom=s.lastIndexOf('\\hl',from+hit.bodyStart);
+      if(bodyFrom>=at&&/^\\hl\s*\{$/.test(s.slice(bodyFrom,from+hit.bodyStart))){
+        const color=hit.colorName??hit.color.toLowerCase();
+        return {type:'mark',mark:'highlight:'+color,styles:['background:'+color],from,to,bodyFrom,bodyTo:to-1};
+      }
+    }
+  }
   const styles=[];
   while(at<to-1&&s[at]==='\\'){
     const head=/^\\([a-zA-Z@]+)/.exec(s.slice(at,to-1));
@@ -129,6 +145,7 @@ export function runStyles(scopes){
     for(let i=style.length-1;i>=0;i--)if(pattern.test(style[i]))style.splice(i,1);
   };
   for(const scope of scopes)for(const key of scope.styles??[scope.mark]){
+    if(scope.soul&&scopes.some(parent=>parent.mark.startsWith('highlight:')))continue;
     if(key==='normal'){remove(/^(bold|italic|smallcaps|roman|sans|mono)$/);continue;}
     if(key==='medium'){remove(/^bold$/);continue;}
     if(key==='upright'){remove(/^(italic|smallcaps)$/);continue;}

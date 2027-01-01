@@ -1,5 +1,9 @@
 import {H,PITCH} from './layout.mjs';
-import {bounds} from './model.mjs';
+import {bounds,intersectsSelection} from './model.mjs';
+
+function fullOverlay({active,layout}){
+  return active&&active.amsRow==null||layout.field&&layout.field.row.part.amsRow==null;
+}
 
 // Drafts anchored to the same native sheets only change their own rows.
 // Include both footprints so that shortening a line or clearing a selection
@@ -8,10 +12,10 @@ export function nativeDamage(sheet,prior,state){
   const {layout}=state,old=prior?.layout,page=sheet+1;
   const top=sheet*PITCH,end=top+layout.views[sheet].height;
   if(old?.views!==layout.views||prior.marks!==state.marks||old.fontSize!==layout.fontSize||
-    prior.active||state.active||old.field||layout.field)return [top,end];
+    fullOverlay(prior)||fullOverlay(state))return [top,end];
   // The insertion point is a DOM element. Only table guides depend on
   // which row contains a collapsed caret.
-  if(old===layout&&!layout.rules.length&&!prior.preedit&&!state.preedit&&
+  if(old===layout&&prior.active===state.active&&prior.math===state.math&&!layout.rules.length&&!prior.preedit&&!state.preedit&&
     prior.selection.anchor===prior.selection.head&&state.selection.anchor===state.selection.head)return null;
   let low=end,high=top;
   const include=(a,b)=>{low=Math.min(low,a);high=Math.max(high,b);};
@@ -23,10 +27,17 @@ export function nativeDamage(sheet,prior,state){
   for(const {layout:view,selection} of [prior,state]){
     const row=view.echo?.row;
     if(row?.page===page)include(row.y,row.y+row.height);
+    const slot=view.field?.row;
+    if(slot?.page===page)include(slot.y,slot.y+slot.height);
+    for(const oldCell of view.alignmentRows??[])if(oldCell.page===page)include(oldCell.y,oldCell.y+oldCell.height);
     if(selection.anchor===selection.head)continue;
-    const [a,b]=bounds(selection);
+    if(selection.grid){
+      for(const area of view.areas)
+        if(area.page===page&&selection.grid.starts.has(area.part?.bodyFrom))include(area.y,area.y+area.height);
+      continue;
+    }
     for(const line of view.lines)
-      if(line.page===page&&line.to>a&&line.from<b)include(line.y,line.y+line.height);
+      if(line.page===page&&intersectsSelection(selection,line))include(line.y,line.y+line.height);
   }
   if(high<=low)return null;
   const pad=layout.fontSize*layout.views[sheet].scale;
@@ -36,10 +47,9 @@ export function nativeDamage(sheet,prior,state){
 // Rows carry local glyph geometry. Rebasing their UTF-16 addresses or moving
 // a caret does not change the ink. Compare both old and new positions so a
 // deleted or displaced line is erased even when its replacement is shorter.
-function sameInk(a,b,old,state,oldRange,range){
-  if(a.row!==b.row||a.x!==b.x||a.y!==b.y||a.marker!==b.marker||a.number!==b.number)return false;
-  const [u,v]=oldRange,[x,y]=range;
-  if(u!==v&&u<a.to&&v>a.from||x!==y&&x<b.to&&y>b.from)return false;
+function sameInk(a,b,old,state){
+  if(a.decoration!==b.decoration||a.row!==b.row||a.x!==b.x||a.y!==b.y||a.marker!==b.marker||a.number!==b.number)return false;
+  if(intersectsSelection(old.selection,a)||intersectsSelection(state.selection,b))return false;
   if(old.preedit&&old.preedit.from<a.to&&old.preedit.to>a.from||
       state.preedit&&state.preedit.from<b.to&&state.preedit.to>b.from)return false;
   if(old.active!==state.active&&a.row.hasObject&&
@@ -56,7 +66,8 @@ export function damage(page,old,state){
   const top=page*PITCH,end=top+H;
   if(!old||old.marks!==state.marks||old.layout.fontSize!==state.layout.fontSize)return [top,end];
   const before=bounds(old.selection),after=bounds(state.selection);
-  if(old.layout===state.layout&&old.active===state.active&&
+  if(old.layout===state.layout&&old.active===state.active&&old.selection.grid===state.selection.grid&&
+      old.selection.ranges===state.selection.ranges&&
       before[0]===after[0]&&before[1]===after[1])return null;
   let low=end,high=top;
   const include=row=>{
@@ -64,9 +75,11 @@ export function damage(page,old,state){
     high=Math.max(high,row.y+row.height);
   };
   const here=row=>row.y>=top&&row.y<end;
+  for(const {layout:view,selection} of [old,state])if(selection.grid)
+    for(const area of view.areas)if(here(area)&&selection.grid.starts.has(area.part?.bodyFrom))include(area);
   for(const key of ['lines','rules']){
     const a=old.layout[key].filter(here),b=state.layout[key].filter(here);
-    const equal=(left,right)=>key==='lines'?sameInk(left,right,old,state,before,after):sameRule(left,right,old,state);
+    const equal=(left,right)=>key==='lines'?sameInk(left,right,old,state):sameRule(left,right,old,state);
     let i=0,j=a.length,k=b.length;
     while(i<j&&i<k&&equal(a[i],b[i]))i++;
     while(i<j&&i<k&&equal(a[j-1],b[k-1])){j--;k--;}

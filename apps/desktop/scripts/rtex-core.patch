@@ -335,20 +335,119 @@ diff --git a/crates/rtex-core/src/document/lex.rs b/crates/rtex-core/src/documen
          if j < b.len() && b[j].is_ascii_alphabetic() {
              // a longer control word (\verbatim)
              i = j;
-@@ -61,22 +77,59 @@
+@@ -61,22 +77,158 @@
      String::from_utf8(b).unwrap_or_else(|_| line.to_string())
  }
 
 -/// Byte offset of the first `marker` (`\begin{document}`, `\end{document}`) that TeX reads as
 -/// a command: not in a `%` comment, a `\verb` or the body of a verbatim-like environment (a
 -/// chapter that shows a whole document in `verbatim`, a `\verb|\end{document}|`).
-+/// Byte offset of the first marker that TeX reads as a command.
++/// Locate document delimiters without rewriting the input. Track the literal
++/// conditionals used for disabled examples, not arbitrary macro expansion.
++pub(crate) fn document_marker(text: &str, marker: &str) -> Option<std::ops::Range<usize>> {
++    let (command, argument) = marker.split_at(marker.find('{')?);
++    let mut closing = 0;
++    let mut branches = Vec::new();
++    let mut skipped = 0;
++    let mut depth: usize = 0;
++    let mut operands = 0;
++    let start = find_visible(text, is_verbatim_env, |offset, visible| {
++        let mut rest = visible;
++        while let Some(index) = rest.find(['\\', '{', '}']) {
++            // A conditional or example in a macro body is data. Conversely
++            // TeX skips unbalanced braces in a disabled branch.
++            if !rest[..index].trim_matches([' ', '\t', '\r', '\n', '=']).is_empty() {
++                operands = 0;
++            }
++            let token = &rest[index..];
++            if !token.starts_with('\\') {
++                // A half-edited body (including unclosed arguments) cannot
++                // hide the trailer from the incremental segmenter.
++                if skipped == 0 && command == "\\begin" {
++                    if token.starts_with('{') {
++                        depth += 1;
++                    } else {
++                        depth = depth.saturating_sub(1);
++                    }
++                }
++                operands = 0;
++                rest = &token[1..];
++                continue;
++            }
++            let at = offset + visible.len() - token.len();
++            let word = token[1..].bytes().take_while(u8::is_ascii_alphabetic).count();
++            rest = &token[1 + word..];
++            let consumed = operands > 0;
++            if consumed {
++                operands -= 1;
++            }
++            if word == 0 {
++                // A control symbol consumes one scalar (including another backslash).
++                if let Some(ch) = rest.chars().next() {
++                    rest = &rest[ch.len_utf8()..];
++                }
++                continue;
++            }
++            if depth != 0 || consumed {
++                continue;
++            }
++            let name = &token[..1 + word];
++            match name {
++                "\\iffalse" | "\\iftrue" => {
++                    let ignore = name == "\\iffalse";
++                    branches.push(Some(ignore));
++                    skipped += usize::from(ignore);
++                }
++                "\\else" => {
++                    if let Some(Some(ignore)) = branches.last_mut() {
++                        skipped -= usize::from(*ignore);
++                        *ignore = !*ignore;
++                        skipped += usize::from(*ignore);
++                    }
++                }
++                "\\fi" => {
++                    if let Some(Some(true)) = branches.pop() {
++                        skipped -= 1;
++                    }
++                }
++                "\\let" if skipped == 0 => operands = 2,
++                "\\string" | "\\newif" if skipped == 0 => operands = 1,
++                "\\ifdefined" if skipped == 0 => {
++                    operands = 1;
++                    if !branches.is_empty() {
++                        branches.push(None);
++                    }
++                }
++                "\\if" | "\\ifcat" | "\\ifnum" | "\\ifdim" | "\\ifodd" | "\\ifvmode" | "\\ifhmode"
++                | "\\ifmmode" | "\\ifinner" | "\\ifvoid" | "\\ifhbox" | "\\ifvbox" | "\\ifx"
++                | "\\ifeof" | "\\ifcase" | "\\ifdefined" | "\\ifcsname" | "\\iffontchar"
++                    if !branches.is_empty() => branches.push(None),
++                _ if skipped == 0 && name == command => {
++                    let mut tail = &text[at + name.len()..];
++                    loop {
++                        tail = tail.trim_start_matches([' ', '\t', '\r', '\n']);
++                        if !tail.starts_with('%') {
++                            break;
++                        }
++                        tail = tail.split_once('\n')?.1;
++                    }
++                    if tail.starts_with(argument) {
++                        closing = text.len() - tail.len() + argument.len();
++                        return Some(at);
++                    }
++                }
++                _ => {}
++            }
++        }
++        None
++    })?;
++    Some(start..closing)
++}
++
  pub(crate) fn find_command(text: &str, marker: &str) -> Option<usize> {
 -    // the first verbatim-like `\begin{env}` in `vis`: (offset, env, length of the \begin)
 -    fn verbatim_begin(vis: &str) -> Option<(usize, String, usize)> {
-+    find_visible(text, is_verbatim_env, |offset, visible| {
-+        visible.find(marker).map(|relative| offset + relative)
-+    })
++    document_marker(text, marker).map(|range| range.start)
 +}
 +
 +/// Preserve source byte offsets while excluding kernel verbatim from the input graph.
@@ -402,7 +501,7 @@ diff --git a/crates/rtex-core/src/document/lex.rs b/crates/rtex-core/src/documen
          }
          None
      }
-@@ -85,8 +138,6 @@
+@@ -85,8 +237,6 @@
      for line in text.split_inclusive('\n') {
          let start = off;
          off += line.len();
@@ -411,7 +510,7 @@ diff --git a/crates/rtex-core/src/document/lex.rs b/crates/rtex-core/src/documen
          let mut pos = 0;
          loop {
              if let Some(env) = verb_env.take() {
-@@ -99,18 +150,24 @@
+@@ -99,18 +249,24 @@
                      }
                  }
              }
@@ -426,6 +525,7 @@ diff --git a/crates/rtex-core/src/document/lex.rs b/crates/rtex-core/src/documen
 -                    verb_env = Some(env);
 -                }
 -                (None, None) => break,
+-            }
 +            let raw = &line[pos..];
 +            let blank;
 +            let visible = if raw.contains("\\verb") {
@@ -438,7 +538,7 @@ diff --git a/crates/rtex-core/src/document/lex.rs b/crates/rtex-core/src/documen
 +            let limit = opening.as_ref().map_or(visible.len(), |(index, _, _)| *index);
 +            if let Some(found) = find(start + pos, &visible[..limit]) {
 +                return Some(found);
-             }
++            }
 +            let Some((index, env, length)) = opening else {
 +                break;
 +            };
@@ -611,10 +711,9 @@ diff --git a/crates/rtex-core/src/document/inputs.rs b/crates/rtex-core/src/docu
                  out.push_str(&text[last..range.start]);
                  out.push_str(&go(t, files, depth + 1));
 diff --git a/crates/rtex-core/src/document/mod.rs b/crates/rtex-core/src/document/mod.rs
-index 66006ff..ebc124d 100644
 --- a/crates/rtex-core/src/document/mod.rs
 +++ b/crates/rtex-core/src/document/mod.rs
-@@ -7,7 +7,7 @@ mod segment;
+@@ -7,13 +7,13 @@
  #[cfg(test)]
  mod tests;
 
@@ -623,6 +722,13 @@ index 66006ff..ebc124d 100644
  pub use inputs::{
      body_setup_statements, expand_inputs, input_targets, inputted_files, load_project_files,
      transitive_inputs, FileSet,
+ };
+ pub use lex::strip_comment;
+-pub(crate) use lex::{find_command, is_verbatim_env};
++pub(crate) use lex::{document_marker, find_command, is_verbatim_env};
+ pub use segment::fast_source;
+
+ use serde::{Deserialize, Serialize};
 diff --git a/crates/rtex-core/src/session/edit.rs b/crates/rtex-core/src/session/edit.rs
 index dcb794b..d9c78fa 100644
 --- a/crates/rtex-core/src/session/edit.rs
@@ -654,10 +760,20 @@ index dcb794b..d9c78fa 100644
                  };
                  let rev = self.shared.source_revision.load(Ordering::SeqCst);
 diff --git a/crates/rtex-core/src/piccache/scan.rs b/crates/rtex-core/src/piccache/scan.rs
-index cfd847e..f7c62af 100644
 --- a/crates/rtex-core/src/piccache/scan.rs
 +++ b/crates/rtex-core/src/piccache/scan.rs
-@@ -159,10 +159,8 @@ pub fn scan_pictures(
+@@ -77,8 +77,8 @@
+         }
+         // the line after the \begin{document} TeX reads (not one in a comment or verbatim)
+         let text = &texts[name];
+-        crate::document::find_command(text, "\\begin{document}")
+-            .map(|off| text[..off].matches('\n').count() + 1)
++        crate::document::document_marker(text, "\\begin{document}")
++            .map(|range| text[..range.end].matches('\n').count() + 1)
+             .unwrap_or(0)
+     };
+     // `remember picture` anywhere (comments aside; the preamble too: `\tikzset{every
+@@ -159,10 +159,8 @@
                      continue;
                  }
                  // files read here come before everything after this line
@@ -746,3 +862,240 @@ diff --git a/crates/rtex-core/src/document/tests.rs b/crates/rtex-core/src/docum
  }
 
  #[test]
+@@ -565,3 +631,31 @@
+         assert_eq!(bodies, [line, "Second.", "Third."], "{line}");
+     }
+ }
++
++#[test]
++fn live_document_boundaries_use_source_bytes() {
++    for gap in ["", " ", "\r\n", " % ignored {document}\r\n  "] {
++        let prefix = concat!(
++            "\\documentclass{article}\r\n% 中文 \\begin{document}\r\n",
++            "\\def\\sample{\\begin{document}Example\\end{document}}\r\n",
++            "\\def\\never{\\iffalse}\\let\\test=\\iffalse\r\n",
++            "\\iffalse\\ifthenelse{X}{Y}{Z}\\fi\r\n",
++            "\\iffalse\\iftrue\\begin{document}False\\end{document}\\fi\\fi\r\n",
++            "\\iftrue\\else\\begin{document}False\\end{document}\\fi\r\n",
++        );
++        let main = format!("{prefix}\\begin{gap}{{document}}\r\nHello\r\n\\end{gap}{{document}}\r\n");
++        let (pre, body) = crate::split_preamble(&main).unwrap();
++        assert_eq!(pre, prefix);
++        assert!(body.starts_with("\\begin"));
++        let spans = segment(&main, &SegmentRules::default());
++        assert_eq!(spans.len(), 3);
++        assert_eq!(spans[1].1, SpanKind::Body);
++        assert_eq!(&main[spans[1].0.clone()], "Hello\r\n");
++        assert_eq!(spans[2].0.start, main.rfind("\\end").unwrap());
++    }
++    let chapter = "Text \\\\begin{document}\\verb|\\begin{document}|";
++    assert!(crate::split_preamble(chapter).is_none());
++    let same_line = "\\documentclass{article}\n\\begin {document}First.\\end {document}";
++    let spans = segment(same_line, &SegmentRules::default());
++    assert_eq!(&same_line[spans[1].0.clone()], "First.");
++}
+diff --git a/crates/rtex-core/src/document/buffer.rs b/crates/rtex-core/src/document/buffer.rs
+--- a/crates/rtex-core/src/document/buffer.rs
++++ b/crates/rtex-core/src/document/buffer.rs
+@@ -112,7 +112,10 @@
+                     + delta) as usize;
+                 let keep_prefix = if lo_is_preamble { lo + 1 } else { lo };
+                 let mut units = Vec::new();
+-                if segment_body(&self.text, win_start, win_end, &mut units, &self.rules) {
++                // An edit can complete a spaced delimiter across the splice.
++                if !self.text[win_start..win_end].contains("{document}")
++                    && segment_body(&self.text, win_start, win_end, &mut units, &self.rules)
++                {
+                     (keep_prefix, units, if hi_is_trailer { hi } else { hi + 1 })
+                 } else {
+                     full()
+diff --git a/crates/rtex-core/src/document/segment.rs b/crates/rtex-core/src/document/segment.rs
+--- a/crates/rtex-core/src/document/segment.rs
++++ b/crates/rtex-core/src/document/segment.rs
+@@ -118,22 +118,21 @@
+ /// Boundaries of paragraph-ish units in `text`, as byte ranges with kinds (ids not assigned).
+ pub(super) fn segment(text: &str, rules: &SegmentRules) -> Vec<(Range<usize>, SpanKind)> {
+     let mut out: Vec<(Range<usize>, SpanKind)> = Vec::new();
+-    let begin_doc = find_command(text, "\\begin{document}");
+-    let end_doc = find_command(text, "\\end{document}");
++    let begin_doc = document_marker(text, "\\begin{document}");
+     let body_start = match begin_doc {
+-        Some(i) => {
+-            let e = i + "\\begin{document}".len();
+-            // preamble includes the \begin{document} line
+-            let e = text[e..]
+-                .find('\n')
+-                .map(|k| e + k + 1)
+-                .unwrap_or(text.len());
++        Some(range) => {
++            // Preserve inline body text. Only trivia after the opener belongs
++            // to the preamble, even if its argument was on another line.
++            let e = range.end;
++            let line = text[e..].split_inclusive('\n').next().unwrap_or("");
++            let e = if strip_comment(line).trim().is_empty() { e + line.len() } else { e };
+             out.push((0..e, SpanKind::Preamble));
+             e
+         }
+         None => 0,
+     };
+-    let body_end = end_doc.filter(|e| *e >= body_start).unwrap_or(text.len());
++    let body_end = find_command(&text[body_start..], "\\end{document}")
++        .map_or(text.len(), |end| body_start + end);
+     let _ = segment_body(text, body_start, body_end, &mut out, rules);
+     if body_end < text.len() {
+         out.push((body_end..text.len(), SpanKind::Trailer));
+diff --git a/crates/rtex-core/src/eligibility/policy.rs b/crates/rtex-core/src/eligibility/policy.rs
+--- a/crates/rtex-core/src/eligibility/policy.rs
++++ b/crates/rtex-core/src/eligibility/policy.rs
+@@ -12,6 +12,8 @@
+     pub trusted_macros: BTreeSet<String>,
+     /// Theorem-like environments (from `\newtheorem` in the preamble or the host) treated as units.
+     pub theorem_envs: BTreeSet<String>,
++    /// Record native positions without authorizing isolated replay.
++    pub literal_units: BTreeSet<String>,
+     pub amsmath: bool,
+     pub graphicx: bool,
+     pub booktabs: bool,
+@@ -115,9 +117,32 @@
+                 }
+             }
+         }
++        // The capture hooks and the segmenter must agree on code blocks.
++        // A literal can run arbitrary TeX via options. Keep these names
++        // separate from theorem_envs and all eligibility allow-lists.
++        let mut literal_units = BTreeSet::new();
++        if packages.contains("minted") != packages.contains("minted2") {
++            literal_units.insert("minted".into());
++        }
++        if packages.contains("fancyvrb") || packages.contains("fvextra") {
++            for key in ["\\DefineVerbatimEnvironment", "\\RecustomVerbatimEnvironment"] {
++                for (at, _) in text.match_indices(key) {
++                    let Some((name, end)) = env_name(&text, at, key) else { continue };
++                    let Some((base, _)) = env_name(&text, end, "") else { continue };
++                    if matches!(base.as_str(), "Verbatim" | "BVerbatim" | "LVerbatim")
++                        && !name.is_empty()
++                        && name.bytes().all(|b| b.is_ascii_alphabetic())
++                        && !crate::document::BLOCK_ENVS.contains(&name.as_str())
++                    {
++                        literal_units.insert(name);
++                    }
++                }
++            }
++        }
+         let mut policy = Policy {
+             trusted_macros: trusted.iter().cloned().collect(),
+             theorem_envs,
++            literal_units,
+             amsmath: has_pkg("amsmath") || has_pkg("mathtools"),
+             graphicx: has_pkg("graphicx") || has_pkg("graphics"),
+             booktabs: has_pkg("booktabs"),
+@@ -146,7 +171,7 @@
+             run_in.push("subsubsection".into());
+         }
+         crate::document::SegmentRules {
+-            block_envs: self.theorem_envs.iter().cloned().collect(),
++            block_envs: self.theorem_envs.union(&self.literal_units).cloned().collect(),
+             run_in,
+         }
+     }
+@@ -164,7 +189,7 @@
+     /// Comma-separated extra unit environments for the capture run (`$RTEX_UNIT_ENVS`).
+     pub fn unit_envs_env(&self) -> String {
+         self.theorem_envs
+-            .iter()
++            .union(&self.literal_units)
+             .cloned()
+             .collect::<Vec<_>>()
+             .join(",")
+@@ -499,3 +524,18 @@
+     }
+     out
+ }
++
++#[test]
++fn literal_units_are_only_for_capture() {
++    let policy = Policy::from_preamble(
++        r"\usepackage{fancyvrb,minted}
++        \DefineVerbatimEnvironment{Demo}{Verbatim}{numbers=left}
++        \DefineVerbatimEnvironment{Sink}{VerbatimOut}{}
++        \DefineVerbatimEnvironment{A,B}{Verbatim}{}
++        % \DefineVerbatimEnvironment{Disabled}{Verbatim}{}",
++        &[], &[],
++    );
++    assert_eq!(policy.unit_envs_env(), "Demo,minted");
++    assert_eq!(policy.segment_rules().block_envs, ["Demo", "minted"]);
++    assert!(!policy.theorem_envs.contains("Demo"));
++}
+diff --git a/crates/rtex-cli/src/serve.rs b/crates/rtex-cli/src/serve.rs
+--- a/crates/rtex-cli/src/serve.rs
++++ b/crates/rtex-cli/src/serve.rs
+@@ -5,6 +5,7 @@
+ use rtex_core::{Edit, Session, SessionConfig};
+ use std::io::{BufRead, Write};
+ use std::path::PathBuf;
++use std::sync::atomic::{AtomicBool, Ordering};
+ use std::time::Duration;
+
+ /// Optional overrides for the session's live-compile and pass timeouts, in milliseconds.
+@@ -48,27 +49,38 @@
+     let session = Session::open(cfg)?;
+     let stdout = std::io::stdout();
+     let (tx, rx) = std::sync::mpsc::channel::<String>();
+-    // event pump
+-    let session = std::sync::Arc::new(session);
+-    {
+-        let s = session.clone();
+-        let tx = tx.clone();
+-        std::thread::spawn(move || loop {
+-            for e in s.poll(Duration::from_millis(100)) {
+-                if tx.send(serde_json::to_string(&e).unwrap()).is_err() {
+-                    return;
+-                }
+-            }
+-        });
+-    }
+     // writer
+-    std::thread::spawn(move || {
++    let writer = std::thread::spawn(move || {
+         let mut out = stdout.lock();
+         for line in rx {
+             let _ = writeln!(out, "{line}");
+             let _ = out.flush();
+         }
+     });
++    // EOF, quit and read errors must stop the pump before closing the session.
++    // Otherwise returning from main detaches LuaLaTeX children with inherited pipes.
++    let stopped = AtomicBool::new(false);
++    let result = std::thread::scope(|scope| {
++        scope.spawn(|| {
++            while !stopped.load(Ordering::Relaxed) {
++                for e in session.poll(Duration::from_millis(100)) {
++                    if tx.send(serde_json::to_string(&e).unwrap()).is_err() {
++                        return;
++                    }
++                }
++            }
++        });
++        let result = commands(&session, &tx);
++        stopped.store(true, Ordering::Relaxed);
++        result
++    });
++    drop(tx);
++    session.close();
++    let _ = writer.join();
++    result
++}
++
++fn commands(session: &Session, tx: &std::sync::mpsc::Sender<String>) -> Result<()> {
+     let stdin = std::io::stdin();
+     for line in stdin.lock().lines() {
+         let line = line?;
+@@ -88,7 +100,7 @@
+         };
+         let cmd = v.get("cmd").and_then(|c| c.as_str()).unwrap_or("");
+         let reply = match cmd {
+-            "edit" => edit_command(&session, &v),
++            "edit" => edit_command(session, &v),
+             "set_document" => {
+                 let path = v
+                     .get("path")

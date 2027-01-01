@@ -1,6 +1,6 @@
 import {bounds,caret,inside,guardInitial} from './model.mjs';
-import {groupEnd,skipTrivia,sourceStructure} from '../latex/source-structure.mjs';
-import {labelCommandAt} from '../latex/caption-model.mjs';
+import {groupEnd,skipTrivia} from '../latex/source-structure.mjs';
+export {labelTaken} from './reference-choices.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {namedColors} from './parse.mjs';
 import {amsmathProviders,packageDeclarations} from '../latex/packages.mjs';
@@ -27,14 +27,36 @@ export function scopesAt(part,at){
   }
   return run.scopes??[];
 }
+// Select All owns the body up to the document delimiters. Only move its
+// endpoints over padding and comments, never over a hidden command.
+export function proseRanges(m){
+  if(m.xe)return;
+  let [a,b]=bounds(m.selection);
+  const {blocks,from,to}=m.doc;
+  if(a===from&&b===to&&a<b&&blocks[0]?.type==='paragraph'&&blocks.at(-1).type==='paragraph'){
+    const start=blocks[0].bodyFrom,end=blocks.at(-1).bodyTo;
+    if(skipTrivia(m.source,a)===start&&skipTrivia(m.source,blocks.at(-1).emptyTo??end)===b){
+      a=start;b=end;
+    }
+  }
+  const first=inside(m.doc,a),last=inside(m.doc,b);
+  if(!scopesAt(first.part,a)||!scopesAt(last.part,b))return;
+  if(first.part===last.part)return [{...first,a,b}];
+  if(first.block===last.block||first.part!==first.block||last.part!==last.block)return;
+  const selected=blocks.slice(blocks.indexOf(first.block),blocks.indexOf(last.block)+1);
+  if(selected.some(p=>p.type!=='paragraph'||p.container!==first.block.container))return;
+  return selected.map(p=>({block:p,part:p,a:Math.max(a,p.bodyFrom),b:Math.min(b,p.bodyTo)}));
+}
 export const afterBreak=(s,part,at)=>part.runs.some(r=>r.text==='\n'&&r.to<=at&&
   s.endsWith('\\\\',r.to)&&skipTrivia(s,r.to)>=at);
 // Removing a wrapper next to \item or \\ must not promote visible text
 // to an optional label or row height. A starred break can also take [..].
 export function optionalBoundary(s,block,part,at){
   return at===part.bodyFrom&&(block.type==='list'||block.type==='table')||
-    part.runs.some(r=>r.text==='\n'&&r.to<=at&&s.startsWith('\\\\',r.from)&&
-      s[r.to-1]!==']'&&skipTrivia(s,r.to)>=at);
+    // A leading \strut{} belongs to the same editing range as the break.
+    // Its trailing control symbol determines whether TeX can read a length.
+    part.runs.some(r=>r.text==='\n'&&r.to<=at&&
+      (s.endsWith('\\\\',r.to)||s.endsWith('\\\\*',r.to))&&skipTrivia(s,r.to)>=at);
 }
 
 // Unicode TeX engines consume following letters as part of a control word. Terminate
@@ -58,6 +80,8 @@ export const textMarks={bold:'textbf',italic:'textit',underline:'underline',stri
   superscript:'textsuperscript',subscript:'textsubscript',box:'fbox'};
 export {fontSizes} from './font-sizes.mjs';
 export function markOpen(mark){
+  if(mark==='underline:double')return '\\uuline{';
+  if(mark==='underline:wavy')return '\\uwave{';
   if(Object.hasOwn(textMarks,mark))return '\\'+textMarks[mark]+'{';
   const [key,value,height]=mark.split(':');
   if(['raise','width','resize'].includes(key)&&texDimension(value)!=null){
@@ -68,19 +92,12 @@ export function markOpen(mark){
   // A document default (e.g. 10.95pt) may fall between the ribbon presets.
   if(key==='size'&&/^\d+(?:\.\d+)?$/.test(value)&&+value>=5&&+value<=100)
     return '{\\fontsize{'+value+'pt}{'+Number((1.2*value).toFixed(2))+'pt}\\selectfont ';
+  if(/^(?:color|background):#[0-9a-f]{6}$/i.test(mark)&&['color','background'].includes(key))
+    return (key==='color'?'\\textcolor':'\\colorbox')+'[HTML]{'+value.slice(1).toUpperCase()+'}{';
   if(namedColors.has(value)){
     if(key==='color')return '\\textcolor{'+value+'}{';
     if(key==='background')return '\\colorbox{'+value+'}{';
   }
-}
-
-// All visible label editors share the same namespace in this manuscript.
-export function labelTaken(m,key,except){
-  for(const t of sourceStructure(m.source,{groupMath:false})){
-    if(t.value==='\\label'&&t.index!==except&&t.index>=m.doc.from&&t.index<m.doc.to&&
-       labelCommandAt(m.source,t.index)?.value===key)return true;
-  }
-  return false;
 }
 
 // Only a fragment with a known parent lacks an editable preamble. A mark
@@ -90,7 +107,15 @@ export function missingProjectPackage(m,marks){
   if(from||!inherited?.loaded)return;
   const {loaded,shadowed}=inherited;
   for(const mark of marks){
-    if(mark==='graphicx'){
+    if(mark.endsWith(':auto'))continue;
+    if(mark.startsWith('underline:')&&!loaded.has('ulem'))return 'ulem';
+    if(mark.startsWith('highlight:')||/^(?:color|background):#/.test(mark)){
+      if(!['xcolor','xxcolor','tikz','pgf','tcolorbox'].some(pkg=>loaded.has(pkg)))return 'xcolor';
+      if(mark.startsWith('highlight:')&&!loaded.has('soul'))return 'soul';
+    }else if(mark==='listings'&&!loaded.has('listings'))return 'listings';
+    else if(mark==='array'){
+      if(!loaded.has('array')&&!loaded.has('tabularx'))return 'array';
+    }else if(mark==='graphicx'){
       if(!loaded.has('graphicx')&&!loaded.has('graphics')&&!shadowed?.has('resizebox'))return 'graphicx';
     }else if(mark==='amsmath'||mark==='mathEnvironment'){
       if(!loaded.has('amsmath')&&!amsmathProviders.some(p=>loaded.has(p))&&
@@ -110,18 +135,23 @@ export function missingProjectPackage(m,marks){
 export function withPackages(m,op,marks){
   if(!op?.edits?.length)return op;
   if(!m.doc.from)return missingProjectPackage(m,marks)?undefined:op;
-  const ps=m.source.slice(0,m.doc.from),at=ps.lastIndexOf('\\begin{document}');
-  if(at<0)return op;
-  const loaded=new Set(packageDeclarations(ps).filter(p=>p.scope==='document').map(p=>p.name));
+  const ps=m.doc.declarationPreamble;
+  if(ps==null)return;
+  const at=ps.length;
+  const declared=packageDeclarations(ps).filter(p=>p.scope==='document');
+  const loaded=new Set(declared.map(p=>p.name));
   let insert='';
-  for(const pkg of ['graphicx','amsmath']){
+  for(const pkg of ['graphicx','amsmath','array','listings']){
     if(marks.includes(pkg)&&!loaded.has(pkg))insert+='\\usepackage{'+pkg+'}'+m.eol;
   }
-  if(marks.includes('strike')&&!loaded.has('ulem'))insert+='\\usepackage[normalem]{ulem}'+m.eol;
-  if(marks.some(k=>/^(color|background):/.test(k))&&!loaded.has('xcolor'))insert+='\\usepackage{xcolor}'+m.eol;
+  if(marks.some(k=>k==='strike'||k==='underline:double'||k==='underline:wavy')&&!loaded.has('ulem'))insert+='\\usepackage[normalem]{ulem}'+m.eol;
+  const highlight=marks.some(k=>k.startsWith('highlight:'));
+  if((highlight||marks.some(k=>/^(color|background):/.test(k)&&!k.endsWith(':auto')))&&!loaded.has('xcolor'))insert+='\\usepackage{xcolor}'+m.eol;
+  if(highlight&&!loaded.has('soul'))insert+='\\usepackage{soul}'+m.eol;
   if(!insert)return op;
   const shift=n=>n+insert.length;
-  return {...op,edits:[{from:at,to:at,insert},...op.edits],
+  const before=highlight?declared.find(p=>p.name==='soul')?.from??at:at;
+  return {...op,edits:[{from:before,to:before,insert},...op.edits],
     next:{anchor:shift(op.next.anchor),head:shift(op.next.head)}};
 }
 
@@ -236,7 +266,7 @@ export function paragraphStyle(m,name){
   const ranges=[];
   for(const p of blocks){
     const {from,to,bodyFrom,bodyTo,emptyTo}=p;
-    if(p.wrapper&&(/%/.test(s.slice(from,bodyFrom))||/%/.test(s.slice(emptyTo??bodyTo,to))))return;
+    if((p.wrapper||p.paragraphAttrs)&&(/%/.test(s.slice(from,bodyFrom))||/%/.test(s.slice(emptyTo??bodyTo,to))))return;
     const next=name==='justify'||name==='quote'&&p.wrapper==='quote'?null:name;
     if(next===(p.wrapper??null)){previousUnwrapped=false;continue;}
     const head=next?'\\begin{'+next+'}'+nl:'';

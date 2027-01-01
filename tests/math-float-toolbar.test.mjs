@@ -50,6 +50,9 @@ test('partial selections require complete LaTeX objects', () => {
   assert.equal(isCompleteMathSelection('\\left(a\\right)', 0, 6), false);
   assert.equal(isCompleteMathSelection('(a)', 0, 2), false);
   assert.equal(isCompleteMathSelection('(a)', 0, 3), true);
+  const custom = '\\textcolor[HTML]{FA2309}{x}';
+  assert.equal(isCompleteMathSelection(custom, 0, custom.length), true);
+  assert.equal(isCompleteMathSelection(custom, 0, custom.length - 3), false);
 });
 
 test('matrix ops', () => {

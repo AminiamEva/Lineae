@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {navigate} from '../apps/web/folio/operations.mjs';
 import {Manuscript} from '../apps/web/folio/model.mjs';
 import {Compositor,hit,locate,PITCH,H,W} from '../apps/web/folio/layout.mjs';
 import {parse,projectProfile} from '../apps/web/folio/parse.mjs';
@@ -20,6 +21,21 @@ test('an edit restores the previous selection and only shifts lower ink on the e
   assert.deepEqual(nativeDamage(0,local,wrapped),[134,H]);
   assert.deepEqual(nativeDamage(0,wrapped,caret),[134,H]);
   assert.deepEqual(nativeDamage(0,wrapped,{layout:{...layout,views:[...views]},selection}),[0,H]);
+});
+
+test('repeated caret moves respect blank lines, shared edges and reordered baselines',()=>{
+  const row=(from,to,base,x=1)=>({from,to,base,stops:[{pos:from,x},{pos:to,x:x+1}]});
+  const first=row(1,3,20),blank=row(3,3,32),second=row(7,9,44),right=row(12,13,44,100);
+  for(const lines of [[first,blank,second,right],[first,second,right,blank]]){
+    const layout={lines};
+    for(let i=0;i<2;i++){
+      assert.equal(locate(layout,3,1).line,blank);
+      assert.equal(locate(layout,3,-1).line,first);
+      assert.equal(locate(layout,4).line,first);
+      assert.equal(navigate(null,layout,{line:blank},'ArrowDown',99),12);
+      assert.equal(navigate(null,layout,{line:right},'ArrowUp',1),3);
+    }
+  }
 });
 
 const metrics={

@@ -1,3 +1,4 @@
+import {gridControl} from './grid-controls.mjs';
 import {fontSizes} from './prose.mjs';
 
 // The standalone controls and the desktop ribbon describe the same selection.
@@ -7,8 +8,9 @@ export function selectionStyle(block,run,pending){
     itemize:block?.type==='list'&&!block.ordered,
     enumerate:block?.type==='list'&&!!block.ordered,
   };
+  const alignment=({left:'flushleft',right:'flushright',center:'center'})[block?.paragraphAttrs?.align];
   for(const key of ['flushleft','center','flushright','justify','quote'])
-    state[key]=block?.type==='paragraph'&&(block.wrapper??'justify')===key;
+    state[key]=block?.type==='paragraph'&&(alignment??block.wrapper??'justify')===key;
   for(const key of ['bold','italic','underline','strike','mono','smallcaps','superscript','subscript','box'])
     state[key]=pending.includes(key)||!!run?.marks?.includes(key);
   return state;
@@ -186,6 +188,10 @@ export function controls(action,t){
       for(const key of ({math:['palette','fraction','root','superscript','subscript','int','sum','prod','matrix','cases','addRow','addColumn','removeRow','removeColumn'],table:['row','column','removeRow','removeColumn','inline'],image:['replace','remove']}[state]??[]))add(context,key);
       normal.style.display=state?'none':'flex';
       previous=state;
+    }
+    if(state==='table'||style.disabled){
+      style.disabled=!!m.selection.grid;
+      for(const [key,button] of buttons)if(!gridControl(key))button.disabled=style.disabled;
     }
     if(state==='table'){
       buttons.get('column').disabled=block.hasCline;

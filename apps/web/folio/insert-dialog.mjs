@@ -1,4 +1,6 @@
-import {optionalBoundary} from './prose.mjs';
+import {codeListing,serializeListing} from '../latex/code-listing.mjs';
+import {codeContext,codeRange,inlineCode} from './code-body.mjs';
+import {optionalBoundary,withPackages,labelTaken} from './prose.mjs';
 import {minimalChange} from '../src/editor/source-eol.mjs';
 import {bounds,caret,escapeText,inside,guardInitial,slices} from './model.mjs';
 import {insertObject,keepJoins,patch,textChange} from './operations.mjs';
@@ -29,12 +31,11 @@ export function linkAt(m){
 }
 
 function withHyperref(m,op){
-  const preamble=m.source.slice(0,m.doc.from);
-  const begin=preamble.lastIndexOf('\\begin{document}');
-  if(begin<0)return op; // A fragment has no place to insert a package.
+  const preamble=m.doc.declarationPreamble;
+  if(preamble==null)return op; // A fragment has no place to insert a package.
   const packages=packageDeclarations(preamble).filter(p=>p.scope==='document');
   if(!packages.some(p=>p.name==='hyperref')){
-    const at=packages.find(p=>p.name==='cleveref')?.from??begin;
+    const at=packages.find(p=>p.name==='cleveref')?.from??preamble.length;
     const insert='\\usepackage{hyperref}'+m.eol;
     op.edits.unshift({from:at,to:at,insert});
     op.next.anchor+=insert.length;
@@ -115,24 +116,21 @@ function linkDraft(m,layout,unlink){
   }};
 }
 
-function verbatimRange(m,block){
-  const s=m.source;
-  if(block?.type!=='raw'||!s.startsWith(open,block.from))return;
-  const start=block.from+open.length;
-  const end=literalEnvironmentClose(s,'verbatim',start);
-  if(!end||end.unbounded||end.end!==block.to)return;
-  const from=start+(/^[ \t]*(?:\r\n?|\n)/.exec(s.slice(start,end.index))?.[0].length??0);
-  const tail=/(?:\r\n?|\n)$/.exec(s.slice(from,end.index))?.[0]??'';
-  return {from,to:end.index-tail.length,tail};
-}
 export function isVerbatim(m,block){
-  return !!verbatimRange(m,block);
+  return !!codeRange(m.source,m.doc,block,m.xe);
 }
 
-function codeDraft(m,layout){
-  const [a,b]=bounds(m.selection),{part,block}=inside(m.doc,a);
-  const range=verbatimRange(m,block);
-  if(range&&b>block.to)return;
+function codeDraft(m,layout,fence=false){
+  const [from,b]=bounds(m.selection),a=fence?b-1:from;
+  if(fence&&(from!==b||m.source[a]!==String.fromCharCode(96)))return;
+  const {part,block}=inside(m.doc,a);
+  if(!fence&&a!==b){
+    const atom=part?.runs?.find(r=>r.from===a&&r.to===b);
+    const inline=inlineCode(m,atom);
+    if(inline)return inline;
+  }
+  const range=codeRange(m.source,m.doc,block,m.xe);
+  if(block?.type==='raw'&&!range||range&&b>block.to)return;
   if(!range){
     if(a===b){
       if(part?.wrapper||!insertObject(m,open+m.eol+close))return;
@@ -144,12 +142,32 @@ function codeDraft(m,layout){
       if(part.runs.some(r=>r.from<b&&r.to>a&&(r.type!=='text'||r.scopes?.length)))return;
     }
   }
-  const raw=m.source.slice(range?.from??a,range?.to??b),code=normalize(raw);
-  return {editing:!!range,code,apply(values){
+  const raw=m.source.slice(range?.from??a,range?.to??b),code=fence?'':normalize(raw);
+  const listing=range?.listing;
+  const minted=listing?.environment==='minted';
+  const listings=listing?.environment==='lstlisting';
+  const canName=!m.xe&&(!range||listings||minted);
+  const caption=listing?.caption??'',label=listing?.label??'';
+  const plainCaption=value=>!/[\\{}%$&#^_~\r\n]/.test(value);
+  const plainLabel=value=>/^[\p{L}\p{N}._:+/-]*$/u.test(value);
+  const canCaption=listings&&!listing.shortCaption&&plainCaption(caption);
+  const canLabel=listings&&plainLabel(label);
+  const language=listing?.language??'';
+  return {editing:!!range,code,canName,language,canCaption,caption,canLabel,label,apply(values){
     const text=normalize(values.code);
-    if(/\\end\s*\{\s*verbatim\s*\}|\x00/.test(text))return;
+    const name=canName?(values.language??language).trim():'';
+    if(name!==language&&(minted?!/^[A-Za-z0-9+_.#-]+$/.test(name):name&&!/^[A-Za-z0-9+_-]+$/.test(name)))return;
+    const nextCaption=canCaption?values.caption??caption:caption;
+    const nextLabel=canLabel?values.label??label:label;
+    if(nextCaption!==caption&&!plainCaption(nextCaption)||nextLabel!==label&&(!plainLabel(nextLabel)||nextLabel&&labelTaken(m,nextLabel)))return;
+    const env=listing?.environment??(!range&&name?'lstlisting':'verbatim');
+    if(text.includes('\x00'))return;
+    if(minted){
+      if(!literalEnvironmentClose(text,env,0)?.unbounded)return;
+    }else if([...text.matchAll(/\\end\s*\{\s*([^{}\r\n]+?)\s*\}/g)].some(t=>t[1]===env))return;
     if(range){
-      if(text===code)return {edits:[],next:m.selection};
+      const header=name!==language||caption!==nextCaption||label!==nextLabel;
+      if(text===code&&!header)return {edits:[],next:m.selection};
       // A textarea presents LF even when this block has mixed endings.
       // Preserve the original bytes on both sides of the changed interval.
       const rawAt=index=>{
@@ -157,16 +175,37 @@ function codeDraft(m,layout){
         for(let i=0;i<index;i++)at+=raw.startsWith('\r\n',at)?2:1;
         return range.from+at;
       };
-      const [{from,to,insert}]=minimalChange(code,text);
-      return patch(rawAt(from),rawAt(to),insert.replaceAll('\n',m.eol)+(range.tail?'':m.eol),block.from);
+      const edits=[];
+      if(header){
+        // Serialize only the changed option. A separate patch preserves every
+        // original body newline, even if the file mixes LF and CRLF.
+        const updated=serializeListing(range.source,listing,name||null,raw,{
+          caption:nextCaption===caption?undefined:nextCaption||null,
+          label:nextLabel===label?undefined:nextLabel||null,
+        });
+        const head=codeListing(updated,codeContext(m.doc));
+        if(!head?.structured||head.language!==(name||null)||(head.caption??'')!==nextCaption||(head.label??'')!==nextLabel)return;
+        edits.push({from:block.from,to:range.from,insert:updated.slice(0,head.from)});
+      }
+      if(text!==code){
+        const [{from,to,insert}]=minimalChange(code,text);
+        edits.push({from:rawAt(from),to:rawAt(to),insert:insert.replaceAll('\n',m.eol)+(range.tail?'':m.eol)});
+      }
+      return {edits,next:caret(block.from)};
     }
-    const body=open+m.eol+text.replaceAll('\n',m.eol)+m.eol+close,gap=m.eol.repeat(2);
+    if(name){
+      const context=codeContext(m.doc);
+      if(!context?.preamble||context.environmentDefinitions.definitions.has('lstlisting'))return;
+    }
+    const begin=name?'\\begin{lstlisting}[language='+name+']':open;
+    const end=name?'\\end{lstlisting}':close;
+    const body=begin+m.eol+text.replaceAll('\n',m.eol)+m.eol+end,gap=m.eol.repeat(2);
     const lead=a===part?.bodyFrom?'':gap,tail=b===part?.bodyTo?'':gap;
     const op=a===b?insertObject(m,body):patch(a,b,lead+body+tail,a+lead.length);
     const edit=op.edits[0];
     // The opaque scanner requires the closing tag on its own physical line.
-    if(edit.insert.endsWith(close)&&/^[ \t]*[^\s]/.test(m.source.slice(edit.to)))edit.insert+=m.eol;
-    return op;
+    if(edit.insert.endsWith(end)&&/^[ \t]*[^\s]/.test(m.source.slice(edit.to)))edit.insert+=m.eol;
+    return name?withPackages(m,op,['listings']):op;
   }};
 }
 
@@ -175,8 +214,8 @@ export function insertDraft(key,m,layout){
   if(key==='link'||key==='unlink')return linkDraft(m,layout,key==='unlink');
 }
 
-export function insertDialog(key,{m,layout,transact,t,focusPaper}){
-  const draft=insertDraft(key,m,layout);
+export function insertDialog(key,{m,layout,transact,t,focusPaper,fence=false,installCodeInput,languageFirst=false}){
+  const draft=fence?codeDraft(m,layout,true):insertDraft(key,m,layout);
   if(!draft)return false;
   if(key==='unlink'){transact(draft.apply());return true;}
   const make=tag=>document.createElement(tag);
@@ -188,14 +227,22 @@ export function insertDialog(key,{m,layout,transact,t,focusPaper}){
   dialog.setAttribute('aria-label',title.textContent);
   dialog.append(form);form.append(title);
   function field(name,label){
-    const row=make('label'),caption=make('span'),control=make(code?'textarea':'input');
+    const row=make('label'),caption=make('span'),control=make(code&&name==='code'?'textarea':'input');
     caption.textContent=label;
     control.name=name;control.value=draft[name];control.spellcheck=false;
     row.append(caption,control);form.append(row);
     return control;
   }
-  let primary;
-  if(code)primary=field('code',t('Code','代码'));
+  let primary,language;
+  if(code){
+    if(draft.canName){
+      language=field('language',t('Language','语言'));
+      language.placeholder=t('Plain text','纯文本');
+    }
+    if(draft.canCaption)field('caption',t('Caption','题注'));
+    if(draft.canLabel)field('label',t('Label','标签'));
+    primary=field('code',t('Code','代码'));
+  }
   else{
     field('label',t('Text','显示文字')).readOnly=draft.readOnly;
     primary=field('url',t('Address','链接地址'));
@@ -212,18 +259,22 @@ export function insertDialog(key,{m,layout,transact,t,focusPaper}){
     if(m.revision!==revision||m.selection!==selection){dialog.close();return;}
     const op=draft.apply(Object.fromEntries(new FormData(form)));
     if(!op){
-      error.textContent=code?t('Remove the closing \\end{verbatim} command.','请移除代码中的 \\end{verbatim} 结束命令。'):
+      const field=form.elements.namedItem('label');
+      const duplicate=code&&field?.value&&field.value!==draft.label&&labelTaken(m,field.value);
+      error.textContent=duplicate?t('This label is already in use.','此标签已被使用。'):code?t('Check the language, listings package and closing command.','请检查语言名、listings 宏包及结束命令。'):
         t('Enter a valid link address.','请输入有效的链接地址。');
-      error.hidden=false;primary.focus();return;
+      error.hidden=false;(duplicate?field:primary).focus();return;
     }
     dialog.close();
     if(op.edits.length)transact(op);
   };
+  if(code)installCodeInput?.(primary,()=>language?.value??draft.language??null,cancel);
   if(code)primary.onkeydown=e=>{
     if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!e.isComposing){e.preventDefault();form.requestSubmit();}
   };
   dialog.onclose=()=>{dialog.remove();focusPaper();};
   document.body.append(dialog);dialog.showModal();
-  primary.focus();if(!code)primary.select();
+  if(languageFirst&&language){language.focus();language.select();}
+  else{primary.focus();if(!code)primary.select();}
   return true;
 }

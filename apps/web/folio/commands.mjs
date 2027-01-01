@@ -1,3 +1,4 @@
+import {footnoteBody,editPageNote} from './page-footnote.mjs';
 import {bounds,caret,escapeText,inside} from './model.mjs';
 import {encodeSpaces} from './spaces.mjs';
 import {format,insertObject,patch,split} from './operations.mjs';
@@ -8,8 +9,12 @@ import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {textCommands} from '../latex/inline.mjs';
 import {referenceAt,validKeys} from './parse.mjs';
 import {serializeReference} from '../latex/reference-commands.mjs';
+import {indexTarget} from '../latex/index-configuration.mjs';
+import {indexTerm} from '../latex/package-print.mjs';
+import {declarations} from './declarations.mjs';
 import {sourceStructure} from '../latex/source-structure.mjs';
-import {labelCommandAt} from '../latex/caption-model.mjs';
+import {attachReferenceChoices,localReferences} from './reference-choices.mjs';
+import {attachCitationChoices} from './citation-choices.mjs';
 
 const shortcuts={
   emph:'italic',textsl:'italic',textsuperscript:'superscript',textsubscript:'subscript',fbox:'box',
@@ -37,8 +42,9 @@ function keyInput(cite,list,i=0,n=1,value=''){
   const zh=cite?'文献键':'标签键';
   return [i?'key'+(i+1):'key',en+suffix,zh+suffix,value];
 }
-export function availableProseCommands({loaded,shadowed}){
+export function availableProseCommands({loaded,shadowed,preamble}){
   const extra=Object.entries(packageRefs).flatMap(([pkg,names])=>loaded?.has(pkg)?names:[]);
+  if(preamble&&/\\(?:make|new|renew)index\b/.test(preamble)&&indexTarget(preamble,'default'))extra.push('index');
   return [...new Set([...proseCommands,...extra])].filter(name=>!shadowed?.has(name));
 }
 
@@ -142,8 +148,12 @@ export function proseCommandEdit(m,name,values={}){
   else if(name==='hspace'&&dimension(values.length))source='\\hspace{'+values.length+'}';
   else if(name==='rule'&&dimension(values.width,true)&&dimension(values.height,true))
     source='\\rule{'+values.width+'}{'+values.height+'}';
-  else if(name==='footnote'&&values.text?.trim())source='\\footnote{'+encodeSpaces(escapeText(values.text))+'}';
-  else if((refs.includes(name)||packagedRefs.has(name))&&validKeys(values.key,keyList(name)))
+  else if(name==='footnote'&&values.text?.trim())source='\\footnote{'+(m.xe?encodeSpaces(escapeText(values.text)):footnoteBody(values.text))+'}';
+  else if(name==='index'&&!m.xe&&indexTerm(values.key)){
+    const preamble=m.doc.inherited?.declarationPreamble??m.doc.declarationPreamble;
+    if(!preamble||!indexTarget(preamble,'default')||declarations(preamble).shadowed?.has('index'))return;
+    source='\\index{'+values.key+'}';
+  }else if((refs.includes(name)||packagedRefs.has(name))&&validKeys(values.key,keyList(name)))
     source='\\'+name+'{'+values.key.trim()+'}';
   if(!source)return;
   const op=insertObject(m,source,true,source.length);
@@ -154,15 +164,17 @@ export function proseCommandEdit(m,name,values={}){
 // original star, notes, key separators, comments and line endings.
 export function editReference(m,target,values){
   const ref=referenceAt(m.source,target);
-  if(!ref||m.selection.anchor!==target.from||m.selection.head!==target.to||
-    values.length!==ref.fields.length||values.some((value,i)=>!validKeys(value,ref.fields[i].list)))return;
+  if(!ref||m.selection.anchor!==target.from||m.selection.head!==target.to||values.length!==ref.fields.length)return;
+  if(ref.kind==='index'?!indexTerm(values[0]):values.some((value,i)=>!validKeys(value,ref.fields[i].list)))return;
   if(ref.kind==='label'&&labelTaken(m,values[0].trim(),target.from))return;
-  const args=values.map((v,i)=>v===displayKeys(ref.args[i])?ref.args[i]:v.trim());
+  const args=ref.kind==='index'?values:values.map((v,i)=>v===displayKeys(ref.args[i])?ref.args[i]:v.trim());
   const insert=serializeReference({...ref,args},ref.kind);
   return patch(target.from,target.to,insert);
 }
 
-export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedText},target){
+export function runProseCommand(name,{m,project,layout,t,focusPaper,transact,action,protectedText},target){
+  if(name==='footnote'&&!m.xe&&layout)
+    return editPageNote({m,layout,t,focusPaper,transact,protectedText,proseCommandEdit,action},target);
   const chooseLabel=name==='refs';
   if(chooseLabel)name='ref';
   if(Object.hasOwn(shortcuts,name))return action(shortcuts[name]);
@@ -171,12 +183,13 @@ export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedTe
   const ref=target&&referenceAt(m.source,target);
   if(target&&(!ref||ref.command!==name||m.selection.anchor!==target.from||m.selection.head!==target.to))return protectedText();
   const packaged=packagedRefs.has(name);
-  if(!ref&&!packaged&&!Object.hasOwn(parameters,name)){
+  if(!ref&&!packaged&&name!=='index'&&!Object.hasOwn(parameters,name)){
     const op=proseCommandEdit(m,name);
     return op?.edits?.length===0?focusPaper():transact(op);
   }
   if(selected&&!ref&&!wrapper.includes(name)&&name!=='vspace')return protectedText();
-  const controls=ref?ref.fields.map(({list},i)=>keyInput(ref.kind==='cite',list,i,ref.fields.length,
+  const controls=name==='index'?[['key','Index entry','索引词条',ref?.key??'']]:
+    ref?ref.fields.map(({list},i)=>keyInput(ref.kind==='cite',list,i,ref.fields.length,
     displayKeys(ref.args[i]))):
     packaged?[keyInput(citations.has(name),keyList(name))]:parameters[name].slice();
   if(wrapper.includes(name)&&!selected)controls.push(['text','Text','文字','']);
@@ -185,19 +198,13 @@ export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedTe
   dialog.className='insert-dialog';dialog.dataset.kind=name;
   heading.textContent='\\'+name;dialog.setAttribute('aria-label',heading.textContent);
   dialog.append(form);form.append(heading);
-  const options=new Set();
-  if(chooseLabel){
-    for(const token of sourceStructure(m.source)){
-      if(token.value!=='\\label'||token.index<m.doc.from||token.index>=m.doc.to)continue;
-      const value=labelCommandAt(m.source,token.index)?.value;
-      if(value&&/^[\p{L}\p{N}._:+/-]+$/u.test(value))options.add(value);
-    }
-  }
+  const labels=chooseLabel?localReferences(m.source,m.doc.from,m.doc.to):null;
+  const options=labels?.filter(item=>!item.duplicate).map(item=>item.key)??[];
   for(const [key,en,zh,initial] of controls){
-    const label=make('label'),input=make(options.size?'select':'input');
+    const label=make('label'),input=make(options.length?'select':'input');
     for(const value of options)input.add(new Option(value,value));
     label.textContent=t(en,zh);
-    if(!options.size)input.value=initial;
+    if(!options.length)input.value=initial;
     input.name=key;input.required=true;input.autocomplete='off';input.spellcheck=false;
     label.append(input);form.append(label);
   }
@@ -213,7 +220,9 @@ export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedTe
     const values=Object.fromEntries(new FormData(form));
     const op=ref?editReference(m,target,controls.map(([key])=>values[key])):proseCommandEdit(m,name,values);
     if(!op){
-      if(name==='label'&&labelTaken(m,values.key.trim(),target?.from)){
+      if(name==='index'){
+        error.textContent=t('Enter a plain entry or sort key@entry.','请输入纯文本词条，或用“排序键@词条”。');
+      }else if(name==='label'&&labelTaken(m,values.key.trim(),target?.from)){
         error.textContent=t('This label is already in use.','此标签已被使用。');
       }else if(ref||packaged||refs.includes(name)){
         error.textContent=(ref?.fields[0].list??keyList(name))?
@@ -226,4 +235,6 @@ export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedTe
   dialog.onclose=()=>{dialog.remove();focusPaper();};
   document.body.append(dialog);dialog.showModal();
   const first=form.querySelector('input,select');first.focus();first.select?.();
+  if(citations.has(name))void attachCitationChoices({m,project,t,transact,dialog,form,first,error});
+  else if(name==='ref'||name==='eqref')void attachReferenceChoices({m,project,name,first,dialog,labels});
 }

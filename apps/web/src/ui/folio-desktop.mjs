@@ -4,7 +4,7 @@ import {icon} from '../editor/icons.js';
 // The foreground editor owns input and undo. Mirror committed edits to the
 // existing source session, so locks, close prompts and disk saves all see the
 // same bytes. Returning to rich editing commits that session once.
-export function installDesktopFolio({preview,source,setSourceMode,getDocument,changed,save,replace,asset,report,t,onState}){
+export function installDesktopFolio({preview,source,setSourceMode,getDocument,changed,save,replace,asset,editDrawing,report,t,onState}){
   const toggle=document.querySelector('#native-tex-toggle');
   if(!toggle)return;
   const button=document.createElement('button');
@@ -86,6 +86,14 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
       let previous=data.source;
       const host={
         data:{...data,embedded:true,engine,view:own.state.view},
+        editDrawing:editDrawing&&(target=>{
+          const current=()=>session===own&&!own.closing&&data.current()&&!source.hidden&&source.value===previous;
+          return current()&&editDrawing({...target,replace:(...args)=>{
+            if(!current()||!target.replace(...args))return false;
+            frame.contentWindow.focus();
+            return true;
+          }});
+        }),
         runtime:{invoke:window.__TAURI__.core.invoke,listen:window.__TAURI__.event?.listen,xeLive:engine==='xe',
           windowOwner:window.__LINEAE_TEX_WINDOW__},
         ready(client){

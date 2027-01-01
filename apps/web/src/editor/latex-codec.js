@@ -1,3 +1,4 @@
+import {wrapParagraph} from '../../latex/paragraph-wrappers.mjs';
 import {codeListing,serializeListing} from '../../latex/code-listing.mjs';
 import {fancyvrbListing} from '../../latex/fancyvrb.mjs';
 import {firstRowFormats,richTableRow,wrapCell} from '../../latex/table-spans.mjs';
@@ -414,18 +415,7 @@ export function serialize(node, options) {
       let body=(node.attrs?.indent === false && !inheritedEmptyIndent ? '\\noindent ' : node.attrs?.explicitIndent ? '\\indent ' : '') +
         (content || (node.attrs?.blankLine === true ? '\\strut{}' :
           node.attrs?.blankLine ? '\\vspace{'+node.attrs.blankLine+'\\baselineskip}' : ''));
-      const command={left:'raggedright',right:'raggedleft',center:'centering',justify:'justifying'}[node.attrs?.align];
-      if (command) {
-        // An aligned empty paragraph still needs a typeset line for LuaLaTeX's page.
-        if (!content && !node.attrs?.blankLine) body+='\\strut{}';
-        body='{\\'+command+' '+body+'\\par}';
-      }
-      const lineSpacing=Number(node.attrs?.lineSpacing);
-      if (lineSpacing && lineSpacing!==1) body='{\\linespread{'+lineSpacing+'}\\selectfont '+body+'\\par}';
-      const spaceBefore=node.attrs?.spaceBefore, spaceAfter=node.attrs?.spaceAfter;
-      if (spaceBefore || spaceAfter) body='{\\vspace*{'+(spaceBefore??'0pt')+'}'+body+'\\par\\vspace*{'+(spaceAfter??'0pt')+'}}';
-      if (node.attrs?.shading) body='{\\colorbox{'+node.attrs.shading+'}{\\parbox{\\linewidth}{'+body+'}}}';
-      if (node.attrs?.border) body='{\\fbox{\\parbox{\\linewidth}{'+body+'}}}';
+      body=wrapParagraph(body,node.attrs,!content);
       return body+'\n\n';
     }
     case 'heading': {

@@ -112,7 +112,7 @@ export function installCodeInput(input,language,cancelButton,assistance) {
     const key=codeKey(event);
     if(!key||input.readOnly||input.disabled)return;
     const direction=input.selectionDirection;
-    const edit=codeEdit(input.value,input.selectionStart,input.selectionEnd,key,language,assistance);
+    const edit=codeEdit(input.value,input.selectionStart,input.selectionEnd,key,typeof language==='function'?language():language,assistance);
     if(!edit){
       // Keep the dialog actions reachable from a keyboard even when Tab indents.
       if(key==='Shift-Tab'){
@@ -132,7 +132,7 @@ export function applyInputEdit(input,edit,direction='forward') {
   if(edit.insert!==undefined){
     input.setSelectionRange(edit.from,edit.to);
     // Use the same browser history as ordinary textarea typing.
-    document.execCommand(edit.insert?'insertText':'delete',false,edit.insert);
+    input.ownerDocument.execCommand(edit.insert?'insertText':'delete',false,edit.insert);
   }
   input.setSelectionRange(edit.anchor,edit.head,direction);
   if(undo&&input.value!==before){

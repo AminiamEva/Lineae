@@ -1,5 +1,5 @@
 import {bounds,caret,inside,literalBracket,hasLabel} from './model.mjs';
-import {labelDefinition,labelFormats,stems} from './list-formats.mjs';
+import {labelDefinition,labelFormats,stems,bullets,bulletName,chineseNumbers,circled} from './list-formats.mjs';
 import {toRoman} from '../latex/document-numbering.mjs';
 import {asParagraphs,selectedBlocks} from './prose.mjs';
 import {markerInput,listMarker as readMarker} from '../latex/list-numbering.mjs';
@@ -52,7 +52,7 @@ export function changeLevel(m,out){
       add(part.from,part.bodyFrom,part.bodyFrom===part.bodyTo&&!part.emptyTo?'\\strut{}':'');
     }
     if(next)add(part.treeTo,part.treeTo,nl+(part.depth?'':nl)+open.trimEnd()+
-      (g.format?nl+labelDefinition(g.format)+nl:''));
+      (g.format?nl+labelDefinition(g.format,part.markerDepth)+nl:''));
     else add(part.treeTo,g.to,gaps?gaps.tail:'');
   }
   const move=pos=>pos+edits.reduce((d,e)=>e.from<=part.from?
@@ -89,13 +89,17 @@ export function autoList(m){
 export function listMarker(part){
   const {markerDepth:depth=part.depth,ordinal,ordered}=part;
   if(part.label!=null)return part.label;
-  if(!ordered)return ['•','–','∗','·'][depth]??'•';
+  if(!ordered)return bulletName(part.group?.format)??['•','–','∗','·'][depth]??'•';
   const format=part.group?.format;
   if(format===labelFormats['a.']||format===labelFormats['A.']){
     const base=format===labelFormats['a.']?96:64;
     return (ordinal<=26?String.fromCharCode(base+ordinal):ordinal)+'.';
   }
   if(format===labelFormats['I.'])return (ordinal<4000?toRoman(ordinal).toUpperCase():ordinal)+'.';
+  if(format===labelFormats['i.'])return toRoman(ordinal)+'.';
+  if(format===labelFormats['天干'])return stems[ordinal-1]??String(ordinal);
+  if(format===labelFormats['中文'])return (chineseNumbers[ordinal-1]??ordinal)+'、';
+  if(format===labelFormats['圈'])return circled[ordinal-1]??String(ordinal);
   if(format===labelFormats['甲'])return (stems[ordinal-1]??ordinal)+'、';
   if(format)return format.replace('\\arabic{enumi}',String(ordinal));
   if(depth===1&&ordinal<=26)return '('+String.fromCharCode(96+ordinal)+')';
@@ -110,18 +114,26 @@ export function listFormatEdit(m,style,marker){
   const [a,b]=bounds(m.selection),{block,part}=inside(m.doc,a);
   const s=m.source,nl=m.eol,edits=[];
   const add=(from,to,insert)=>edits.push({from,to,insert});
-  const custom=style==='desc'||style==='•';
+  const custom=style==='desc'||style==='•'&&marker!=null;
   if(custom&&!/^[^\\{}\[\]%$&#^_~\r\n]+$/u.test(marker??''))return;
   if(!block)return;
   if(style==='切换标记'){
-    const keys=Object.keys(labelFormats);
-    const index=keys.findIndex(k=>labelFormats[k]===part?.group?.format);
-    style=keys[(index<0&&block.ordered?1:index+1)%keys.length];
+    if(block.type==='list'&&!part?.ordered){
+      const choices=['•','◦','▪'],current=bulletName(part.group?.format)??'•';
+      style=choices[(choices.indexOf(current)+1)%choices.length];
+    }else{
+      const keys=Object.keys(labelFormats);
+      const index=keys.findIndex(k=>labelFormats[k]===part?.group?.format);
+      style=keys[(index<0&&part?.ordered?1:index+1)%keys.length];
+    }
   }
-  if(!custom&&!Object.hasOwn(labelFormats,style))return;
-  const definition=custom?'':labelDefinition(labelFormats[style]);
+  const bullet=!custom&&Object.hasOwn(bullets,style);
+  if(!custom&&!bullet&&!Object.hasOwn(labelFormats,style))return;
+  const env=custom&&style==='desc'?'description':custom||bullet?'itemize':'enumerate';
+  const level=part?.markerDepth??0;
+  const definition=custom?'':labelDefinition(bullet?bullets[style]:labelFormats[style],level);
   if(block.type==='list'){
-    if(!part?.group||b>block.bodyTo||part.depth||hasOptions(part.group))return;
+    if(!part?.group||b>part.group.bodyTo||hasOptions(part.group))return;
     const g=part.group;
     if(custom){
       if(b>part.bodyTo||(style==='desc')!==(g.name==='description'))return;
@@ -131,12 +143,14 @@ export function listFormatEdit(m,style,marker){
       if(explicit&&(!s.startsWith('['+part.label+']',at)||/[\\{}%\r\n]/.test(part.label)))return;
       add(at,explicit?at+part.label.length+2:at,'['+marker+']');
     }else{
-      if(block.items.some(item=>item.depth||item.custom)||g.name==='description')return;
-      if(!block.ordered){
-        add(g.from+7,g.bodyFrom-1,'enumerate');
-        add(g.bodyTo+5,g.to-1,'enumerate');
+      if(block.items.some(item=>item.group===g&&item.custom)||g.name==='description')return;
+      if(g.name!==env){
+        // Changing the environment kind would renumber descendants.
+        if(g.options||part.depth||block.items.some(item=>item.depth))return;
+        add(g.from+7,g.bodyFrom-1,env);
+        add(g.bodyTo+5,g.to-1,env);
       }
-      if(g.format)add(g.formatFrom,g.formatFrom+labelDefinition(g.format).length,definition);
+      if(g.format)add(g.formatFrom,g.formatFrom+labelDefinition(g.format,level).length,definition);
       else add(g.bodyFrom,g.bodyFrom,nl+definition+nl);
     }
   }else{
@@ -144,7 +158,6 @@ export function listFormatEdit(m,style,marker){
     if(!blocks.length||custom&&blocks.length!==1||
       blocks.some((p,i)=>p.type!=='paragraph'||p.wrapper||p.from!==p.bodyFrom||
         i&&s.slice(blocks[i-1].to,p.from).trim()))return;
-    const env=custom?style==='desc'?'description':'itemize':'enumerate';
     const first=blocks[0],last=blocks.at(-1);
     const start='\\begin{'+env+'}'+nl+(definition?definition+nl:'');
     for(const p of blocks){

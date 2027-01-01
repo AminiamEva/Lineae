@@ -451,7 +451,11 @@ export function readPageFurniture(preamble = '', body = '', engine) {
   const serialized = /^% lineae:furniture:state (.+)$/m.exec(String(preamble).match(managedBlock)?.[0] ?? '')?.[1];
   if (serialized) {
     try {
-      const {enabled, drafts} = JSON.parse(serialized);
+      const {enabled, drafts, scope, oddEven} = JSON.parse(serialized);
+      if (state.style === 'plain' || state.style === 'empty') {
+        if (scope === 'section') state.scope = 'section';
+        if (oddEven === true) state.oddEven = true;
+      }
       for (const [region, prefix] of [['header','head'],['footer','foot']]) {
         if (typeof enabled?.[region] === 'boolean') state[region+'Enabled'] = enabled[region];
         const draft = drafts?.[region];
@@ -460,6 +464,8 @@ export function readPageFurniture(preamble = '', body = '', engine) {
           const value = draft.slots?.[slot]?.[parity];
           if (typeof value === 'string') state[region][slot][parity] = value;
         }
+        if (!state[region+'Enabled'] && (state.style === 'plain' || state.style === 'empty') &&
+          SLOTS.some(slot => state[region][slot].odd !== state[region][slot].even)) state.oddEven = true;
         if (typeof draft.width === 'string') state.rules[prefix+'Width'] = draft.width;
         if (typeof draft.color === 'string') state.rules[prefix+'Color'] = draft.color;
       }
@@ -642,8 +648,16 @@ export function writePageFurniture(preamble = '', state = {}, engine) {
       drafts[region] = {slots: normalized[region], width, color};
     }
   }
-  if (style === 'fancy' || Object.keys(drafts).length) {
-    lines.push('% lineae:furniture:state ' + JSON.stringify({enabled: {header: headerEnabled, footer: footerEnabled}, drafts}));
+  // Plain/empty have no selectors to remember a deactivated named style.
+  // Keep old comments byte-stable when distinct draft slots imply parity.
+  const saved = {enabled: {header: headerEnabled, footer: footerEnabled}, drafts};
+  if (style !== 'fancy') {
+    if (normalized.scope === 'section') saved.scope = 'section';
+    if (normalized.oddEven && !Object.values(drafts).some(draft =>
+      SLOTS.some(slot => draft.slots[slot].odd !== draft.slots[slot].even))) saved.oddEven = true;
+  }
+  if (style === 'fancy' || Object.keys(drafts).length || saved.scope || saved.oddEven) {
+    lines.push('% lineae:furniture:state ' + JSON.stringify(saved));
   }
   if (!lines.length) return text;
   return insertFurniture(text,lines);

@@ -2,6 +2,7 @@ import {displayResources} from '../src/typesetting/rtex/display-resources.mjs';
 import {Painter} from '../src/typesetting/rtex/upstream/webview/render.ts';
 import {CSS_PER_SP} from '../src/typesetting/rtex/page-pixels.mjs';
 import {stagedRasterPath} from '../src/typesetting/rtex/raster-assets.mjs';
+import {imagePath} from './files.mjs';
 import {warmRows} from '../src/typesetting/rtex/warm-rows.mjs';
 import {placedRow,placedRowIndex} from '../src/typesetting/rtex/placed-rows.mjs';
 import {owners,nativeRows,paragraphBox} from './native-rows.mjs';
@@ -21,6 +22,7 @@ function projectRow(row,view){
     width:row.width*scale,height:row.height*scale,ascent:row.ascent*scale,
     stops:row.stops.map(s=>({...s,x:x(s.x)})),
     cells:row.cells.map(c=>({...c,x:x(c.x),y:y(c.y),height:scale*c.height,
+      ...(c.atom?.type==='image'&&c.measure?{measure:c.measure*scale}:{}),
       width:scale*c.width,ascent:scale*c.ascent}))};
 }
 
@@ -61,6 +63,39 @@ export function measureAt(view,row){
     l.w>0&&l.w*k<=view.width&&l.x*k+view.left<=row.x+.01&&
     (l.x+l.w)*k+view.left>=row.x-.01);
   if(line)return {x:view.left+line.x*k,width:line.w*k,scale:view.scale};
+}
+
+// The space below a verified final paragraph belongs to the body only up
+// to its bottom margin. Never insert through a float, footnote or a footer.
+export function trailingLines(m,layout,{x,y}){
+  const last=m.doc.blocks.at(-1),line=layout.lines.at(-1);
+  if(!line||last?.type!=='paragraph'||last.wrapper||last.paragraphAttrs||m.doc.inherited||
+    line.block!==last||line.part!==last||line.to!==last.bodyTo||layout.inputOnly||layout.waiting||
+    m.source.slice(last.to,m.doc.to).trim()||y<=line.y+line.height+2)return 0;
+  const profile=paragraphMetrics(m.source,m.doc),p=profile.page;
+  if(p.twocolumn)return 0;
+  let left=layout.left,width=layout.width,bottom=(layout.pages-1)*PITCH+layout.bottom;
+  let step=line.height+profile.parskipPx;
+  if(layout.views){
+    const view=layout.views.at(-1);
+    if(!view?.dl||layout.phase!=='converged'||layout.revision!==m.revision||
+      line.page!==layout.views.length||!p.authoritative||p.twoside)return 0;
+    // The output medium may be A4 even with the class's letter text
+    // area. Use actual scaled points and check both edges of the body.
+    const measure=measureAt(view,line),k=view.scale*CSS_PER_SP*65536;
+    if(!measure||Math.abs(measure.width-p.textWidth*k)>.1||
+      Math.abs(measure.x-view.left-p.leftMargin*k)>.1)return 0;
+    left=measure.x;width=measure.width;
+    bottom=view.top+(p.topMargin+p.textHeight)*k;
+    if(bottom>view.top+view.height)return 0;
+    step=(profile.leading+profile.parskipPx)*view.scale;
+    for(const row of view.dl.lines){
+      const base=view.top+row.y*view.scale*CSS_PER_SP;
+      if(base>line.base+1&&base<=bottom&&row.items.length)return 0;
+    }
+  }
+  if(!(step>0&&x>=left&&x<=left+width&&y<=bottom&&line.base>=bottom-H))return 0;
+  return Math.max(0,Math.min(Math.round((y-line.base)/step),Math.floor((bottom-line.base)/step)));
 }
 
 export function assemble(source,doc,lines,views,phase,revision,fontSize){
@@ -116,7 +151,7 @@ function remap(base,map,blocks){
     const cells=[];
     for(const c of line.cells){
       const from=c.from+d,to=c.to+d;
-      const atom=c.atom&&(part.runs?.find(r=>r.from===from&&r.to===to)??part);
+      const atom=c.atom&&((part.runs??part.pictures)?.find(r=>r.from===from&&r.to===to)??part);
       if(c.atom&&(!atom||atom.type!==c.atom.type||atom.from!==from||atom.to!==to))return;
       cells.push({...c,from,to,atom});
     }
@@ -171,7 +206,7 @@ function pdfGeometry(frame){
 
 // An uneditable printed span can still be a precise navigation target.
 // Refuse a partial match, a repeated placement or a synthesized glyph.
-function sourceTargets(frame,doc,views,lines){
+function sourceTargets(frame,doc,views,lines,printed){
   const groups=owners(frame.source,doc.blocks,frame.sourceSpans);
   const mapped=new Set(lines.map(l=>l.block)),out=[];
   const seen=new Set(),duplicate=new Set();
@@ -179,17 +214,28 @@ function sourceTargets(frame,doc,views,lines){
     if(seen.has(p.par_id))duplicate.add(p.par_id);
     seen.add(p.par_id);
   }
-  for(const place of frame.layout.placements??[]){
+  for(const [index,place] of (frame.layout.placements??[]).entries()){
     const blocks=groups.get(place.par_id);
     if(!blocks?.length||duplicate.has(place.par_id)||blocks.some(b=>mapped.has(b)&&!b.prose))continue;
-    for(const f of place.fragments??[]){
+    // PDF literals inside a picture obscure all inner offsets. Only the
+    // outer TeX box, owned by one complete environment, is selectable.
+    // pdfGeometry retains placement order. A page-size mismatch rejects
+    // all targets before this function. Never give a literal a text caret.
+    const outer=printed.layout.placements[index];
+    const drawing=/^env:(?:tikzpicture|circuitikz)$/.test(place.kind)&&
+      outer.fragments?.length===1&&outer.fragments[0].xs?.length===1&&
+      blocks.every(b=>b.type==='raw')&&
+      blocks.slice(0,-1).every(b=>/^\\ctikzset\{[^{}]*\}$/.test(frame.source.slice(b.from,b.to)))&&
+      frame.source.startsWith('\\begin{'+place.kind.slice(4)+'}',blocks.at(-1).from)&&
+      frame.source.endsWith('\\end{'+place.kind.slice(4)+'}',blocks.at(-1).to);
+    for(const f of (drawing?outer:place).fragments??[]){
       const view=views[f.page-1];
       if(f.approximate||!view||!f.xs||f.xs.length!==f.baselines?.length)continue;
       const k=view.scale*CSS_PER_SP;
       for(let i=0;i<f.xs.length;i++){
         const row=placedRow(placedRowIndex(view.dl),f.xs[i],f.baselines[i])?.line;
         if(!row||!row.items.length||!(row.h+row.d>0))continue;
-        out.push({from:blocks[0].from,to:blocks.at(-1).to,x:view.left+row.x*k,
+        out.push({from:blocks[0].from,to:blocks.at(-1).to,...(drawing&&{drawing}),x:view.left+row.x*k,
           y:view.top+(row.y-row.h)*k,width:row.w*k,height:(row.h+row.d)*k});
       }
     }
@@ -304,9 +350,17 @@ export function createNativeLayout(project){
       finally{if(pending===controller)pending=null;}
       if(!pdf||!wanted())return;
     }
+    const geometry=pdf?(pdf.mapped?pdfGeometry(frame):null):frame;
+    const rows=geometry?nativeRows({...geometry,doc,replacements:changes,rasterPath:path=>imagePath(project,path,source)}):[];
+    const clips=warm?full.clips:new Map();
+    if(!warm)for(const row of rows)if(row.clip){
+      if(!clips.has(row.page))clips.set(row.page,new Map());
+      clips.get(row.page).set(row.clip.line,row.clip);
+    }
     const views=pdf?.views??Array.from({length:pages.size},(_,index)=>{
       const dl=pages.get(index+1).dl,rows=changes&&changes.get(index+1);
-      if(!rows&&full?.store===resources&&!full.pdfBacked&&full.views[index]?.dl===dl)return full.views[index];
+      const cropped=clips.get(index+1);
+      if(!rows&&!cropped&&!full?.clips?.has(index+1)&&full?.store===resources&&!full.pdfBacked&&full.views[index]?.dl===dl)return full.views[index];
       const position=dimensions(dl,index);
       return {...position,dl,draw(ctx,sx,sy=sx){
         const k=CSS_PER_SP*position.scale;
@@ -315,12 +369,20 @@ export function createNativeLayout(project){
         for(const [i,line] of dl.lines.entries()){
           const replacement=rows?.get(i);
           if(replacement)painter.draw(event.dl,replacement.line.items,replacement.dx,replacement.dy);
-          else painter.draw(dl,line.items);
+          else if(cropped?.has(line)){
+            const {rule,rect,image}=cropped.get(line),at=line.items.indexOf(rule);
+            painter.draw(dl,line.items.slice(0,at));
+            ctx.save();
+            ctx.setTransform(k*sx,0,0,k*sy,0,0);
+            ctx.beginPath();ctx.rect(...rect);ctx.clip();
+            painter.draw(dl,[image]);
+            ctx.restore();
+            painter.draw(dl,line.items.slice(at+1));
+          }else painter.draw(dl,line.items);
         }
       }};
     });
-    const geometry=pdf?(pdf.mapped?pdfGeometry(frame):null):frame;
-    let lines=geometry?nativeRows({...geometry,doc,replacements:changes}).map(row=>projectRow(row,views[row.page-1])):[];
+    let lines=rows.map(row=>projectRow(row,views[row.page-1]));
     if(!pdf){
       for(const line of lines)emptyStop(line,views[line.page-1],source,doc);
       trailingStops(lines,views,fontSize);
@@ -333,8 +395,9 @@ export function createNativeLayout(project){
     }
     if(!current())return;
     recent=assemble(source,doc,lines,views,warm?'paragraph':'converged',revision,fontSize);
+    recent.clips=clips;
     recent.pdfBacked=!!pdf;
-    recent.targets=geometry?sourceTargets(geometry,doc,views,lines):[];
+    recent.targets=geometry?sourceTargets(geometry,doc,views,lines,frame):[];
     recent.version=layout.versions.layout_version;
     recent.session=frame.sessionId;
     if(!warm){
@@ -429,12 +492,67 @@ export function echo(base,m,compose){
   result.parent=base;
   return result;
 }
+
+// Keep adjacent cells and tags pinned. A wider field can use the verified
+// space before it when ink directly follows the original expression.
+function alignmentSlot(row,view,size,part,local){
+  const left=view.left+Math.max(0,row.amsLeft*view.scale);
+  const right=view.left+Math.min(view.width,row.amsRight*view.scale);
+  const maxWidth=right-left;
+  const {from,to}=part,{height,ascent}=size;
+  const width=Math.min(maxWidth,size.width),x=Math.min(row.x,right-width);
+  const cell={...row.cells[0],atom:part,from,to,x,width,maxWidth,
+    ...(local?{y:row.base-ascent,height,ascent,local:true}:{})};
+  return {...row,part,from,to,x,width,cells:[cell],stops:[{pos:from,x},{pos:to,x:x+width}]};
+}
+
+// A cell edit need not be at the current selection: the user can already
+// be typing in another slot when the previous TeX revision is in flight.
+// Match each slot by owner and index and verify all intervening source.
+function alignmentDraft(base,m,metrics){
+  const {doc,source,revision}=m;
+  const changes=new Map(),changed=new Set();
+  let before=0,after=0;
+  for(const [i,block] of doc.blocks.entries()){
+    if(!block.aligned)continue;
+    const prior=base.doc.blocks[i];
+    if(!prior?.aligned||block.prose.length!==prior.prose.length)return;
+    for(const [j,part] of block.prose.entries()){
+      const old=prior.prose[j];
+      if(old.amsRow!==part.amsRow||old.amsColumn!==part.amsColumn)return;
+      if(source.slice(part.from,part.to)===base.source.slice(old.from,old.to))continue;
+      if(source.slice(after,part.from)!==base.source.slice(before,old.from))return;
+      changes.set(old,{block,part});
+      changed.add(part);
+      before=old.to;after=part.to;
+    }
+  }
+  if(!changes.size||source.slice(after)!==base.source.slice(before))return;
+  const lines=unchanged(base,source,doc,changed);
+  if(!lines)return;
+  const rows=base.lines.filter(row=>changes.has(row.part));
+  if(rows.length!==changes.size)return;
+  for(const row of rows){
+    const {block,part}=changes.get(row.part);
+    const size=metrics.math(part,source.slice(part.from,part.to),base.fontSize);
+    const draft=alignmentSlot(row,base.views[row.page-1],size,part,true);
+    if(!(draft.width>0))return;
+    lines.push({...draft,block});
+  }
+  const result=assemble(source,doc,lines.sort((a,b)=>a.from-b.from),base.views,'draft',revision,base.fontSize);
+  result.alignmentRows=rows;
+  result.parent=base;
+  retainTargets(result,base,rows[0].y,rows[0].from);
+  return result;
+}
+
 // Split or join inside one verified environment. The provisional layout
 // may expose only the replacement for a previously mapped body. Do not
 // carry that permission through an edit to the heading, options or end tag.
 export function bodyDraft(base,m,compositor,fallback){
   const index=m.doc.blocks.findIndex(b=>b.prose&&b.from<m.selection.head&&m.selection.head<b.to);
   const owner=m.doc.blocks[index],prior=base.doc.blocks[index];
+  if(owner?.aligned)return alignmentDraft(base,m,compositor.metrics);
   if(!prior?.prose||owner.from!==prior.from)return;
   const visible=new Set(base.lines.filter(l=>l.block===prior).map(l=>l.part));
   const a=prior.prose.filter(p=>visible.has(p));
@@ -623,10 +741,20 @@ export function blockDraft(base,m,compositor){
     line.y+=shift;line.base+=shift;
     line.cells=line.cells.map(c=>({...c,y:c.y+shift}));
   }
-  for(const line of local.lines){
+  // Local line height includes leading, native height measures the
+  // typeset box. Reuse that box for the same text on the same baseline
+  // while formatting it. Keep the new glyph advances and source stops.
+  const stableRows=!append&&sameProse&&before.length===local.lines.length;
+  for(const [i,line] of local.lines.entries()){
     const owner=line.block===continuation?next[first]:line.block;
+    const previous=stableRows&&before[i];
+    const sameRow=previous&&Math.abs(line.base+dy-previous.base)<.01&&
+      !line.row.hasObject&&!previous.cells.some(c=>c.atom)&&
+      line.cells.every(c=>!c.shift&&c.size===local.fontSize*view.scale)&&
+      line.cells.map(c=>c.text).join('')===previous.cells.map(c=>c.text).join('');
     rest.push({...line,block:owner,part:line.part===continuation?owner:line.part,page:page+Math.floor(line.y/PITCH),
-      y:line.y+dy,base:line.base+dy,local:true,stops:line.stops,
+      ...(sameRow?{y:previous.y,height:previous.height,ascent:previous.ascent}:{y:line.y+dy}),
+      base:line.base+dy,local:true,stops:line.stops,
       cells:line.cells.map(c=>({...c,y:c.y+dy,local:true}))});
   }
   const result=assemble(source,doc,rest.sort((a,b)=>a.from-b.from),base.views,'draft',revision,local.fontSize);
@@ -642,10 +770,16 @@ export function blockDraft(base,m,compositor){
 // Reserve space for a live inline field without changing the authored math
 // or drawing a second copy of its TeX glyphs beneath it.
 export function reserveField(layout,atom,measurement){
-  if(!layout.views||layout.band||atom.display)return layout;
+  if(!layout.views||layout.band||atom.display&&atom.amsRow==null)return layout;
   const row=layout.lines.find(l=>l.hasObject!==false&&l.cells.some(c=>c.atom===atom));
   if(!row||row.block.type==='table'||row.cells.find(c=>c.atom===atom)?.local)return layout;
   const c=row.cells.find(c=>c.atom===atom);
+  if(atom.amsRow!=null){
+    const slot=alignmentSlot(row,layout.views[row.page-1],measurement,atom,false);
+    if(!(slot.width>0))return layout;
+    return {...layout,host:layout,field:{row,left:c.x,right:c.x+c.width,shift:0},
+      lines:layout.lines.map(l=>l===row?slot:l),objects:layout.objects.map(o=>o===c?slot.cells[0]:o)};
+  }
   const shift=Math.max(0,measurement.width-c.width);
   if(shift<.5)return layout;
   const left=c.x,right=left+c.width;

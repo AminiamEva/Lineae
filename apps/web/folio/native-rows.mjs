@@ -1,9 +1,16 @@
+import {literalSpan} from './code-body.mjs';
+import {footnoteMarker} from './footnote-rows.mjs';
+import {pictureRows} from './image-rows.mjs';
 import {parse,referenceAt} from './parse.mjs';
+import {fittedWidths} from './table-columns.mjs';
+import {xeLengthSp} from '../latex/geometry.mjs';
 import {paragraphFrame} from '../src/typesetting/rtex/paragraph-geometry.mjs';
 import {placedRow,placedRowIndex} from '../src/typesetting/rtex/placed-rows.mjs';
 import {CSS_PER_SP} from '../src/typesetting/rtex/page-pixels.mjs';
-import {registeredRasterHits} from '../src/typesetting/rtex/raster-assets.mjs';
+import {registeredRasterHits,stagedRasterPath} from '../src/typesetting/rtex/raster-assets.mjs';
 import {completePageDeltas} from '../src/typesetting/rtex/page-deltas.mjs';
+import {underlineRows} from './underline-rows.mjs';
+import {editableRow} from './eligible-row.mjs';
 import {warmRows} from '../src/typesetting/rtex/warm-rows.mjs';
 
 const encoder=new TextEncoder(),object='\ufffc';
@@ -36,15 +43,25 @@ function projection(source,block,part=block,opaque){
     customLabel:part.custom,inlineMath:false,texPunctuation:true};
   if(!part.runs){entry.text=null;return entry;}
   for(const run of part.runs){
+    if(run.writeMark){
+      // Labels and index entries do not own glyphs. Attach it only to an exact
+      // stop in the verified string, never to a nearby printed character.
+      const writes=entry.writes??=new Map();
+      const at=entry.text.length;
+      if(!writes.has(at))writes.set(at,[]);
+      writes.get(at).push(run);
+      continue;
+    }
     if(run.type==='raw'&&/^\\(?:newpage|clearpage|pagebreak|noindent)$/.test(source.slice(run.from,run.to)))continue;
-    const printed=opaque instanceof Map?opaque.get(run):run===opaque?.run?opaque.text:undefined;
+    const marker=footnoteMarker(source,run);
+    const printed=marker?object:opaque instanceof Map?opaque.get(run):run===opaque?.run?opaque.text:undefined;
     if(run.type!=='text'&&run.type!=='math'&&printed===undefined){
       entry.text=null;entry.unsupported=run;return entry;
     }
     // The built-in logos use raised/lowered capital glyphs. Their source
     // command remains a single unit with no editable interior.
     const text=printed??(run.type==='math'?object:run.atomic?run.text.toUpperCase():run.text);
-    if(run.type==='math')entry.inlineMath=true;
+    if(run.type==='math'||marker)entry.inlineMath=true;
     entry.runs.push({run,start:entry.text.length,end:entry.text.length+text.length});
     entry.text+=text;
   }
@@ -98,9 +115,18 @@ function referenceBoxes(source,block,rows){
   let at=0;
   const boxes=new Map();
   for(const r of block.runs){
+    if(r.writeMark)continue;
     if(r.type==='text'){
       const text=r.text.replace(/\s/gu,'');
       if(!printed.startsWith(text,at))return;
+      at+=text.length;
+      continue;
+    }
+    const literal=literalSpan(source,r);
+    if(literal){
+      const text=source.slice(literal.from,literal.to).replace(/\s/gu,'');
+      if(!text||!printed.startsWith(text,at))return;
+      boxes.set(r,text);
       at+=text.length;
       continue;
     }
@@ -187,13 +213,24 @@ function prose(paragraph,pages){
         const item=runs[index];
         if(!item||b>item.end)return [];
         const {run,start}=item;
-        const atom=run.type==='math'||run.type==='raw';
+        const atom=run.type==='math'||run.type==='raw'||run.type==='image';
         const absolute=i=>atom?(i===start?run.from:run.to):run.offsets?.[i-start]??run.from+i-start;
         append(line,absolute(a),absolute(b),left+(edge-left)*n/count,left+(edge-left)*(n+1)/count,
           atom?'':atomic?run.text:text.slice(a,b),atom?run:null);
+        if(run.type==='image'){
+          const box=entry.imageBoxes?.get(run);
+          if(!box||Math.abs(box.x-left)>CSS_PER_SP||Math.abs(box.width-(edge-left))>CSS_PER_SP)return [];
+          const {y,height,ascent,measure}=box;
+          Object.assign(line.cells.at(-1),{y,height,ascent,measure});
+        }
         if(run.glue)line.cells.at(-1).glue=true;
         if(n+1<count)line.stops.at(-1).estimated=true;
       }
+    }
+    const markers=entry.writes?.get(at);
+    if(markers){
+      const line=lines.get(stop.row),x=stop.x*px(pages.get(stop.row.page).dl.page_width);
+      for(const run of markers)append(line,run.from,run.to,x,x,'',run);
     }
     previous={offset:at,row:stop.row,x:stop.x};
   }
@@ -216,20 +253,153 @@ function singleRecord(place,pages,warm){
   if(record)return {page:frag.page,...record};
 }
 
-function picture(block,record){
-  if(!record)return [];
+function picture(block,record,path){
+  if(!record||!path)return [];
   const {page,dl,line}=record;
   const images=line.items.filter(item=>item[0]==='i');
+  if(!images.length&&block.trim)return clippedPicture(block,record,path);
   if(images.length!==1)return [];
   const id=images[0][1],info=dl.images_info?.[id];
-  if(info?.cached_picture)return [];
+  if(dl.images_info&&(!info||info.cached_picture||stagedRasterPath(info.file)!==path))return [];
   // The source placement owns exactly one graphic. Reuse the painter's
   // transform stack, including graphicx's translate/scale around its origin.
-  const hits=registeredRasterHits({lines:[line],images_info:{[id]:{file:block.path}}},()=>true);
+  const hits=registeredRasterHits({lines:[line],images_info:{[id]:info??{file:path}}},()=>true);
   if(hits.length!==1)return [];
-  const {transform:[a,b,c,d,e,f],box:[x,y,w,h]}=hits[0];
+  return pictureRect(block,page,line,hits[0]);
+}
+
+// graphicx clips by shipping a PDF Form. Lua's list then contains the
+// exact box of that form as a rule instead of the raster operator. Only
+// restore it for an owned single graphic, one raster and a single rule.
+function clippedPicture(block,{page,dl,line},path){
+  const rules=line.items.filter(item=>item[0]==='r');
+  const assets=Object.values(dl.images_info??{}).filter(info=>stagedRasterPath(info.file)===path);
+  if(assets.length!==1||rules.length!==1||block.trim.length!==4||
+    line.items.some(item=>!['M','r','c'].includes(item[0])))return [];
+  const [asset]=assets,[rule]=rules;
+  const id=asset.index;
+  if(dl.images_info[id]!==asset)return [];
+  const margins=block.trim.map(v=>xeLengthSp(v));
+  if(!margins.every(n=>n!=null&&n>=0))return [];
+  const [,x,y,w,h]=rule;
+  const proxy={items:line.items.map(item=>item===rule?['i',id,x,y,w,h]:item)};
+  const hits=registeredRasterHits({lines:[proxy],images_info:dl.images_info},()=>true);
+  if(hits.length!==1)return [];
+  const {transform:[a,b,c,d,e,f]}=hits[0];
   if(b||c||a<=0||d<=0)return [];
-  return objectLine(block,page,px(a*x+e),px(d*y+f),px(a*w),px(d*h),px(line.y));
+  const [row]=pictureRect(block,page,line,hits[0],margins);
+  if(!row)return [];
+  const [left,bottom,right,top]=margins;
+  row.clip={line,rule,rect:[a*x+e,d*y+f,a*w,d*h],image:['i',id,x-left,y-top,w+left+right,h+top+bottom]};
+  return [row];
+}
+
+function pictureRect(block,page,line,{transform:[a,b,c,d,e,f],box:[x,y,w,h]},margins=[0,0,0,0]){
+  if(!Number.isFinite(a*d-b*c)||a*d===b*c)return [];
+  // The graphics driver may nest scaling, reflection and rotation. All
+  // four corners are needed even if only one matrix entry changes sign.
+  const left=a*x+c*y+e+Math.min(0,a*w)+Math.min(0,c*h);
+  const top=b*x+d*y+f+Math.min(0,b*w)+Math.min(0,d*h);
+  const rows=objectLine(block,page,px(left),px(top),
+    px(Math.abs(a*w)+Math.abs(c*h)),px(Math.abs(b*w)+Math.abs(d*h)),px(line.y));
+  if(rows.length&&line.w>0)rows[0].cells[0].measure=px(line.w);
+  if(rows.length&&!b&&!c&&a>0&&d>0)rows[0].cells[0].imageTrim={w,h,margins};
+  return rows;
+}
+
+function placedGroup(block,place,pages,rasterPath){
+  const rows=[];
+  for(const f of place.fragments??[]){
+    const dl=pages.get(f.page)?.dl;
+    if(!dl||f.approximate||f.xs?.length!==f.last_line-f.first_line+1||f.baselines?.length!==f.xs.length)return [];
+    for(const [i,x] of f.xs.entries()){
+      const record=placedRow(placedRowIndex(dl),x,f.baselines[i]);
+      if(!record)return [];
+      const {line}=record,images=line.items.filter(item=>item[0]==='i');
+      if(!images.length)continue;
+      const hits=registeredRasterHits({lines:[line],images_info:dl.images_info},()=>true);
+      if(images.length!==hits.length)return [];
+      for(const hit of hits){
+        const node=block.pictures[rows.length];
+        if(!node||rasterPath(node.path)!==hit.path)return [];
+        const [row]=pictureRect(node,f.page,line,hit);
+        if(!row||rows.some(r=>r.page===f.page&&r.x<row.x+row.width&&r.x+r.width>row.x&&
+          r.y<row.y+row.height&&r.y+r.height>row.y))return [];
+        row.block=row.part=block;
+        rows.push(row);
+      }
+    }
+  }
+  return rows.length===block.pictures.length?rows:[];
+}
+
+function placedPicture(source,block,place,pages,path){
+  const [frag]=place.fragments??[];
+  if(!block.caption||place.fragments?.length!==1||frag.first_line===frag.last_line)
+    return picture(block,singleRecord(place,pages),path);
+  const count=frag.last_line-frag.first_line+1;
+  if(frag.approximate||frag.xs?.length!==count||frag.baselines?.length!==count)return [];
+  // A figure and its caption share a placement. Take the graphic's row
+  // from its authored side, and verify the remaining caption independently.
+  const span=(i,j)=>({...place,fragments:[{...frag,first_line:frag.first_line+i,last_line:frag.first_line+j-1,
+    xs:frag.xs.slice(i,j),baselines:frag.baselines.slice(i,j)}]});
+  const above=block.caption.to<=block.commandFrom;
+  const rows=picture(block,singleRecord(above?span(count-1,count):span(0,1),pages),path);
+  if(!rows.length)return rows;
+  const entry=projection(source,block,block.caption);
+  const label=above?span(0,count-1):span(1,count);
+  // An empty caption has no authored glyph to match. Its printed label is
+  // one hit target for the insertion point inside the braces, never a run
+  // of editable characters corresponding to the generated number.
+  if(entry.text===''&&block.caption.bodyFrom===block.caption.bodyTo){
+    const line=singleRecord(label,pages)?.line;
+    if(!line?.items.length||line.items.some(item=>item[0]!=='g'||item[5]!==line.y))return rows;
+    const left=px(Math.min(...line.items.map(g=>g[4])));
+    const right=px(Math.max(...line.items.map(g=>g[4]+g[6])));
+    if(right>left&&line.h+line.d>0){
+      const blank=lineBox(block,block.caption,frag.page,left,px(line.y-line.h),right-left,px(line.h+line.d),px(line.y));
+      blank.from=blank.to=block.caption.bodyFrom;
+      blank.stops.push({pos:blank.from,x:right});
+      rows.push(blank);
+    }
+    return rows;
+  }
+  if(!entry.text)return rows;
+  entry.hasLabel=entry.customLabel=entry.generatedPrefix=true;
+  const owner={proseParagraphs:[entry],inlineMath:entry.inlineMath};
+  const frame=paragraphFrame({placements:[label]},pages,new Map([[place.par_id,owner]]));
+  const caption=frame.byElement.get(block.caption);
+  return caption?rows.concat(prose(caption,pages)):rows;
+}
+
+// wrapfig places the graphic *inside* the first line of the following
+// paragraph, without a placement for the float itself. Use only an adjacent
+// owned first line with matching body text and one verified outboard image.
+function wrappedPicture(source,block,place,pages,body,path){
+  const f=place.fragments?.[0],dl=pages.get(f?.page)?.dl;
+  if(!dl||f.approximate||!body.length||body[0].page!==f.page)return [];
+  const record=placedRow(placedRowIndex(dl),f.xs?.[0],f.baselines?.[0]);
+  if(!record||record.line.w<=0)return [];
+  const {line}=record,image=line.items.find(i=>i[0]==='i');
+  if(!image||stagedRasterPath(dl.images_info?.[image[1]]?.file)!==path)return [];
+  const rows=picture(block,{...record,page:f.page},path);
+  const [row]=rows;
+  if(!row)return [];
+  const left=row.x+row.width<=px(line.x),right=row.x>=px(line.x+line.w);
+  if(block.wrapSide==='l'?!left:block.wrapSide==='r'?!right:!left&&!right)return [];
+  // The body hbox excludes the wrap band. For a simple relative graphic,
+  // recover the full measure from the actual raster. Inside wrapfig,
+  // \linewidth refers to the outer wrap width, \textwidth does not.
+  const fraction=w=>/^((?:\d*\.)?\d+)?\\(?:line|text)width$/.test(w)?parseFloat(w)||1:0;
+  const cell=row.cells[0];
+  let factor=fraction(block.width);
+  if(factor&&block.width.endsWith('\\linewidth')){
+    factor*=fraction(source.slice(block.wrapWidth.from,block.wrapWidth.to));
+  }
+  if(factor>0&&!/angle|scale|height/.test(source.slice(block.optionsFrom,block.optionsTo)))
+    cell.measure=cell.width/factor;
+  else delete cell.measure;
+  return rows;
 }
 
 // Ordinary tabular rows share a strut. Recover its advance from the box
@@ -268,8 +438,13 @@ function blankRowBases(source,block,rows,line,dy,vertical){
     }
     return printed>=2;
   }
-  const step=(line.h+line.d-rules.reduce((sum,r)=>sum+r[4],0))/rows.length;
-  if(!Number.isInteger(step)||step<=0)return false;
+  // A shortstack or fraction can raise its row's top. Only use a plain
+  // row of the same measured height to recover a missing baseline.
+  const stacked=row=>row.cells.some(c=>c.part.stacked);
+  const mixed=vertical&&vertical.some(rule=>rule[4]!==vertical[0][4]);
+  const stride=mixed?vertical[rows.findIndex(row=>row.base==null)]?.[4]:
+    (line.h+line.d-rules.reduce((sum,r)=>sum+r[4],0))/rows.length;
+  if(!Number.isInteger(stride)||stride<=0)return false;
   const tops=[];
   let y=line.y-line.h,ascent,k=0,verified=false;
   for(let i=0;i<=rows.length;i++){
@@ -280,12 +455,15 @@ function blankRowBases(source,block,rows,line,dy,vertical){
       y+=rule[4];
     }
     if(i===rows.length)break;
+    const step=mixed?vertical[i][4]:stride;
     if(vertical){
       if(vertical[i][2]!==y||vertical[i][4]!==step)return false;
       verified=true;
     }
     tops.push(px(y+dy));
-    if(rows[i].base!=null){
+    if(rows[i].base==null){
+      if(step!==stride)return false;
+    }else if(step===stride&&!stacked(rows[i])){
       const offset=rows[i].base-tops[i];
       if(!(offset>0&&offset<px(step)))return false;
       if(ascent!=null){
@@ -296,7 +474,7 @@ function blankRowBases(source,block,rows,line,dy,vertical){
     }
     y+=step;
   }
-  if(!verified||ascent==null||k!==rules.length)return false;
+  if(!verified||ascent==null||k!==rules.length||y!==line.y+line.d)return false;
   for(const [i,row] of rows.entries()){
     if(row.base==null)row.base=row.firstBase=tops[i]+ascent;
   }
@@ -306,13 +484,20 @@ function blankRowBases(source,block,rows,line,dy,vertical){
 // In a fully ruled grid each row ships the same n+1 vertical rectangles.
 // Accept only complete, repeated edges, including both outside borders.
 // The remaining horizontal rules still verify the blank-row stride.
+const overlaidEdges=edges=>edges.map(r=>r&&['r',r[1]+Math.floor(r[3]/2),r[2],0,r[4]]);
 function gridRules(line,slots,count){
   const left=line.items[0][2],right=line.items.at(-1)[2];
   const vertical=line.items.filter(item=>item[0]==='r'&&item[3]<item[4]);
   const n=slots.filter(s=>s==='|').length;
   if(!n||vertical.length!==n*count)return;
   let next=0;
-  const edges=slots.map(s=>s==='|'?vertical[next++]:null);
+  let edges=slots.map(s=>s==='|'?vertical[next++]:null);
+  // Standard tabular overlays a rule on the edge. The array package
+  // instead allocates the stroke's width. An outside rule distinguishes
+  // these models without relying on the package list.
+  const outer=edges[0]??edges.at(-1);
+  if(outer&&(edges[0]?outer[1]!==left:outer[1]+outer[3]!==right))
+    edges=overlaidEdges(edges);
   if(edges[0]&&edges[0][1]!==left)return;
   const last=edges.at(-1);
   if(last&&last[1]+last[3]!==right)return;
@@ -329,14 +514,32 @@ function gridRules(line,slots,count){
 
 function fillBlankCells(source,block,rows,page,line,dx,dy){
   const n=block.align.length;
-  if(block.fixedGrid||rows.every(r=>r.cells.length===n))return;
+  // A shortstack occupies one column, even when several baselines are
+  // visible. Its widest printed line witnesses the actual column width.
+  const stacks=new Map();
+  for(const {cells} of rows)for(const cell of cells)if(cell.part.stacked){
+    const group=stacks.get(cell.part);
+    if(group){
+      if(Math.abs(cell.x+cell.width/2-group[0].x-group[0].width/2)>px(2))return;
+      group.push(cell);
+    }else stacks.set(cell.part,[cell]);
+  }
+  const complete=rows.every(r=>stacks.size?new Set(r.cells.map(c=>c.part)).size===n:r.cells.length===n);
+  if(complete&&(block.fixedGrid||block.stretch))return;
+  // Splitting retains a one-column wrapper to preserve authored formatting.
+  // A matching alignment still permits the usual measured-edge proof for
+  // the empty neighbour, never for a real span or an overridden column.
+  if(block.fixedGrid&&block.rows.some(row=>row.length!==n||row.some((part,j)=>
+    part.columns&&(part.columns!==1||part.rowspan||
+      source.slice(part.from,part.stackFrom??part.bodyFrom).trimStart().replaceAll('|','')!=='\\multicolumn{1}{'+block.align[j]+'}{'))))return;
   const start=line.items[0],end=line.items.at(-1);
   if(start?.[0]!=='m'||start[1]!=='on'||end?.[0]!=='m'||end[1]!=='off')return;
   // The parser has already checked nonprinting modifiers. Keep the actual
   // intercolumn material separate from the alignment of the base column.
   const ranges=block.columnRanges;
   const names=ranges.map(c=>source[c.to-1]).join('');
-  if(!/^[lcrX]+$/.test(names))return;
+  const fitted=fittedWidths(block);
+  if(!fitted&&!/^[lcrX]+$/.test(names))return;
   const flex=names.indexOf('X');
   if(block.stretch!==(flex>=0)||names.lastIndexOf('X')!==flex)return;
   const slots=Array.from({length:n+1},(_,j)=>
@@ -344,19 +547,38 @@ function fillBlankCells(source,block,rows,page,line,dx,dy){
   if(slots.some(s=>s!==''&&s!=='|'&&s!=='@{}'))return;
   const grid=gridRules(line,slots,rows.length);
   if(!grid&&slots.includes('|'))return;
-  const edges=grid?.edges;
-  if(rows.some(row=>!row.cells.length)){
+  let edges=grid?.edges;
+  if(rows.some(row=>row.base==null)){
+    if(grid)for(const [i,row] of rows.entries())if(row.math){
+      const rule=grid.rows[i];
+      row.top=px(rule[2]+dy);
+      row.bottom=px(rule[2]+rule[4]+dy);
+    }
     const horizontal=edges?{...line,items:line.items.filter(it=>it[0]!=='r'||it[3]>=it[4])}:line;
-    if(!blankRowBases(source,block,rows,horizontal,dy,grid?.rows))return;
+    const proof=rows.map(row=>({...row}));
+    if(!blankRowBases(source,block,proof,horizontal,dy,grid?.rows))return;
+    for(const [i,row] of rows.entries()){
+      if(row.base!=null)continue;
+      const {base}=proof[i];
+      // A fraction has ink above and below the baseline, but none on
+      // it. Only accept an observed glyph level in every such formula.
+      if(row.math&&(!grid||row.math.some(set=>![...set].some(y=>Math.abs(y-base)<px(1)))))continue;
+      row.base=row.firstBase=base;
+    }
+    if(rows.some(row=>row.base==null))return;
   }
-  const widths=Array(n).fill(0),anchors=[];
+  // A printed p-column may be wider than its longest word. Use its declared
+  // measure only if the full outer box and every printed edge corroborate it.
+  const widths=fitted?fitted.map(w=>px(xeLengthSp(w+'pt')*(block.tableStyle?.tableScale??1))):Array(n).fill(0);
+  const anchors=[];
   const fractions=block.align.map(a=>({l:0,c:.5,r:1})[a]);
   const matrix=rows.map(({cells},i)=>{
-    const mapped=new Map(cells.map(c=>[c.part,c]));
+    const mapped=new Map();
+    for(const c of cells)if(!mapped.has(c.part)||mapped.get(c.part).width<c.width)mapped.set(c.part,c);
     return block.rows[i].map((part,j)=>{
       const cell=mapped.get(part);
-      if(cell&&cell.width>=widths[j]){
-        widths[j]=cell.width;
+      if(cell&&(fitted||cell.width>=widths[j])){
+        if(!fitted)widths[j]=cell.width;
         // TeX rounds glue in scaled points. Reuse the measured alignment
         // edge instead of distributing a rounding remainder across cells.
         anchors[j]=cell.x+cell.width*fractions[j];
@@ -369,6 +591,19 @@ function fillBlankCells(source,block,rows,page,line,dx,dy){
   const pads=slots.reduce((sum,s,i)=>sum+(s==='@{}'?0:i===0||i===n?1:2),0);
   if(!pads)return;
   let pad=available/pads;
+  if(rules&&flex<0&&!edges[0]&&!edges[n]){
+    // An interior rule alone cannot identify the model. Require a
+    // printed outside cell to prove the alternative padding exactly.
+    const first=matrix.find(row=>row[0])?.[0],last=matrix.find(row=>row[n-1])?.[n-1];
+    const witness=first&&slots[0]!=='@{}'?
+      first.x-px(start[2]+dx)-(widths[0]-first.width)*fractions[0]:
+      last&&slots[n]!=='@{}'?px(end[2]+dx)-last.x-last.width-(widths[n-1]-last.width)*(1-fractions[n-1]):null;
+    const overlay=(available+px(rules))/pads;
+    if(witness!=null&&Math.abs(witness-overlay)<=px(2)&&Math.abs(witness-pad)>px(2)){
+      edges=overlaidEdges(edges);
+      pad=overlay;
+    }
+  }
   if(flex>=0){
     // One flexible column is solvable only with independent padding
     // evidence at an aligned outer edge and printed fixed-width content.
@@ -384,6 +619,7 @@ function fillBlankCells(source,block,rows,page,line,dx,dy){
     widths[flex]+=extra;
   }
   if(!(pad>0))return;
+  const boxes=[];
   for(const [i,cells] of matrix.entries()){
     if(grid){
       const rule=grid.rows[i],top=px(rule[2]+dy);
@@ -400,7 +636,7 @@ function fillBlankCells(source,block,rows,page,line,dx,dy){
       if(edges?.[j+1]&&Math.abs(x+width-px(edges[j+1][1]+dx))>px(2))return;
       const edge=x+leftPad+(widths[j]-(cell?.width??0))*fractions[j];
       if(cell){
-        if(Math.abs(cell.x-edge)>px(2))return;
+        if(Math.abs(cell.x-edge)>px(2)||fitted&&cell.width>widths[j]+px(2))return;
       }else{
         const part=block.rows[i][j];
         if(part.bodyFrom!==part.bodyTo)return;
@@ -409,10 +645,39 @@ function fillBlankCells(source,block,rows,page,line,dx,dy){
         blank.stops.push({pos:part.bodyFrom,x:anchors[j]??edge,estimated:true});
         cells[j]=blank;
       }
+      // Only publish edges after the entire grid agrees with the measured
+      // ink. Store offsets relative to the first stop so page projection
+      // and zoom can change without a second geometry transform.
+      for(const c of stacks.get(cells[j].part)??[cells[j]])
+        boxes.push([c,{offset:x-c.stops[0].x,width,content:widths[j]}]);
       x+=width;
     }
   }
-  rows.forEach((row,i)=>row.cells=matrix[i]);
+  if(!block.fixedGrid&&!block.stretch)for(const [cell,box] of boxes)cell.columnBox=box;
+  if(!complete)rows.forEach((row,i)=>row.cells=stacks.size?
+    matrix[i].flatMap(cell=>stacks.get(cell.part)??[cell]):matrix[i]);
+}
+
+// The graphicx wrapper emits local glyph coordinates under one scale matrix.
+// Use the matrix actually emitted by the engine, never infer it from text size.
+function tableInk(line,scale){
+  const {items}=line;
+  if(!items.some(it=>it[0]==='M'))return items;
+  const [save,set]=items,restore=items.at(-1);
+  if(save[1]!=='save'||set?.[1]!=='set'||restore[1]!=='restore'||!scale||typeof set[4]!=='string')return;
+  const matrix=set[4]?.trim().split(/\s+/).map(Number);
+  if(matrix?.length!==4||matrix[0]!==scale||matrix[1]!==0||matrix[2]!==0||matrix[3]!==scale||
+     ![set[2],set[3]].every(Number.isFinite))return;
+  const body=items.slice(2,-1);
+  if(body.some(item=>!['g','m','r','c'].includes(item[0])))return;
+  const x=n=>set[2]+(n-set[2])*scale,y=n=>set[3]+(n-set[3])*scale;
+  return body.map(item=>{
+    const it=item.slice();
+    if(it[0]==='g'){it[4]=x(it[4]);it[5]=y(it[5]);it[6]*=scale;}
+    if(it[0]==='m')it[2]=x(it[2]);
+    if(it[0]==='r'){it[1]=x(it[1]);it[2]=y(it[2]);it[3]*=scale;it[4]*=scale;}
+    return it;
+  });
 }
 
 // A floating table and its caption can share one placement. A caption
@@ -422,10 +687,18 @@ function fillBlankCells(source,block,rows,page,line,dx,dy){
 function table(source,block,place,placedPages,warm){
   place=warm?.update??place;
   const frag=place.fragments?.[0];
-  if(block.caption&&place.fragments?.length===1&&frag.last_line>frag.first_line){
+  if(place.fragments?.length===1&&frag.last_line>frag.first_line){
     const count=frag.last_line-frag.first_line+1;
     if(frag.approximate||frag.xs?.length!==count||frag.baselines?.length!==count)return [];
-    const index=block.caption.to<=block.columnFrom?count-1:0;
+    // A full-width grid followed by group-ending whitespace can ship one
+    // trailing zero-height hbox. No other extra line belongs to a bare grid.
+    if(!block.caption){
+      const dl=placedPages.get(frag.page)?.dl;
+      if(!dl||count!==2)return [];
+      const tail=placedRow(placedRowIndex(dl,warm?.pages.get(frag.page)),frag.xs[1],frag.baselines[1])?.line;
+      if(!tail||tail.h!==0||tail.d!==0||tail.items.length)return [];
+    }
+    const index=block.caption?.to<=block.columnFrom?count-1:0;
     const number=frag.first_line+index;
     place={...place,fragments:[{...frag,first_line:number,last_line:number,
       xs:[frag.xs[index]],baselines:[frag.baselines[index]]}]};
@@ -433,11 +706,17 @@ function table(source,block,place,placedPages,warm){
   const record=singleRecord(place,placedPages,warm&&{...warm,update:place});
   if(!record)return [];
   const {page,dl,line,dx,dy,index}=record;
-  let items=line.items;
+  const ink=tableInk(line,block.tableStyle?.tableScale);
+  let items=ink;
+  if(!items)return [];
   if(items[0]?.[0]==='m'&&items[0][1]==='on'&&items.at(-1)?.[0]==='m'&&items.at(-1)[1]==='off')
     items=items.slice(1,-1);
   else if(block.caption)return [];
   const parts=block.rows.map(row=>row.map(part=>projection(source,block,part)));
+  // A single spanning title and its caption can have identical text. With
+  // no distinct column witness a caption alone must never grant an edit.
+  if(block.caption&&parts.length===1&&parts[0].length===1&&parts[0][0].part.columns>1&&
+      parts[0][0].text===projection(source,block,block.caption).text)return [];
   const combined={element:block,text:'',inlineMath:true};
   for(const entry of parts.flat()){
     if(entry.text==null)return [];
@@ -453,20 +732,21 @@ function table(source,block,place,placedPages,warm){
   const [row]=paragraph.rows;
   // A row made entirely of formulas can still be located if one of
   // them is a single native baseline. Do not guess from a fraction.
-  const mathLevels=[];
-  let ys;
+  const mathLevels=[],outside=combined.text.includes(object)?[]:null;
+  let depth=0;
   for(const item of items){
-    if(item[0]==='m'&&item[1]==='on')ys=new Set();
-    else if(item[0]==='g'&&ys)ys.add(px(item[5]+dy));
-    else if(item[0]==='m'&&item[1]==='off'){
-      mathLevels.push(ys?.size===1?[...ys][0]:null);
-      ys=null;
-    }
+    if(item[0]==='m'){
+      if(item[1]==='on'){
+        if(!depth++)mathLevels.push(new Set());
+      }else depth--;
+    }else if(!depth)outside?.push(item);
+    else if(item[0]==='g')mathLevels.at(-1).add(px(item[5]+dy));
   }
   const rows=[];
   let formula=0;
   for(const group of parts){
-    const cells=[],levels=new Set(),fallback=new Set();
+    const firstFormula=formula;
+    const cells=[],levels=new Set(),fallback=new Set(),onBaseline=[];
     let right=-Infinity,firstBase=Infinity;
     for(const entry of group){
       if(!entry.text)continue;
@@ -476,14 +756,29 @@ function table(source,block,place,placedPages,warm){
       let start=0;
       for(const separator of [...breaks,null]){
         const end=separator?.start??entry.text.length;
+        if(part.stacked&&start===end){
+          // An empty first or middle line has no baseline witness. Do
+          // not synthesize its geometry or hide the printed lines after it.
+          if(separator){start=separator.end;continue;}
+          if(!column.length||part.rowspan>1)return [];
+          // \shortstack centers every line. Its last baseline coincides
+          // with that of a printed neighbour in the same physical row.
+          const x=column[0].x+column[0].width/2;
+          if(column.some(c=>Math.abs(c.x+c.width/2-x)>px(2)))return [];
+          const cell=lineBox(block,part,page,x,0,0,0,0);
+          cell.from=cell.to=part.bodyTo;
+          cell.stops.push({pos:cell.from,x,estimated:true});
+          column.push(cell);onBaseline.push(cell);
+          continue;
+        }
         const stops=new Map(),textY=new Set(),mathY=new Set();
         for(let i=start;i<=end;i++){
           const stop=paragraph.stops.get(entry.offset+i);
           if(!stop)continue;
           stops.set(i,stop);
           if(entry.text[i]===object){
-            const y=mathLevels[formula++];
-            if(y!=null)mathY.add(y);
+            const levels=mathLevels[formula++];
+            if(levels?.size===1)mathY.add(levels.values().next().value);
           }else if(i<end&&!/\s/.test(entry.text[i]))textY.add(stop.y*px(dl.page_height));
         }
         const [cell]=prose({entry,rows:[row],stops},pages);
@@ -491,15 +786,19 @@ function table(source,block,place,placedPages,warm){
         cell.x=cell.stops[0].x;
         cell.width=cell.stops.at(-1).x-cell.x;
         if(right>cell.x)return [];
-        if(part.stacked){
-          // A stack sits on its last baseline. A strut with no printed
-          // glyph cannot establish that baseline: keep the local draft.
+        if(part.rowspan>1||part.stacked){
+          // A multirow is vertically centered between the neighbouring
+          // cells' baselines. Its own measured position must not be used
+          // as evidence for the containing row.
           const ys=textY.size?textY:mathY;
-          if(ys.size!==1)return [];
-          const [baseline]=ys;
-          if(column.length&&baseline<=column.at(-1).base)return [];
-          cell.base=baseline;
-          firstBase=Math.min(firstBase,baseline);
+          if(!ys.size&&!separator&&!(part.rowspan>1)&&entry.text.slice(start,end)===object)
+            onBaseline.push(cell);
+          else{
+            if(ys.size!==1)return [];
+            [cell.base]=ys;
+            if(column.length&&cell.base<=column.at(-1).base)return [];
+            if(!(part.rowspan>1))firstBase=Math.min(firstBase,cell.base);
+          }
           if(separator){
             const edge=cell.stops.at(-1).x;
             append(cell,separator.run.from,separator.run.to,edge,edge,'\n');
@@ -507,7 +806,7 @@ function table(source,block,place,placedPages,warm){
           }
         }
         column.push(cell);
-        if(!separator){
+        if(!separator&&!(part.rowspan>1)){
           for(const y of textY)levels.add(y);
           for(const y of mathY)fallback.add(y);
         }
@@ -516,18 +815,42 @@ function table(source,block,place,placedPages,warm){
       cells.push(...column);
     }
     const measured=levels.size?levels:fallback;
+    if(group.every(entry=>entry.part.covered))continue;
+    if(!measured.size&&cells.every(c=>c.part.rowspan>1))for(const c of cells)measured.add(c.base);
     if(!cells.length&&group.every(entry=>entry.text==='')){
       rows.push({cells});
       continue;
     }
+    if(!measured.size&&firstFormula<formula&&cells.every(c=>!c.part.stacked&&!c.part.rowspan)){
+      rows.push({cells,math:mathLevels.slice(firstFormula,formula)});
+      continue;
+    }
     if(measured.size!==1)return [];
     const [base]=measured;
+    for(const cell of onBaseline)cell.base=base;
     firstBase=Math.min(firstBase,base);
     if(rows.length&&firstBase<=rows.at(-1).base)return [];
     rows.push({base,firstBase,cells});
   }
-  if(!parts.some(row=>row.some(entry=>entry.part.stacked)))fillBlankCells(source,block,rows,page,line,dx,dy);
-  if(rows.some(row=>!row.cells.length))return [];
+  if(formula!==mathLevels.length)return [];
+  // A fraction bar or a radical rule is not an edge of the grid.
+  const gridInk=items!==ink&&mathLevels.length?[ink[0],...outside,ink.at(-1)]:ink;
+  fillBlankCells(source,block,rows,page,{...line,items:gridInk},dx,dy);
+  for(const [i,row] of rows.entries()){
+    if(!row.cells.length)return [];
+    if(row.base==null){
+      // The complete table text matched, but this formula row has no
+      // proven baseline. Bound the gap by its ink and keep it read-only.
+      if(!row.math?.length||row.math.some(set=>!set.size))return [];
+      row.firstBase=Infinity;row.base=-Infinity;
+      for(const levels of row.math)for(const y of levels){
+        row.firstBase=Math.min(y,row.firstBase);
+        row.base=Math.max(y,row.base);
+      }
+      row.cells=[];
+    }
+    if(i&&row.firstBase<=rows[i-1].base)return [];
+  }
   // The outer box supplies the vertical extent. Interior hit boundaries
   // follow the measured baselines instead of a predicted font size.
   const top=px(line.y+dy-line.h),bottom=px(line.y+dy+line.d);
@@ -535,8 +858,12 @@ function table(source,block,place,placedPages,warm){
   // The gap across a header rule can exceed the entire body stride.
   // Split tighter intervals between their two measured baselines.
   const ascent=Math.min(leading,rows[0].firstBase-top);
-  const cuts=rows.slice(1).map(({firstBase},i)=>{
+  const indent=ink[0]?.[0]==='m'&&!block.caption&&!block.tableStyle?.align?
+    Math.max(0,ink[0][2]-line.x):0;
+  const cuts=rows.slice(1).map(({firstBase,cells,top},i)=>{
     const gap=firstBase-rows[i].base;
+    if(!cells.length)return top??firstBase-gap/2;
+    if(!rows[i].cells.length)return rows[i].bottom??firstBase-gap/2;
     return firstBase-(ascent<gap?ascent:gap/2);
   });
   for(const [index,{base,cells}] of rows.entries()){
@@ -545,16 +872,88 @@ function table(source,block,place,placedPages,warm){
     if(!(y<=base&&base<=end))return [];
     for(const [i,cell] of cells.entries()){
       const previous=cells[i-1],next=cells[i+1];
-      const baseline=cell.part.stacked?cell.base:base;
-      const a=previous?.part===cell.part?baseline-ascent:y;
-      const b=next?.part===cell.part?next.base-ascent:end;
+      const span=cell.part.rowspan>1;
+      const baseline=cell.part.stacked||span?cell.base:base;
+      const limit=cuts[index+cell.part.rowspan-1]??bottom;
+      const above=previous?.part===cell.part,below=next?.part===cell.part;
+      if(above&&previous.base>=baseline)return [];
+      const a=span
+        ? (above?(previous.base+baseline)/2:Math.max(y,baseline-ascent))
+        : (above?baseline-ascent:y);
+      const b=span
+        ? (below?(baseline+next.base)/2:Math.min(limit,baseline+(end-base)))
+        : (below?next.base-ascent:end);
       if(!(a<=baseline&&baseline<=b))return [];
       const box={base:baseline,y:a,height:b-a,ascent:baseline-a};
+      cell.tableWidthPt=(line.w-indent)/65536;
       Object.assign(cell,box);
       for(const c of cell.cells)Object.assign(c,box);
     }
   }
   return rows.flatMap(row=>row.cells);
+}
+
+// AMS ships one outer math surround per alignment slot, including empty
+// slots. Tags sit outside it. Measure the actual ink, not the surrounds:
+// multline glue can move the opening marker beyond the last glyph.
+function displayCells(block,place,pages){
+  const cells=block.prose,result=[],used=new Set();
+  let row=0;
+  for(const f of place.fragments??[]){
+    const dl=pages.get(f.page)?.dl,count=f.last_line-f.first_line+1;
+    if(!dl||f.approximate||count!==f.xs?.length||count!==f.baselines?.length)return [];
+    const index=placedRowIndex(dl);
+    for(let i=0;i<count;i++){
+      const record=placedRow(index,f.xs[i],f.baselines[i]);
+      if(!record||used.has(record))return [];
+      used.add(record);
+      const {line}=record;
+      if(!row&&!line.items.length&&!line.h&&!line.d)continue;
+      let depth=0,column=0,left,right,edge=-Infinity,cellEnd=-Infinity,last;
+      for(const item of line.items){
+        if(item[0]==='m'){
+          if(!Number.isSafeInteger(item[2]))return [];
+          if(item[1]==='on'){
+            if(!depth){left=Infinity;right=-Infinity;}
+            depth++;
+            continue;
+          }
+          if(item[1]!=='off'||!depth)return [];
+          if(--depth)continue;
+          const cell=cells[result.length];
+          if(cell?.amsRow===row&&cell.amsColumn===column){
+            if(!(left>=edge&&right>left&&line.h+line.d>0))return [];
+            const [target]=objectLine(cell,f.page,px(left),px(line.y-line.h),px(right-left),px(line.h+line.d),px(line.y));
+            // Reserve only verified empty space between neighbouring
+            // expressions and any printed equation numbers.
+            // Two adjacent edits can both be pending. Give each its own
+            // half of the inter-cell gap, never a shared expansion area.
+            const boundary=last&&edge===cellEnd?(edge+left)/2:edge;
+            if(last)last.amsRight=Math.min(last.amsRight,px(boundary));
+            last={...target,block,amsLeft:px(boundary),amsRight:Infinity};
+            result.push(last);
+            edge=cellEnd=right;
+          }else if(left!==Infinity)return [];
+          column++;
+        }else if(item[0]==='g'||item[0]==='r'){
+          const x=item[0]==='g'?item[4]:item[1],width=item[0]==='g'?item[6]:item[3];
+          if(!Number.isFinite(x)||!Number.isFinite(width))return [];
+          if(depth){left=Math.min(left,x);right=Math.max(right,x+width);}
+          else{
+            // Kerned letters inside a tag can overlap each other.
+            if(last){
+              if(x<cellEnd)return [];
+              last.amsRight=Math.min(last.amsRight,px(x));
+            }
+            edge=Math.max(edge,x+width);
+          }
+        }else if(item[0]!=='c')return [];
+      }
+      if(depth||result.at(-1)?.part.amsRow!==row||cells[result.length]?.amsRow===row)return [];
+      row++;
+    }
+  }
+  return result.length===cells.length?result:[];
 }
 
 function display(source,block,row,pages){
@@ -645,11 +1044,15 @@ function boxedProse(record){
   return {fragment,pages:new Map([[page,{dl:{...dl,lines}}]])};
 }
 
-function placed(source,blocks,place,pages,warm){
+const literalPath=path=>path;
+function placed(source,blocks,place,pages,warm,wrap,rasterPath=literalPath){
   const [block]=blocks;
-  if(blocks.length===1&&block.type==='image')return warm?[]:picture(block,singleRecord(place,pages));
+  if(blocks.some(b=>b.aligned))return blocks.length===1&&!warm&&block.prose?displayCells(block,place,pages):[];
+  if(blocks.length===1&&block.pictures)return warm?[]:placedGroup(block,place,pages,rasterPath);
+  if(blocks.length===1&&block.type==='image')return warm?[]:placedPicture(source,block,place,pages,rasterPath(block.path));
   if(blocks.length===1&&block.type==='table')return table(source,block,place,pages,warm);
   const entries=blocks.flatMap(b=>(b.items??b.prose??[b]).map(part=>projection(source,b,part)));
+  warm=underlineRows(entries,place,pages,warm);
   // A theorem number, heading or argument can precede the body on the
   // first row. Reuse the label mapper and require complete coverage.
   if(blocks.some(b=>b.prose)){
@@ -668,7 +1071,24 @@ function placed(source,blocks,place,pages,warm){
   const math=entries.filter(e=>e.part.type==='math');
   const single=entries.length===1&&!entries[0].hasLabel;
   let owner=single?entries[0]:{proseParagraphs:entries,inlineMath:entries.some(e=>e.inlineMath)};
+  if(!warm&&single&&owner.part.type==='paragraph'&&(wrap||owner.unsupported?.type==='image')){
+    const pictures=wrap?[wrap]:owner.part.runs.filter(r=>r.type==='image');
+    const overlay=pictureRows(place,pages,pictures,pictureRect,wrap,rasterPath);
+    if(overlay){
+      warm=overlay;
+      if(!wrap){
+        owner=projection(source,block,owner.part,new Map(pictures.map(p=>[p,object])));
+        if(owner.text===null)return [];
+        owner.imageBoxes=overlay.boxes;
+      }
+    }
+  }
+  if(single&&wrap&&owner.text)owner.node={type:{name:'paragraph'}};
   if(single&&math.length)owner.node={type:{name:'mathBlock'}};
+  // A Body span can contain literal prose and one standalone display.
+  // Never give a generated wrapper or an explicit empty line this rule.
+  if(!single&&math.length===1&&entries.every(e=>e.block===e.part&&
+      (e===math[0]||e.part.type==='paragraph'&&e.text)))owner.displayRow=editableRow;
   const layout={placements:[place]};
   const bindings=new Map([[place.par_id,owner]]);
   if(single&&owner.part.type==='paragraph'&&owner.unsupported){
@@ -720,7 +1140,9 @@ function placed(source,blocks,place,pages,warm){
 // display list intact for painting; use its scaled positions for editing.
 // Only a closed, axis-aligned run of literal glyphs has monotonic carets.
 function scaleText(line){
+  // A transformed table has its own verified wrapper, rules and math marks.
   if(!line.items.some(it=>it[0]==='M')||line.items.some(it=>it[0]==='i'))return line;
+  if(line.items[0][0]==='M'&&line.items[2]?.[0]==='m'&&line.items.at(-2)?.[0]==='m'&&line.items.at(-1)[0]==='M')return line;
   const items=[];
   let saved=false,scale;
   for(const item of line.items){
@@ -755,7 +1177,7 @@ function scaledPages(pages){
 // Accept either the session's assembled page map, or a complete sequence
 // of rtex deltas. Coordinates are page-local CSS px, page numbers 1-based.
 export function nativeRows(input){
-  const {source,doc=parse(source),path=input.mainFile??'main.tex',spans=input.sourceSpans,
+  const {source,doc=parse(source),path=input.mainFile??'main.tex',spans=input.sourceSpans,rasterPath=literalPath,
     event,events,sourceRevision=events?input.revision:undefined}=input;
   let {layout=event,warm=event?.event==='ParagraphUpdate'?event:null,pages}=input;
   if(events){
@@ -783,11 +1205,33 @@ export function nativeRows(input){
     if(seen.has(par_id))duplicates.add(par_id);
     seen.add(par_id);
   }
+  const wraps=new Map();
+  if(!warm&&source.includes('\\begin{wrapfigure}')){
+    // One physical line end after \end{wrapfigure} can place both nodes
+    // in one Env span. Only the immediately adjacent paragraph contributes
+    // body text. The first native row must verify the attached raster.
+    for(const [id,blocks] of groups){
+      const [image,body]=blocks;
+      if(blocks.length===2&&image.wrapSide&&body.type==='paragraph'&&!source.slice(image.to,body.from).trim()){
+        groups.set(id,[body]);
+        wraps.set(body,image);
+      }
+    }
+    const ids=new Map([...groups].filter(([,blocks])=>blocks.length===1).map(([id,[b]])=>[b,id]));
+    for(const [index,block] of doc.blocks.entries()){
+      const next=doc.blocks[index+1];
+      if(block.wrapSide&&next?.type==='paragraph'&&ids.has(block)&&!seen.has(ids.get(block))&&
+         ids.has(next)&&!source.slice(block.to,next.from).trim())wraps.set(next,block);
+    }
+  }
   for(const place of layout.placements??[]){
     if(duplicates.has(place.par_id)||warm&&warm.update.par_id!==place.par_id)continue;
     const blocks=groups.get(place.par_id);
     if(!blocks)continue;
-    for(const row of placed(source,blocks,place,pages,warm))rows.push(row);
+    const wrap=wraps.get(blocks[0]);
+    const body=placed(source,blocks,place,pages,warm,wrap,rasterPath);
+    if(wrap)rows.push(...wrappedPicture(source,wrap,place,pages,body,rasterPath(wrap.path)));
+    for(const row of body)rows.push(row);
   }
   return rows.sort((a,b)=>a.from-b.from);
 }
