@@ -389,3 +389,211 @@ test('rtex streams edits to inline formulas and table cells before their matchin
     }
   }finally{await host.close();}
 });
+
+test('numbered subsections exclude the hierarchical label from text',()=>{
+  const source='\\subsection{结论}';
+  const project=title=>{
+    const line=row(20000,title);
+    return nativeRows({source,spans:[span(source,0)],layout:update([page(1,line)],location(0,fragment(1,1,line)))});
+  };
+  assert.equal(text(project('4.7结论')[0]),'结论');
+  assert.equal(project('4.7结论')[0].from,source.indexOf('结'));
+  assert.deepEqual(project('4.7错误'),[]);
+});
+
+test('numeric references stay atomic in the prose sharing a list placement',()=>{
+  const source='看图~\\ref{fig:x}所示\n\\begin{itemize}\\item 列表\\end{itemize}';
+  const project=number=>{
+    const lines=[row(20000,'看图'+number+'所示'),row(40000,'•列表')];
+    return nativeRows({source,spans:[span(source,0)],layout:update([page(1,...lines)],location(0,fragment(1,1,...lines)))});
+  };
+  const [body,item]=project('12');
+  assert.equal(text(body).trim().replace(/\s/g,''),'看图所示');
+  const ref=body.cells.find(c=>c.kind==='raw');
+  assert.equal(source.slice(ref.from,ref.to),'\\ref{fig:x}');
+  assert.equal(text(item),'列表');
+  assert.ok(!project('12错').some(r=>r.block.type==='paragraph'));
+});
+
+test('split formulas retain verified text on both sides without fabricating formula geometry',()=>{
+  const source='测试$x+y$后文';
+  const project=(last='后文')=>{
+    const a=row(20000,[...ink('测试',20000,20000),['m','on',30000],...ink('x+',30000,20000)]);
+    const b=row(40000,[glyph('y',20000,40000),['m','off',25000],...ink(last,25000,40000)]);
+    return nativeRows({source,spans:[span(source,0)],layout:update([page(1,a,b)],location(0,fragment(1,1,a,b)))});
+  };
+  const rows=project();
+  assert.deepEqual(rows.map(text),['测试','后文']);
+  assert.equal(rows[1].from,source.indexOf('后'));
+  assert.equal(rows[0].to,source.indexOf('$'));
+  assert.deepEqual(project('后字'),[]);
+});
+
+test('a graphic with a caption uses only the uniquely placed raster line',()=>{
+  const source='\\begin{figure}[H]\\centering\\caption{Title}\\includegraphics{a.png}\\end{figure}';
+  const caption=row(20000,'Figure1Title');
+  const image=row(110000,[['i',1,20000,80000,40000,30000]]);
+  const load=(...lines)=>nativeRows({source,spans:[span(source,0)],
+    layout:update([page(1,...lines)],location(0,fragment(1,1,...lines)))});
+  assert.equal(load(caption,image)[0].width,40000*CSS_PER_SP);
+  const labelled=load(image,caption);
+  assert.equal(labelled[0].block.path,'a.png');
+  const body=labelled.find(l=>l.part.type==='caption');
+  assert.equal(text(body),'Title');
+  assert.equal(body.from,source.indexOf('Title'));
+  assert.equal(load(image,row(20000,'Figure1Other')).length,1);
+  assert.deepEqual(load(image,image),[]);
+});
+
+test('numeric arraystretch leaves the four table cells addressable beside a caption',()=>{
+  const source='\\begin{table}[H]\\centering\\renewcommand{\\arraystretch}{0.7}\\caption{Title}'+
+    '\\begin{tabular}{ll}a&b\\\\c&d\\end{tabular}\\end{table}';
+  const caption=row(20000,'Table1Title');
+  const tab={...row(120000,[['m','on',20000],glyph('a',20000,115000),glyph('b',50000,115000),
+    glyph('c',20000,125000),glyph('d',50000,125000),['m','off',60000]]),h:11000,d:9000};
+  const lines=[caption,tab];
+  const rows=nativeRows({source,spans:[span(source,0)],
+    layout:update([page(1,...lines)],location(0,fragment(1,1,...lines)))});
+  assert.deepEqual(rows.map(text),['Title','a','b','c','d']);
+  assert.equal(rows[0].part.type,'caption');
+});
+
+test('repeated paragraphs separated by displays bind only to ordered rtex paragraph records',()=>{
+  const source=String.raw`Same
+
+\[x\]
+
+Same
+
+\[y\]
+
+Same`;
+  const rows=['Same','x','Same','y','Same'].map((t,i)=>({
+    ...row(20000+i*30000,t),par:i%2?0:i+10,unit:1,i:1,row:i+1
+  }));
+  const mapped=()=>nativeRows({source,spans:[span(source,1)],
+    layout:update([page(1,...rows)],location(1,fragment(1,1,...rows)))})
+    .filter(l=>l.block.type==='paragraph');
+  const middle=mapped().find(l=>l.from===source.indexOf('Same',1));
+  assert.ok(middle);
+  assert.ok(Math.abs(middle.base-rows[2].y*CSS_PER_SP)<1e-8);
+  rows[2].unit=3;
+  assert.ok(!mapped().some(l=>l.from===middle.from));
+  rows[2].unit=1;rows[2].items=ink('Else',rows[2].x,rows[2].y);
+  assert.ok(!mapped().some(l=>l.from===middle.from));
+});
+
+test('verbatim tokens stay protected while both literal flanks are verified',()=>{
+  const source='Use \\verb|%| or \\verb|\\%| here';
+  const line=row(30000,'Use%or\\%here');
+  const read=()=>nativeRows({source,spans:[span(source,1)],
+    layout:update([page(1,line)],location(1,fragment(1,1,line)))});
+  const [mapped]=read();
+  assert.equal(mapped.cells.filter(c=>c.atom).length,2);
+  for(const {atom} of mapped.cells.filter(c=>c.atom))
+    assert.ok(!mapped.stops.some(s=>s.pos>atom.from&&s.pos<atom.to));
+  line.items=ink('Use%or\\!here',line.x,line.y);
+  assert.deepEqual(read(),[]);
+});
+
+test('a contents heading cannot take the previous paragraph out of its source span',()=>{
+  const source='Keywords here\n\\tableofcontents';
+  const line=row(30000,'Keywordshere');
+  const [mapped]=nativeRows({source,spans:[span(source,1,0,source.indexOf('\\'))],
+    layout:update([page(1,line)],location(1,fragment(1,1,line)))});
+  assert.equal(mapped.to,'Keywords here'.length);
+});
+
+test('a run-in title verifies the start of the line without exposing its source as body text',()=>{
+  const source='\\paragraph{Title.}Body words';
+  const line=row(30000,'Title.Bodywords');
+  const project=()=>nativeRows({source,spans:[span(source,1)],
+    layout:update([page(1,line)],location(1,fragment(1,1,line)))});
+  const [body]=project();
+  assert.equal(body.from,source.indexOf('Body'));
+  assert.equal(text(body),'Body words');
+  assert.ok(body.stops.every(stop=>stop.pos>=body.from));
+  line.items=ink('Other.Bodywords',line.x,line.y);
+  assert.deepEqual(project(),[]);
+});
+
+test('compressed punctuation leaves a zero-width source space before the next glyph',()=>{
+  const source='好， 又';
+  const a=row(20000,[...ink('好，',20000,20000),glyph('又',29500,20000)]);
+  const project=()=>nativeRows({source,spans:[span(source,1)],
+    layout:update([page(1,a)],location(1,fragment(1,1,a)))});
+  const [line]=project();
+  assert.equal(text(line),source);
+  assert.equal(line.cells[2].width,0);
+  assert.equal(line.cells[2].x,line.cells[3].x);
+  a.items[2][4]=24000;
+  assert.deepEqual(project(),[]);
+});
+
+test('nested math and a terminal citation can bracket one broken formula without granting its interior',()=>{
+  const source='开始$x$继续$y$后文见\\cite[第 3 章]{book}。';
+  const a=row(20000,[...ink('开始',20000,20000),['m','on',30000],['m','on',30000],
+    glyph('x',30000,20000),['m','off',35000],['m','off',35000],...ink('继续',35000,20000)]);
+  const project=postnote=>{
+    const b=row(40000,[glyph('y',20000,40000),['m','off',25000],...ink(postnote,25000,40000)]);
+    return nativeRows({source,spans:[span(source,1)],
+      layout:update([page(1,a,b)],location(1,fragment(1,1,a,b)))});
+  };
+  const lines=project('后文见[2,第3章]。');
+  assert.deepEqual(lines.map(text),['开始继续','后文见。']);
+  assert.equal(lines[0].to,source.indexOf('$y$'));
+  assert.equal(lines[1].from,source.indexOf('后'));
+  assert.deepEqual(project('后文见[2,第4章]。'),[]);
+  assert.deepEqual(project('其他见[2,第3章]。'),[]);
+});
+
+test('abstract heading has no caret and body needs a complete glyph match',()=>{
+  const source='\\begin{abstract}\r\n  摘要正文\r\n\\end{abstract}';
+  const title={...row(20000,'摘要'),par:1},body={...row(40000,'摘要正文'),par:2};
+  const load=b=>nativeRows({source,spans:[span(source,1)],
+    layout:update([page(1,title,b)],location(1,fragment(1,1,title,b)))});
+  const lines=load(body);
+  assert.deepEqual(lines.map(text),['摘要正文']);
+  assert.equal(lines[0].from,source.indexOf('摘要正文'));
+  assert.equal(lines[0].to,source.indexOf('正文')+2);
+  assert.deepEqual(load({...body,items:ink('摘要正误',20000,40000)}),[]);
+});
+
+test('theorem titles and labels stay outside the editable range',()=>{
+  const source='\\begin{definition}[标题]\\label{def:test}\n正文\n\\end{definition}';
+  const a=row(20000,[['c',0],...ink('定义1.1(标题).',20000,20000),['c',0],...ink('正文',90000,20000)]);
+  const lines=nativeRows({source,spans:[span(source,1)],layout:update([page(1,a)],location(1,fragment(1,1,a)))});
+  assert.deepEqual(lines.map(text),['正文']);
+  assert.equal(lines[0].from,source.indexOf('正文'));
+  assert.ok(lines[0].x>=89999*CSS_PER_SP);
+});
+
+test('a split formula can have a single verified punctuation mark after it',()=>{
+  const source='验证公式$x+y$。';
+  const a=row(20000,[...ink('验证公式',20000,20000),['m','on',40000],...ink('x+',40000,20000)]);
+  const b=row(40000,[glyph('y',20000,40000),['m','off',25000],glyph('。',25000,40000)]);
+  const rows=nativeRows({source,spans:[span(source,0)],layout:update([page(1,a,b)],location(0,fragment(1,1,a,b)))});
+  assert.deepEqual(rows.map(text),['验证公式','。']);
+});
+
+test('TeX apostrophes and line-end hyphenation keep referenced prose editable',()=>{
+  const source="See~\\ref{tab:a} and~\\eqref{eq:b}. I don't forget.";
+  const lines=[row(50000,'See1and(1.5).Idon’tfor-'),row(80000,'get.')];
+  const load=()=>nativeRows({source,sourceSpans:{'main.tex':[span(source,1)]},
+    event:update([page(1,...lines)],location(1,fragment(1,1,...lines)))});
+  const mapped=load();
+  assert.equal(mapped.length,2);
+  assert.equal(mapped.at(-1).to,source.length);
+  assert.ok(mapped[0].cells.some(c=>c.from===source.indexOf("'")&&c.to===c.from+1));
+  lines[1]=row(80000,'got.');
+  assert.equal(load().length,0);
+});
+
+test('edge labels are outside the MathLive edit range, including CRLF',()=>{
+  for(const [head,end] of [['\\label{eq:a}\r\n  ',''],['','  \\label{eq:b}\r\n']]){
+    const source='\\begin{equation}'+head+'x+y'+end+'\\end{equation}';
+    const [b]=parse(source).blocks;
+    assert.equal(source.slice(b.bodyFrom,b.bodyTo),'x+y');
+    assert.equal(source.slice(0,b.bodyFrom)+'z'+source.slice(b.bodyTo),source.replace('x+y','z'));
+  }
+});

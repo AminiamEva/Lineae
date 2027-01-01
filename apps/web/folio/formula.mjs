@@ -32,6 +32,13 @@ function symbolMacros(field,macros,latex){
 
 // The displayed MathLive model is a draft. Only the body of its own delimited
 // source range can be changed. Never serialize the surrounding paragraph.
+// MathLive captures a complete accent by default. Keep its body and
+// nested scripts reachable after focus, input or a history reconstruction.
+function allowAccentEditing(field){
+  for(const atom of field._mathfield.model.root.children)
+    if(atom.type==='accent')atom.captureSelection=false;
+}
+
 function makeField(latex,display,macros,colors,xe){
   const field=createFormulaField();
   field.className='folio-formula';
@@ -1019,6 +1026,7 @@ export function createFormulas(host,{engine='lualatex',ownsRows,commit,resize,fo
         field.resetUndo();
         field._mathfield.snapshot();
       }
+      allowAccentEditing(field);
       entry.initial=normalized(field);
       entry.rows=ownsRows?.(entry.node)?splitRows(field._mathfield.model):null;
       entry.rowSteps=null;
@@ -1057,6 +1065,7 @@ export function createFormulas(host,{engine='lualatex',ownsRows,commit,resize,fo
       notify(entry);
     });
     field.addEventListener('input',()=>{
+      allowAccentEditing(field);
       entry.typed=true;
       field.toggleAttribute('data-empty',!field.value.trim());
       notify(entry);

@@ -4,7 +4,7 @@ import {pictureRows} from './image-rows.mjs';
 import {parse,referenceAt} from './parse.mjs';
 import {fittedWidths} from './table-columns.mjs';
 import {xeLengthSp} from '../latex/geometry.mjs';
-import {paragraphFrame} from '../src/typesetting/rtex/paragraph-geometry.mjs';
+import {paragraphFrame,authoredGlyph} from '../src/typesetting/rtex/paragraph-geometry.mjs';
 import {placedRow,placedRowIndex} from '../src/typesetting/rtex/placed-rows.mjs';
 import {CSS_PER_SP} from '../src/typesetting/rtex/page-pixels.mjs';
 import {registeredRasterHits,stagedRasterPath} from '../src/typesetting/rtex/raster-assets.mjs';
@@ -108,18 +108,28 @@ function inlineBox(entry,rows){
 // Only accept multiple computed references when the complete line can be
 // consumed deterministically. Never search for a particular printed number.
 function referenceBoxes(source,block,rows){
-  if(rows?.length!==1||rows[0].opaqueOperations||rows[0].rules.length)return;
-  const {glyphs,baseline}=rows[0];
-  if(glyphs.some(g=>!g.char||g.y!==baseline))return;
-  const printed=glyphs.map(g=>g.char).join('');
+  if(!rows?.length)return;
+  let printed='';
+  const edges=new Set();
+  for(const row of rows){
+    if(row.opaqueOperations||row.rules.length||
+       row.glyphs.some(g=>!g.char||g.y!==row.baseline))return;
+    printed+=row.glyphs.map(g=>g.char).join('');
+    edges.add(printed.length);
+  }
   let at=0;
   const boxes=new Map();
   for(const r of block.runs){
     if(r.writeMark)continue;
-    if(r.type==='text'){
-      const text=r.text.replace(/\s/gu,'');
-      if(!printed.startsWith(text,at))return;
-      at+=text.length;
+    if(r.type==='text'||r.type==='math'){
+      const text=r.type==='math'?object:r.text.replace(/\s/gu,'');
+      for(let j=0;j<text.length;){
+        if(printed[at]==='-'&&text[j]!=='-'&&edges.has(at+1)&&at+1<printed.length)at++;
+        if(at>=printed.length)return;
+        const token=authoredGlyph({texPunctuation:true},printed[at++],text,j);
+        if(!token||!text.startsWith(token,j))return;
+        j+=token.length;
+      }
       continue;
     }
     const literal=literalSpan(source,r);
@@ -135,6 +145,7 @@ function referenceBoxes(source,block,rows){
     const pattern=ref.command==='eqref'?/^\(\d+(?:\.\d+)*\)/:/^\d+(?:\.\d+)*/;
     const text=pattern.exec(printed.slice(at))?.[0];
     if(!text||ref.command!=='eqref'&&/\d/.test(printed[at-1]??''))return;
+    for(let i=1;i<text.length;i++)if(edges.has(at+i))return;
     boxes.set(r,text);
     at+=text.length;
   }
@@ -333,17 +344,43 @@ function placedGroup(block,place,pages,rasterPath){
   return rows.length===block.pictures.length?rows:[];
 }
 
+function captionRows(source,block,place,pages,records){
+  const part=block.caption;
+  if(!records.length||!part?.runs.length)return [];
+  const entry=projection(source,block,part);
+  if(!entry.text)return [];
+  const glyphs=records[0].line.items.filter(it=>it[0]==='g'&&it[5]===records[0].line.y);
+  const title=glyphs.map(it=>String.fromCodePoint(it[2])).join('');
+  const prefix=/^(?:Figure|Fig\.?|Table|图|表)\d+(?:\.\d+)*[:.：]?/u.exec(title)?.[0];
+  if(!prefix)return [];
+  entry.hasLabel=true;
+  entry.customLabel=true;
+  const owner={proseParagraphs:[entry],inlineMath:entry.inlineMath};
+  const layout={placements:[portion(place,records)]};
+  const paragraph=paragraphFrame(layout,pages,new Map([[place.par_id,owner]])).byElement.get(part);
+  if(!paragraph)return [];
+  const first=paragraph.rows[0].glyphs[0];
+  const start=glyphs[prefix.length];
+  if(!first||!start||Math.abs(first.left*records[0].dl.page_width-start[4])>1)return [];
+  return prose(paragraph,pages);
+}
+
 function placedPicture(source,block,place,pages,path){
   const [frag]=place.fragments??[];
   if(!block.caption||place.fragments?.length!==1||frag.first_line===frag.last_line)
     return picture(block,singleRecord(place,pages),path);
   const count=frag.last_line-frag.first_line+1;
   if(frag.approximate||frag.xs?.length!==count||frag.baselines?.length!==count)return [];
-  // A figure and its caption share a placement. Take the graphic's row
-  // from its authored side, and verify the remaining caption independently.
+  // TeX can move the caption. Trust a unique edge raster, never a
+  // second graphic or an inferred position in the middle of caption ink.
   const span=(i,j)=>({...place,fragments:[{...frag,first_line:frag.first_line+i,last_line:frag.first_line+j-1,
     xs:frag.xs.slice(i,j),baselines:frag.baselines.slice(i,j)}]});
-  const above=block.caption.to<=block.commandFrom;
+  const records=recordsFor(place,pages);
+  if(!records)return [];
+  const images=records.filter(r=>r.line.items.some(it=>it[0]==='i'));
+  if(images.length>1)return [];
+  if(images.length&&images[0]!==records[0]&&images[0]!==records.at(-1))return [];
+  const above=images.length?images[0]===records.at(-1):block.caption.to<=block.commandFrom;
   const rows=picture(block,singleRecord(above?span(count-1,count):span(0,1),pages),path);
   if(!rows.length)return rows;
   const entry=projection(source,block,block.caption);
@@ -1045,13 +1082,228 @@ function boxedProse(record){
 }
 
 const literalPath=path=>path;
+// A numbered reference in a paragraph preceding a list can share its
+// placement with the list. Only consume the complete, verified text prefix.
+// Never search for a reference number in an unrelated row.
+function referencePrefix(source,entry,place,pages){
+  const {block,unsupported:run}=entry;
+  if(block.type!=='paragraph'||run?.type!=='raw'||!/^\\ref\{[^{}]+\}$/.test(source.slice(run.from,run.to)))return;
+  const probe=projection(source,block,block,{run,text:object});
+  if(probe.text==null)return;
+  const ref=probe.runs.find(item=>item.run===run);
+  const prefix=probe.text.slice(0,ref.start).replace(/\s/gu,'');
+  const suffix=probe.text.slice(ref.end).replace(/\s/gu,'');
+  if(!prefix||!suffix)return;
+  const frame=paragraphFrame({placements:[place]},pages,new Map([[place.par_id,probe]]));
+  const rows=frame.byElement.get(block)?.rows;
+  if(!rows)return;
+  let printed='';
+  for(const row of rows){
+    printed+=row.glyphs.map(g=>g.char).join('');
+    if(printed.length<=prefix.length+suffix.length)continue;
+    if(!printed.startsWith(prefix))return;
+    if(!printed.endsWith(suffix))continue;
+    const number=printed.slice(prefix.length,-suffix.length);
+    if(!/^\d+(?:\.\d+)*$/.test(number))return;
+    return projection(source,block,block,{run,text:number});
+  }
+}
+
+// Work on the coordinates of this placement only. Never infer a missing
+// row from the previous row's height (especially across columns).
+function recordsFor(place,pages){
+  const rows=[];
+  for(const f of place.fragments??[]){
+    const dl=pages.get(f.page)?.dl,count=f.last_line-f.first_line+1;
+    if(!dl||f.approximate||!count||f.xs?.length!==count||f.baselines?.length!==count)return;
+    const index=placedRowIndex(dl);
+    for(const [i,x] of f.xs.entries()){
+      const record=placedRow(index,x,f.baselines[i]);
+      if(!record)return;
+      rows.push({...record,page:f.page});
+    }
+  }
+  return rows;
+}
+
+function portion(place,rows){
+  return {...place,fragments:rows.map(({x,y,page},i)=>({
+    page,first_line:i+1,last_line:i+1,xs:[x],baselines:[y],approximate:false
+  }))};
+}
+
+// Isolate one incomplete inline formula. Its interior and both uncertain
+// edges stay read-only. Verify every glyph of BOTH flanks independently,
+// including any other math atoms, before exposing either side.
+function separatedProse(entry,place,pages){
+  if(entry.writes||!entry.inlineMath||!entry.text||entry.block.type!=='paragraph')return [];
+  const rows=recordsFor(place,pages);
+  if(!rows)return [];
+  let opened,cut,n=0,depth=0;
+  for(const [i,{line}] of rows.entries()){
+    // When TeX discards an opening surround at the line break, nested
+    // math inside that formula must not count as independent source atoms.
+    let balance=depth,lowest=depth;
+    for(const it of line.items)if(it[0]==='m'){
+      balance+=it[1]==='on'?1:-1;
+      lowest=Math.min(lowest,balance);
+    }
+    if(lowest<0){
+      if(!i||depth||lowest!==-1)return [];
+      depth=1;
+    }
+    for(const [j,it] of line.items.entries()){
+      if(it[0]!=='m')continue;
+      if(it[1]==='on'){
+        if(depth++)continue;
+        opened={i,j};
+      }else if(it[1]==='off'){
+        if(depth&&--depth)continue;
+        if(!opened||opened.i!==i){
+          if(cut||!i||opened&&opened.i!==i-1||!j)return [];
+          // An adjacent closed formula is not evidence of a missing
+          // opening marker. Only leadingMath may recover identical twins.
+          if(!opened&&rows[i-1].line.items.at(-1)?.[0]==='m')return [];
+          cut={before:opened??{i:i-1,j:rows[i-1].line.items.length},after:{i,j:j+1},n};
+        }
+        n++;opened=null;
+      }else return [];
+    }
+  }
+  const atoms=entry.runs.filter(x=>x.run.type==='math');
+  if(depth||!cut||opened||n!==atoms.length)return [];
+  const gap=atoms[cut.n];
+  const flank=(from,to,start,end)=>{
+    const text=entry.text.slice(from,to);
+    const length=text.replace(/[\s\ufffc]/gu,'').length;
+    if(!length)return [];
+    const runs=entry.runs.filter(r=>r.start>=from&&r.end<=to)
+      .map(r=>({...r,start:r.start-from,end:r.end-from}));
+    const owner={...entry,runs,text};
+    const subset=rows.slice(start.i,end.i+1);
+    const update=portion(place,subset),changes=new Map();
+    for(const [k,r] of subset.entries()){
+      if(k!==0&&k!==subset.length-1)continue;
+      const items=r.line.items.slice(k===0?start.j:0,k===subset.length-1?end.j:undefined);
+      if(!items.length)return [];
+      if(!changes.has(r.page))changes.set(r.page,new Map());
+      changes.get(r.page).set(r.index,{line:{...r.line,items},dx:0,dy:0});
+    }
+    const frame=paragraphFrame({placements:[update]},pages,new Map([[place.par_id,owner]]),{update,pages:changes});
+    const paragraph=frame.byElement.get(entry.part);
+    return paragraph?prose(paragraph,pages):[];
+  };
+  const left=flank(0,gap.start,{i:0,j:0},cut.before);
+  const right=flank(gap.end,entry.text.length,cut.after,{i:rows.length-1});
+  return left.length&&right.length?[...left,...right]:[];
+}
+// A single body span can contain several prose paragraphs separated by
+// displays. rtex assigns positive paragraph IDs to text and zero to the
+// display rows. Split only if the two complete sequences agree in order.
+function groupedProse(source,blocks,place,pages){
+  if(blocks.length<2)return [];
+  const units=[];
+  for(const block of blocks){
+    const display=block.type==='math'||block.type==='raw'&&
+      /^\\begin\{(?:align|gather|multline|subequations|equation)\*?\}/.test(source.slice(block.from,block.to));
+    if(!display&&block.type!=='paragraph'&&block.type!=='heading')return [];
+    if(units.at(-1)?.display!==display)units.push({display,blocks:[]});
+    units.at(-1).blocks.push(block);
+  }
+  if(units.length<2)return [];
+  const records=recordsFor(place,pages);
+  if(!records?.length)return [];
+  const runs=[],seen=new Set();
+  for(const [index,record] of records.entries()){
+    const {par,unit,row,i}=record.line;
+    if(!Number.isSafeInteger(par)||par<0||!Number.isSafeInteger(unit)||
+        unit!==records[0].line.unit||row!==index+1)return [];
+    if(par!==runs.at(-1)?.par){
+      if(seen.has(par))return [];
+      if(par)seen.add(par);
+      runs.push({par,rows:[]});
+    }
+    if(par&&i!==runs.at(-1).rows.length+1)return [];
+    runs.at(-1).rows.push(record);
+  }
+  if(runs.length!==units.length||runs.some((r,i)=>(r.par===0)!==units[i].display))return [];
+  const result=[];
+  for(const [i,{par,rows}] of runs.entries()){
+    const unit=units[i].blocks;
+    // A contiguous group of display rows has a unique owner only if
+    // there is one source display between these verified boundaries.
+    if(!par&&(unit.length!==1||unit[0].type!=='math'))continue;
+    const mapped=placed(source,unit,portion(place,rows),pages);
+    result.push(...mapped);
+  }
+  return result;
+}
+
+// A numeric citation with a literal postnote may be on the far side of
+// a broken math boundary. Read only the terminal bracketed box, then let
+// the regular verifier check both complete flanks. Never infer a key.
+function finalCitation(source,entry,place,pages){
+  const run=entry.unsupported;
+  const match=/^\\cite\[([^\[\]{}\\]+)\]\{[^,{}\s]+\}$/u.exec(source.slice(run.from,run.to));
+  if(!match)return;
+  const after=entry.block.runs.slice(entry.block.runs.indexOf(run)+1);
+  if(after.some(r=>r.type!=='text'))return;
+  const suffix=after.map(r=>r.text).join('').replace(/\s/gu,'');
+  const last=recordsFor(place,pages)?.at(-1)?.line;
+  if(!last)return;
+  const glyphs=last.items.filter(op=>op[0]==='g'&&op[5]===last.y);
+  if(!glyphs.every(g=>Number.isSafeInteger(g[2])&&g[2]>=0&&g[2]<=0x10ffff))return;
+  const printed=glyphs.map(g=>String.fromCodePoint(g[2])).join('');
+  if(!printed.endsWith(suffix))return;
+  const label=/\[\d+,([^\[\]]+)\]$/u.exec(printed.slice(0,printed.length-suffix.length));
+  if(label?.[1]===match[1].replace(/\s/gu,''))return {run,text:label[0]};
+}
+
+// A run-in heading and its following prose can share one TeX line.
+// Verify the heading as a protected prefix, then expose only the body.
+function runIn(source,heading,body,place,pages){
+  if(!/^\\(?:sub)?paragraph\*?\{/.test(source.slice(heading.from,heading.to))||
+     !heading.runs?.length||heading.runs.some(r=>r.type!=='text'))return [];
+  const prefix={type:'raw',from:heading.from,to:heading.to};
+  const part={...body,runs:[prefix,...body.runs]};
+  const entry=projection(source,body,part,{run:prefix,text:heading.runs.map(r=>r.text).join('')});
+  if(!entry.text||entry.writes)return [];
+  const paragraph=paragraphFrame({placements:[place]},pages,new Map([[place.par_id,entry]])).byElement.get(part);
+  if(!paragraph)return [];
+  const lines=prose(paragraph,pages);
+  if(lines[0]?.cells[0]?.atom!==prefix)return [];
+  const result=[];
+  for(const line of lines){
+    const cells=line.cells.filter(c=>c.atom!==prefix);
+    if(!cells.length)continue;
+    const {from,x}=cells[0];
+    result.push({...line,part:body,cells,from,x,width:line.x+line.width-x,
+      stops:line.stops.filter(s=>s.pos>=from)});
+  }
+  return result;
+}
+
+
 function placed(source,blocks,place,pages,warm,wrap,rasterPath=literalPath){
   const [block]=blocks;
   if(blocks.some(b=>b.aligned))return blocks.length===1&&!warm&&block.prose?displayCells(block,place,pages):[];
   if(blocks.length===1&&block.pictures)return warm?[]:placedGroup(block,place,pages,rasterPath);
   if(blocks.length===1&&block.type==='image')return warm?[]:placedPicture(source,block,place,pages,rasterPath(block.path));
-  if(blocks.length===1&&block.type==='table')return table(source,block,place,pages,warm);
+  if(blocks.length===1&&block.type==='table'){
+    const cells=table(source,block,place,pages,warm);
+    if(!cells.length||warm||!block.caption)return cells;
+    const records=recordsFor(place,pages);
+    if(!records||records.length<2)return cells;
+    const others=block.caption.to<=block.columnFrom?records.slice(0,-1):records.slice(1);
+    return [...cells,...captionRows(source,block,place,pages,others)];
+  }
+  if(!warm&&blocks.length===2&&block.type==='heading'&&blocks[1].type==='paragraph'){
+    const body=runIn(source,block,blocks[1],place,pages);
+    if(body.length)return body;
+  }
   const entries=blocks.flatMap(b=>(b.items??b.prose??[b]).map(part=>projection(source,b,part)));
+  if(!warm&&entries.length>1&&entries[0].unsupported&&entries[0].part===block)
+    entries[0]=referencePrefix(source,entries[0],place,pages)??entries[0];
   warm=underlineRows(entries,place,pages,warm);
   // A theorem number, heading or argument can precede the body on the
   // first row. Reuse the label mapper and require complete coverage.
@@ -1099,7 +1351,8 @@ function placed(source,blocks,place,pages,warm,wrap,rasterPath=literalPath){
     const probe=projection(source,block,part,{run,text:object});
     bindings.set(place.par_id,probe.text===null?{...probe,node:{type:{name:'mathBlock'}}}:probe);
     const paragraph=paragraphFrame(layout,pages,bindings,warm).byElement.get(part);
-    const box=probe.text===null?referenceBoxes(source,part,paragraph?.rows):inlineBox(probe,paragraph?.rows);
+    const box=probe.text===null?referenceBoxes(source,part,paragraph?.rows):
+      inlineBox(probe,paragraph?.rows)??(!warm&&part===block&&finalCitation(source,owner,place,pages));
     if(!box)return [];
     owner=projection(source,block,part,box);
     bindings.set(place.par_id,owner);
@@ -1115,6 +1368,14 @@ function placed(source,blocks,place,pages,warm,wrap,rasterPath=literalPath){
     if(entry.block.type==='math'){
       if(rows.length===1)result.push(...display(source,entry.block,rows[0],pages));
     }else result.push(...prose(paragraph,pages));
+  }
+  if(!warm&&!wrap){
+    if(!result.length&&single&&block.type==='paragraph')return separatedProse(owner,place,pages);
+    if(blocks.length>1&&math.length>1){
+      const bound=new Set(result.map(line=>line.block));
+      for(const line of groupedProse(source,blocks,place,pages))
+        if(!bound.has(line.block))result.push(line);
+    }
   }
   // A display can share a Body span with the prose on both sides. Only a
   // single unclaimed native line between two fully verified sides may own it.

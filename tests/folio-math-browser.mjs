@@ -149,6 +149,13 @@ try{
   await reset();
   await type('(a)');await commit('(a)');
   await page.evaluate(()=>delete window.smartFences);await reset();
+  await reset('\\widehat{v_i}');
+  await press('ArrowLeft');
+  assert.equal(await page.evaluate(()=>field.position),4);
+  await sourceRange(11,12);
+  await type('j');
+  await commit('\\widehat{v_j}');
+  await reset();
   const menu=page.locator('.folio-math-menu');
   await press('\\');
   assert.ok(await menu.isVisible());
