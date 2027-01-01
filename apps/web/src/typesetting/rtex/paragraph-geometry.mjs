@@ -6,7 +6,7 @@ export const glyphText=char=>ligatures.get(char)??char;
 // the TeX spelling at this exact offset, never normalize source offsets
 // or replace a matching literal Unicode character.
 const texPunctuation=new Map([['‘','`'],['’',"'"],['“','``'],['”',"''"],['–','--'],['—','---']]);
-function authoredGlyph(entry,char,text,offset){
+export function authoredGlyph(entry,char,text,offset){
   if(!entry.texPunctuation||text.startsWith(char,offset))return char;
   const spelling=texPunctuation.get(char);
   return spelling&&text.startsWith(spelling,offset)?spelling:char;
@@ -181,7 +181,8 @@ function matchListParagraph(entry,rows,next,limit){
     // An environment that repeats its body has no unique editable copy.
     if(skip && entry.generatedPrefix && prefix.normalize('NFD').includes(body))return null;
     if(!skip && entry.hasLabel && !body)continue;
-    if(skip && !entry.customLabel && !/^(?:[•◦▪–—·∗*①-⑳]|[(（]?[\p{L}\p{N}]+[.)、）]?)$/u.test(prefix))continue;
+    const numbered=entry.block?.type==='heading' && /^\d+(?:\.\d+)+\.?$/.test(prefix);
+    if(skip && !entry.customLabel && !numbered && !/^(?:[•◦▪–—·∗*①-⑳]|[(（]?[\p{L}\p{N}]+[.)、）]?)$/u.test(prefix))continue;
     const glyphs=first.glyphs.slice(skip);
     if(!glyphs.length && body && !entry.customLabel)continue;
     const origin=glyphs[0]?.left??first.right;

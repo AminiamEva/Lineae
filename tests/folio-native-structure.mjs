@@ -137,8 +137,12 @@ async function png(key,color){
     ctx.fillStyle=color;ctx.fillRect(0,0,c.width,c.height);
     return c.toDataURL('image/png').split(',')[1];
   },color);
+  const before=await current();
   const [chooser]=await Promise.all([page.waitForEvent('filechooser',{timeout:5000}),action(key)]);
   await chooser.setFiles({name:'modes.png',mimeType:'image/png',buffer:Buffer.from(bytes,'base64')});
+  // setFiles dispatches change before async image validation commits.
+  // The old revision can still be converged at this point.
+  await page.waitForFunction(source=>folio.model.source!==source,before);
   await ready();
 }
 async function imageColor(path){

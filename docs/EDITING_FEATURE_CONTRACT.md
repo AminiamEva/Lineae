@@ -1999,6 +1999,14 @@ settled result.
 
 **LuaLaTeX Beta editing sequences**
 
+A wrapped inline formula may leave its neighbouring prose editable only
+when both sides agree with their native glyphs. Do not create an interior
+hit for a broken formula. Verify grouped display boundaries in order, keep
+generated heading numbers and caption labels out of text, and leave
+equation labels and their surrounding whitespace outside the editable
+expression. In a live accent such as `\widehat{v_i}`, the subscript can
+be selected and changed without replacing the outer command.
+
 Use the desktop ribbon, paper shortcuts and context menu against the same
 foreground manuscript. Keep the original editor parked. An asynchronous
 dialog, paste or attachment result must still belong to its intended source

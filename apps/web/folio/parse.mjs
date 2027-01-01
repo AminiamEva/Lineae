@@ -428,7 +428,11 @@ function scan(s,start=0,end=s.length,profile,allowTableStyles=true){
       }
     }
     let token;
-    if(env==='begin'){
+    const spacing=cmd==='renewcommand'&&['table','table*'].includes(parent.name)&&!profile?.shadowed?.has(cmd)&&
+      /^\s*\{\s*\\arraystretch\s*\}\s*\{\s*(?:\d+(?:\.\d*)?|\.\d+)\s*\}/.exec(s.slice(to,end));
+    if(spacing)token={type:'command',name:'arraystretch',from,to:to+spacing[0].length};
+    else if(cmd==='tableofcontents'&&!profile?.shadowed?.has(cmd))token={type:'opaque',from,to};
+    else if(env==='begin'){
       const custom=!profile?.xe&&profile?.literalNames?.has(name);
       const close=literalEnvironmentClose(s,name,to,false,custom?profile.literalNames:undefined);
       if(close)token={type:'opaque',from,to:close.end};
@@ -1021,8 +1025,8 @@ function environment(s,env,depth=0){
           const ref=referenceAt(s,{...label,type:'raw'});
           if(ref){
             node.equationLabel={from:label.from,to:label.to,key:ref.args[0]};
-            if(first===label)node.bodyFrom=label.to;
-            else node.bodyTo=label.from;
+            if(first===label)node.bodyFrom=label.to+s.slice(label.to,node.bodyTo).match(/^\s*/)[0].length;
+            else node.bodyTo=node.bodyFrom+s.slice(node.bodyFrom,label.from).trimEnd().length;
           }
         }
       }
@@ -1057,6 +1061,7 @@ function environment(s,env,depth=0){
         if(trivia(token)||token.type==='command'&&['label','centering'].includes(token.name))continue;
         if(!env.name.startsWith('table')&&/^\\ragged(?:left|right)\s*$/.test(s.slice(token.from,token.to)))continue;
         if(env.profile?.xe&&token.type==='prefix'&&(sizes.has(token.name)||['raggedright','raggedleft'].includes(token.name)))continue;
+        if(env.name.startsWith('table')&&!object&&token.name==='arraystretch')continue;
         if(token.type==='command'&&token.name==='caption'&&!caption){
           caption=captionPart(s,token);
           continue;

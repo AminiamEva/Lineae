@@ -148,20 +148,28 @@ try{
   // Dropping outside editable ink must not target the previous caret.
   // An asset import must not follow a moved caret to a different occurrence.
   await frame.evaluate(async ([clientX,clientY])=>{
-    let finish;
-    window.frameElement.folioHost.asset=()=>new Promise(resolve=>{finish=resolve;});
+    const image=await new Promise(resolve=>document.createElement('canvas').toBlob(resolve));
+    window.frameElement.folioHost.asset=()=>new Promise(resolve=>{window.finishDrop=resolve;});
     const target=document.getElementById('stack'),dataTransfer=new DataTransfer();
-    dataTransfer.items.add(new File(['test'],'drop.png',{type:'image/png'}));
+    dataTransfer.items.add(new File([image],'drop.png',{type:'image/png'}));
     const drop=(x,y)=>target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,clientX:x,clientY:y,dataTransfer}));
     const rect=target.getBoundingClientRect();
-    drop(rect.left+5,rect.top+5);
-    if(finish)throw Error('Unmapped drop imported an image');
+    // Image validation reads the signature before calling the host.
+    // An unmapped drop must not even start the read.
+    const slice=File.prototype.slice;
+    let reads=0;
+    File.prototype.slice=function(...args){reads++;return slice.apply(this,args);};
+    try{drop(rect.left+5,rect.top+5);}finally{File.prototype.slice=slice;}
+    if(reads||window.finishDrop)throw Error('Unmapped drop imported an image');
     drop(clientX,clientY);
-    if(!finish)throw Error('Mapped drop did not start import');
+  },point);
+  await frame.waitForFunction(()=>!!window.finishDrop);
+  await frame.evaluate(()=>{
     const pos=folio.model.selection.head+1;
     folio.select({anchor:pos,head:pos});
-    finish('drop.png');
-  },point);
+    window.finishDrop('drop.png');
+    delete window.finishDrop;
+  });
   assert.equal(await frame.evaluate(()=>folio.model.selection.head),offset+1);
   assert.equal(await page.evaluate(()=>saved),source);
   await page.mouse.click(...point);
