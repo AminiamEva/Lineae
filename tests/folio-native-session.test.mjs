@@ -181,6 +181,7 @@ test('a trusted open stages image bytes once, then updates only the main buffer 
   assert.equal((await update).revision,21);
   assert.equal(f.warm[0].isCurrent(),false);
   assert.equal(f.calls.find(c=>c.cmd==='native_tex_update').args.files,undefined);
+  assert.equal(f.calls.find(c=>c.cmd==='native_tex_update').args.language,'zh');
   assert.equal(f.calls.filter(c=>c.cmd==='native_tex_open').length,1);
   assert.deepEqual(await f.session.exportPdf(21),pdf);
   assert.equal(f.calls.at(-1).args.sourceRevision,4);
@@ -402,6 +403,20 @@ test('declining native trust never retries on typing; closing during open releas
   assert.equal(f.frames.length,0);
   assert.equal(f.calls.at(-1).args.sessionId,'late');
   assert.equal(f.calls.at(-1).cmd,'native_tex_close');
+});
+
+test('declining a scripted edit preserves the session for the next ordinary revision',async()=>{
+  const f=fixture({native_tex_update:args=>{
+    if(args.source.includes('\\directlua'))throw {code:'trust_declined',message:'Declined'};
+    f.push(layout(2));return ack(2);
+  }});
+  try{
+    assert.equal((await f.session.update(source(1))).sourceRevision,1);
+    assert.equal(await f.session.update({source:'\\directlua{}',revision:2}),null);
+    assert.equal(f.session.current,null);
+    assert.equal((await f.session.update(source(3))).sourceRevision,2);
+    assert.equal(f.calls.filter(c=>c.cmd==='native_tex_open').length,1);
+  }finally{await f.session.close();}
 });
 
 test('large packets assemble atomically and release their native storage',async()=>{

@@ -79,11 +79,18 @@ connection; production must continue loading its packaged resources with its exi
 
 ## Experimental desktop preview integration
 
-The status-bar **LuaLaTeX preview (experimental)** control starts a local rtex session
-only after a separate native trust dialog. LuaLaTeX can execute Lua with the user's
-file privileges; a temporary directory and disabled shell escape are not a sandbox.
-Only trusted documents and projects are in scope. The native trust warning applies to
-the entire project, including local packages, Lua modules and image/PDF assets.
+The desktop LuaLaTeX preview automatically starts a local rtex session for
+recognised script-free documents, including staged TeX chapters and images.
+The native host checks opening input and subsequent changes. Unknown commands,
+custom packages, scripts or unresolved files require a project trust decision.
+Approval lasts for that session only. After declining an edit, remove the
+unverified input to resume preview or reopen the project to reconsider.
+Formula observations cannot expand this permission.
+
+Only open projects from sources you trust. This check controls when to ask.
+It cannot prove that arbitrary TeX is safe. LuaLaTeX can execute code with
+the user's file privileges. A temporary directory and disabled shell escape
+do not provide a sandbox.
 
 Requirements, installed separately (not silently downloaded by the application):
 

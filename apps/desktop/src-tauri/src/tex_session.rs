@@ -1,4 +1,4 @@
-//! Experimental, trusted-document-only rtex 0.0.9 host.
+//! Experimental rtex 0.0.9 host with session-scoped compilation consent.
 //!
 //! The live renderer receives unchanged source. A separate disposable session
 //! observes editing geometry. Assets are staged from validated byte snapshots.
@@ -20,6 +20,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{ipc::Response, AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 mod layout_packets;
+mod lua_trust;
 mod xe_layout;
 mod xe_live;
 mod xe_resident;
@@ -276,6 +277,16 @@ struct Snapshot {
 }
 
 impl Snapshot {
+    fn automatic_lua(&self) -> bool {
+        std::str::from_utf8(&self.files[&self.main_file]).is_ok_and(|source|
+            lua_trust::automatic(source, self.dependencies()))
+    }
+
+    fn dependencies(&self) -> impl Iterator<Item = (&str, &[u8])> {
+        self.files.iter().filter(move |(path, _)| *path != &self.main_file)
+            .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
+    }
+
     fn is_lineae_blank_page(&self) -> bool {
         const BLANK: &[u8] = include_bytes!("default-writing-paper.tex");
         self.main_file == "main.tex" && self.files.len() == 1
@@ -670,6 +681,8 @@ struct Process {
 
 struct Session {
     xe_layout: bool,
+    // Automatic entry never grants permission for future executable input.
+    confirmation: OnceLock<bool>,
     id: String,
     root: PathBuf,
     tex_bin: Option<PathBuf>,
@@ -691,6 +704,19 @@ struct Session {
 }
 
 impl Session {
+    fn needs_confirmation(&self, source: &str, files: Option<&[NativeTexFile]>, main: Option<&str>) -> bool {
+        if self.xe_layout || self.confirmation.get() == Some(&true) { return false; }
+        let current = lock(&self.snapshot);
+        match files {
+            None => !lua_trust::ordinary_update(source, current.dependencies()),
+            Some(files) => {
+                let main = main.unwrap_or(&current.main_file);
+                !lua_trust::automatic(source, files.iter().filter(|file| file.path != main)
+                    .map(|file| (file.path.as_str(), file.bytes.as_slice())))
+            }
+        }
+    }
+
     fn build_dir(&self) -> PathBuf {
         // Keep compiler output in the reserved lineae-* namespace so the
         // snapshot can carry a project's own build/ dependencies unchanged.
@@ -718,6 +744,7 @@ impl Session {
         }
         directory.create(&root).map_err(|e| error("temporary_project", format!("Cannot create temporary TeX project: {e}")))?;
         let session = Arc::new(Self {
+            confirmation: OnceLock::new(),
             xe_layout, id, root, tex_bin: installed_tex_bin(), closed: AtomicBool::new(false), cleanup: Mutex::new(()), processes: Mutex::new(Vec::new()),
             stdin: Mutex::new(None), commands: Mutex::new(()),
             messages: Mutex::new(Messages::default()), changed: Condvar::new(),
@@ -1609,6 +1636,9 @@ fn update_snapshot(
         }
         problem
     })?;
+    if let Some(&answer) = session.confirmation.get() {
+        let _ = replacement.confirmation.set(answer);
+    }
     if let Some(sink) = lock(manager).events.clone() {
         replacement.set_events(sink);
     }
@@ -1761,7 +1791,8 @@ pub async fn native_tex_open(
         blocking(move || { let _worker = worker; old.terminate(); Ok(()) }).await?;
     } else { drop(worker); }
     let xe = xe_layout.unwrap_or(false);
-    if (xe || !snapshot.is_lineae_blank_page()) && !confirm_compilation(&app, language.as_deref(), xe).await
+    let explicit = xe || !snapshot.automatic_lua();
+    if explicit && !confirm_compilation(&app, language.as_deref(), xe).await
         .map_err(|e| error("trust_dialog", format!("Cannot show native TeX trust dialog: {e}")))? {
         return Ok(None);
     }
@@ -1774,6 +1805,7 @@ pub async fn native_tex_open(
     blocking(move || {
         let _worker = worker;
         let session = Session::create_engine_snapshot(snapshot, xe)?;
+        if explicit { let _ = session.confirmation.set(true); }
         let event_app = app;
         session.set_events(Arc::new(move |session_id, event| {
             let _ = event_app.emit("lineae-native-tex", json!({
@@ -1806,8 +1838,20 @@ pub async fn native_tex_open(
 }
 
 #[tauri::command]
-pub async fn native_tex_update(state: State<'_, NativeTexSessions>, session_id: String, source: String, files: Option<Vec<NativeTexFile>>, main_file: Option<String>, span_paths: Option<Vec<String>>) -> Result<NativeLayoutReply<NativeTexUpdate>, NativeTexError> {
+pub async fn native_tex_update(app: AppHandle, state: State<'_, NativeTexSessions>, session_id: String, source: String, files: Option<Vec<NativeTexFile>>, main_file: Option<String>, span_paths: Option<Vec<String>>, language: Option<String>) -> Result<NativeLayoutReply<NativeTexUpdate>, NativeTexError> {
     validate_source(&source)?;
+    let current = state.get(&session_id)?;
+    if current.needs_confirmation(&source, files.as_deref(), main_file.as_deref()) {
+        if current.confirmation.get().is_none() {
+            let answer = confirm_compilation(&app, language.as_deref(), false).await
+                .map_err(|e| error("trust_dialog", format!("Cannot show native TeX trust dialog: {e}")))?;
+            let _ = current.confirmation.set(answer);
+        }
+        if current.confirmation.get() != Some(&true) {
+            return Err(error("trust_declined", "Compilation requires project approval."));
+        }
+    }
+    // Recheck the session identity after any dialog, before staging this revision.
     let (session, worker) = state.worker(&session_id)?;
     let manager = state.0.clone();
     blocking(move || {
@@ -1943,7 +1987,12 @@ pub async fn native_tex_observe_formula(
     let (session, worker) = state.worker(&session_id)?;
     blocking(move || {
         let _worker = worker;
-        session.observe_formula(source_revision, &projection, files.unwrap_or_default())
+        let files = files.unwrap_or_default();
+        if session.needs_confirmation(&projection, None, None)
+            || files.iter().any(|file| session.needs_confirmation(&file.source, None, None)) {
+            return Err(error("trust_required", "Cannot run an unapproved formula observation."));
+        }
+        session.observe_formula(source_revision, &projection, files)
     }).await
 }
 
@@ -1988,6 +2037,26 @@ pub async fn native_tex_close(state: State<'_, NativeTexSessions>, session_id: S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn automatic_lua_rechecks_updates_without_granting_session_trust() {
+        let main = r"\input{chapter}";
+        let file = |text: &str| NativeTexFile { path: "chapter.tex".into(), bytes: text.as_bytes().to_vec() };
+        let snapshot = Snapshot::new(main, "main.tex".into(), vec![file("Text")]).unwrap();
+        assert!(snapshot.automatic_lua());
+        let session = Session::create_snapshot(snapshot).unwrap();
+        assert!(!session.needs_confirmation(main, None, None));
+        assert!(session.needs_confirmation(r"\directlua{}", None, None));
+        assert!(session.needs_confirmation(main, Some(&[file(r"\directlua{}")]), None));
+        assert!(session.needs_confirmation(main, Some(&[]), None));
+        assert!(session.confirmation.get().is_none());
+        session.confirmation.set(false).unwrap();
+        assert!(!session.needs_confirmation(main, Some(&[file("Edited")]), None));
+        assert!(session.needs_confirmation(r"\directlua{}", None, None));
+        let trusted = Session::create("Text").unwrap();
+        trusted.confirmation.set(true).unwrap();
+        assert!(!trusted.needs_confirmation(r"\directlua{}", None, None));
+    }
 
     #[test]
     fn xe_session_requires_a_complete_current_snapshot() {
