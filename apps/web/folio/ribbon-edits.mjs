@@ -201,7 +201,7 @@ export function tableAppearance(key,{m,t,transact,protectedText,focusPaper}){
     if(!op){
       const duplicate=key==='tableLabel'&&labelTaken(m,input.value);
       input.setCustomValidity(duplicate?t('This label is already in use.','此标签已被使用。'):
-        t('Check the value or edit this table in Source.','请检查输入或在源码中编辑此表格。'));
+        t('Check the table setting.','请检查表格设置。'));
       input.reportValidity();return;
     }
     dialog.close();transact(op);

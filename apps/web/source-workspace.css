@@ -1,3 +1,4 @@
+@import url('./assets/ui/source-code.css');
 /* Source workspace shares the document's theme and type scale. */
 .tex-workspace {
   width:min(100%,70rem); height:clamp(320px,calc(100dvh - var(--tex-toolbar-bottom,180px) - 42px),960px);
@@ -19,7 +20,6 @@
 .tex-actions .ui-icon {width:17px;height:17px}
 .tex-body {display:grid;grid-template-columns:minmax(0,1fr);flex:1;min-height:0}
 .tex-code,.tex-preview {min-width:0;min-height:0}
-.tex-code {display:flex;flex-direction:column}
 .tex-code-editor {flex:1;min-height:0}
 .document-status-problems :is([data-severity=error],[data-severity=build]) {color:var(--lineae-error)}
 .document-status-problems [data-severity=badbox] {color:var(--lineae-syntax-command)}
@@ -102,23 +102,6 @@ html .document-status button.tex-problems-toggle[aria-expanded=true] {
 .tex-code .tex-problem-range[data-severity=badbox] {text-decoration-color:var(--lineae-syntax-command)}
 .tex-code .tex-problem-range[data-severity=info] {text-decoration-color:var(--lineae-syntax-property)}
 .tex-code .tex-problem-range[data-severity=suggestion] {text-decoration-color:var(--lineae-suggestion)}
-.tex-code .cm-editor {height:100%;font-size:16px}
-.tex-code .cm-focused {outline:0}
-.tex-code .cm-scroller {overflow:auto;font:16px/1.7 "JetBrains Mono",SFMono-Regular,Consolas,monospace}
-.tex-code .cm-content {padding:18px 0;caret-color:var(--lineae-ink)}
-.tex-code .cm-line {padding-inline:20px}
-.tex-code .cm-gutters {background:var(--lineae-panel);color:var(--lineae-muted);border:none;padding-left:8px}
-.tex-code .cm-activeLine {background:color-mix(in srgb,var(--lineae-hover) 45%,transparent)}
-.tex-code .cm-activeLineGutter {background:var(--lineae-hover)}
-.tex-code .cm-cursor {border-left-color:var(--lineae-ink)}
-.tex-code .cm-editor .cm-selectionBackground,.tex-code .cm-editor.cm-focused .cm-selectionBackground {background:var(--lineae-selected)}
-.tex-code .cm-editor :is(.cm-searchMatch,.cm-selectionMatch) {background-color:var(--lineae-selection)}
-.tex-code .cm-editor .cm-searchMatch-selected {background-color:var(--lineae-brand);color:var(--lineae-on-brand)}
-.tex-code .cm-matchingBracket {outline:1px solid var(--lineae-selected-edge);border-radius:2px}
-.tex-code .cm-panels {background:var(--lineae-raised);color:inherit;border-color:var(--lineae-divider)}
-.tex-code .cm-search {font-size:12px;line-height:1.6;padding:7px 14px}
-.tex-code .cm-search input,.tex-code .cm-search button {max-width:100%;color:inherit;background:var(--lineae-field);border:1px solid var(--lineae-border);border-radius:5px}
-.tex-code .cm-search button:hover {background:var(--lineae-hover)}
 .tex-foot {min-height:30px;font-size:11px;color:var(--lineae-muted);border-top:1px solid var(--lineae-divider);font-variant-numeric:tabular-nums}
 .tex-format {margin-left:auto;white-space:nowrap}
 .tex-message {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -137,7 +120,6 @@ body:has(.tex-workspace.is-expanded) {overflow:hidden}
   .tex-workspace.is-expanded {inset:6px 6px 38px}
   main:has(.tex-workspace:not([hidden])) {padding-inline:8px}
   .tex-head,.tex-foot {padding-inline:12px}
-  .tex-code .cm-line {padding-inline:12px}
 }
 .tex-modes {display:inline-flex;flex:none;gap:2px;padding:1px;border-radius:7px;background:var(--lineae-control)}
 .document-status .tex-modes button {box-shadow:none;padding:2px 8px;font:inherit;color:inherit;border-radius:5px;background:transparent;transition:background .16s,box-shadow .16s}
@@ -157,17 +139,10 @@ body:has(.tex-workspace.is-expanded) {overflow:hidden}
 }
 body.native-tex-open .tex-workspace {right:min(44vw,720px)}
 body:has(.tex-workspace:not([hidden])) {overflow:hidden}
-.tex-code .cm-editor {font-size:var(--tex-font-size,16px)}
-.tex-code .cm-scroller {font-size:var(--tex-font-size,16px);overscroll-behavior:contain}
 .tex-actions .tex-zoom-label {width:46px;font-size:12px;font-variant-numeric:tabular-nums}
 .tex-workspace .tex-preview .document-page {pointer-events:auto;cursor:text}
 .tex-workspace .tex-preview {padding:18px;scrollbar-gutter:stable}
 .tex-actions button:focus-visible {outline:2px solid var(--lineae-focus);outline-offset:2px}
-.tex-code .cm-tooltip {border:1px solid var(--lineae-divider);border-radius:8px;background:var(--lineae-raised);color:inherit;box-shadow:0 8px 24px var(--lineae-shadow-soft)}
-.tex-code .cm-tooltip-autocomplete ul li[aria-selected] {background:var(--lineae-selected);color:var(--lineae-on-selected)}
-.tex-code .cm-completionDetail {color:var(--lineae-muted);font-size:.85em}
-.tex-code .cm-foldPlaceholder {background:var(--lineae-hover);border-color:var(--lineae-divider);color:var(--lineae-muted)}
-.tex-code .cm-snippetField {background:var(--lineae-hover)}
 .ribbon [data-source-unavailable] {opacity:.35;cursor:not-allowed}
 .tex-rich-actions {display:flex;align-items:center;gap:6px;position:sticky;top:0;z-index:2;padding:4px 6px;margin-bottom:12px;border-radius:8px;background:var(--lineae-raised);color:var(--lineae-muted);font:12px/1.5 system-ui,sans-serif}
 .tex-rich-title {margin-right:auto}

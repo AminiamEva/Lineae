@@ -123,7 +123,7 @@ try{
   await key('End');await key('Enter');await type('1. The first term');
   await key('Enter');await type('second term');await key('Tab');
   await key('Shift+Tab');await key('Enter');await key('Enter');
-  await type('Estimate #\\sum');await key('Enter');await type('_i^n');await key('Tab');await type('x');
+  await type('Estimate $\\sum');await key('Enter');await type('_i^n');await key('Tab');await type('x');
   await key('Enter');
   const saved=await source();
   assert.match(saved,/\\sum/);

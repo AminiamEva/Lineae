@@ -126,8 +126,11 @@ export async function pdfViews(frame,dimensions,current,signal,inspect,previous,
   const abort=()=>{paint?.cancel();};
   signal.addEventListener('abort',abort);
   try{
-    if(!current())return;
+    // Even if another revision won during the dynamic import, observe
+    // the loading promise before destroying its worker. PDF.js rejects
+    // that promise on shutdown, independently of destroy()'s promise.
     const doc=await task.promise;
+    if(!current())return;
     if(!doc.numPages)throw Error('PDF contains no pages');
     const views=[];
     let mapped=registered&&frame.pages.size===doc.numPages&&frame.layout.pages_total===doc.numPages;

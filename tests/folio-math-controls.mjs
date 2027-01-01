@@ -7,10 +7,12 @@ export async function mathControls(page,surface,native){
   const read=()=>surface.locator('#source .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
   const ready=async()=>{
     if(!native)return;
-    await frame.waitForFunction(()=>/^(LuaLaTeX|.*error)$/.test(document.querySelector('#typesetter').textContent),
+    await frame.waitForFunction(()=>/^(LuaLaTeX|Local layout|.*error)$/.test(document.querySelector('#typesetter').textContent),
       null,{timeout:60000});
     const status=surface.locator('#typesetter');
-    assert.equal(await status.textContent(),'LuaLaTeX',await status.getAttribute('title'));
+    const label=await status.textContent();
+    if(process.argv.includes('--missing-type1')&&label==='Local layout')return;
+    assert.equal(label,'LuaLaTeX',await status.getAttribute('title'));
   };
   const click=async action=>{
     const selector='[data-source-action='+JSON.stringify(action)+']';
@@ -45,11 +47,8 @@ export async function mathControls(page,surface,native){
   if(native&&process.argv.includes('--missing-type1')){
     // An unregistered export is useful for viewing but owns no edit map.
     const input=surface.locator('#input');
-    assert.ok(await input.isDisabled());
-    await k.type('ignored');
-    assert.equal(await read(),after);
-    await page.locator('#folio-typeset').click();
-    await frame.waitForFunction(()=>document.querySelector('#typesetter').textContent==='Draft');
+    assert.equal(await page.locator('#folio-typeset').count(),0);
+    assert.equal(await surface.locator('#typesetter').textContent(),'Local layout');
     assert.ok(await input.isEnabled());
     await input.focus();await k.press('End');await k.type(' revised');
     const saved=await read();

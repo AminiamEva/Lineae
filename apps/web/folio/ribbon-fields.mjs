@@ -121,7 +121,7 @@ export function editRibbonField(key,at,{m,t,transact,focusPaper,protectedText}){
       const label=key==='equationLabel'||key==='headingLabel';
       error.textContent=label&&labelTaken(m,input.value)?t('This label is already in use.','此标签已被使用。'):
         label?t('Enter one key without spaces.','请输入一个不含空格的键。'):
-        t('Use plain text or edit in Source.','请使用纯文本，或在源码中编辑。');
+        t('Use plain text for this field.','此字段仅支持纯文本。');
       error.hidden=false;return;
     }
     dialog.close();transact(op);

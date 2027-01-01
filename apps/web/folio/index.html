@@ -7,6 +7,7 @@
 <link rel="icon" href="../assets/brand/lineae-icon.svg">
 <link rel="stylesheet" href="../assets/brand/theme.css">
 <link rel="stylesheet" href="./fonts.css">
+<link rel="stylesheet" href="../assets/ui/source-code.css">
 <link rel="stylesheet" href="./folio.css">
 <link rel="stylesheet" href="./formula.css">
 <link rel="stylesheet" href="./xe-table-tools.css">
@@ -24,6 +25,11 @@
 </header>
 <div id="bar"><div id="tools" role="toolbar" aria-label="Editing"></div></div>
 <main>
+  <aside class="tex-code">
+    <div id="codehead"><span id="tex">LaTeX</span><span id="location"></span><div id="codebuttons"></div></div>
+    <div id="source"></div>
+  </aside>
+  <div id="divider" role="separator" aria-orientation="vertical" tabindex="0"></div>
   <section id="paper" aria-label="Document">
     <div id="space"><div id="stack">
       <div id="sheets"></div><div id="math"></div>
@@ -33,11 +39,6 @@
       <div id="drop"></div><button id="handle" aria-label="Resize image"></button>
     </div></div>
   </section>
-  <div id="divider" role="separator" aria-orientation="vertical" tabindex="0"></div>
-  <aside>
-    <div id="codehead"><span id="tex">LaTeX</span><span id="location"></span><div id="codebuttons"></div></div>
-    <div id="source"></div>
-  </aside>
 </main>
 <footer>
   <span id="pages"></span><button id="typesetter" disabled>Draft</button><button id="pdf" hidden disabled>PDF</button><button id="range" aria-pressed="false"></button>

@@ -38,9 +38,9 @@ export async function homeFlow(page,surface,native){
   assert.match(await value(),/\\noindent Alpha/);
   await press('Control+z');assert.equal(await value(),original);
   await press('Control+Alt+1');
-  assert.match(await value(),/\\section\*\{Alpha\}/);
-  await press('Control+e');await press('t');
   assert.match(await value(),/\\section\{Alpha\}/);
+  await press('Control+e');await press('t');
+  assert.match(await value(),/\\section\*\{Alpha\}/);
   await press('Control+z');await press('Control+z');assert.equal(await value(),original);
   await settle();
   await press('Shift+Home');
@@ -167,7 +167,7 @@ export async function homeFlow(page,surface,native){
 
   await press('Control+z');await settle();
   await press('Control+End');await press('Enter');
-  await k.type('Mixed');await press('#');await k.type('x+1');
+  await k.type('Mixed');await press('$');await k.type('x+1');
   await press('Control+Shift+j');await k.type('end');await settle();
   const mixed=await value();
   assert.ok(mixed.includes('Mixed$x+1$end'));

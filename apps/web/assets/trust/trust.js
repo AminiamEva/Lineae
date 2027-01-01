@@ -31,7 +31,7 @@ const approve = document.querySelector('#approve');
 [document.querySelector('h1 span').textContent, document.querySelector('p').textContent,
   cancel.textContent, approve.textContent] = messages[locale];
 if (/Win/.test(navigator.platform)) cancel.before(approve);
-cancel.focus();
+document.querySelector('h1').focus({preventScroll:true});
 cancel.onclick = () => { document.title = 'Lineae:cancel'; };
 approve.onclick = event => {
   if (event.isTrusted) document.title = 'Lineae:approve';

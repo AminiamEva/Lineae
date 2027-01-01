@@ -253,7 +253,7 @@ export function editFurniture({m,t,transact,focusPaper,protectedText}){
       [key,input.type==='checkbox'?input.checked:input.value.trim()]));
     const op=draft.apply({...draft.values,...values});
     if(!op){
-      error.textContent=t('Use plain text or edit the page style in Source.','请使用纯文本，或在源码中编辑页面样式。');
+      error.textContent=t('Use plain text for this field.','此字段仅支持纯文本。');
       error.hidden=false;return;
     }
     dialog.close();

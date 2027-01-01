@@ -1,4 +1,5 @@
 import {xeEntryProbe} from './xe-source.mjs';
+import {cjkFallback} from './cjk-fallback.mjs';
 import {projectFiles,sameAssets,snapshotAssets,pdfBytes} from './native-session.mjs';
 
 const failure=(code,message)=>Object.assign(new Error(message),{code});
@@ -53,7 +54,7 @@ export function createXeSession(options={}){
   // behind a full PDF job, and never let XDV become the export snapshot.
   let resident,queued,overLimit=false;
   function requestPage(job){
-    if(chapter||!options.xeLive||overLimit||!id||job.mainFile!==entry||job.assets.size||job.requested||
+    if(chapter||job.fallback||!options.xeLive||overLimit||!id||job.mainFile!==entry||job.assets.size||job.requested||
        job.source.length>96*1024||!job.source.isWellFormed()||cache.has(job.source))return;
     job.requested=true;
     queued=job;
@@ -172,13 +173,15 @@ export function createXeSession(options={}){
 
     // A genuinely empty document can have no shipout. Its temporary blank
     // sheet must never become the authored source or feed dependency lookup.
-    const clean=chapter?.source??blankSource?.(source,job.doc)??source;
+    const {fallback}=job;
+    const stageFonts=text=>text&&fallback?fallback.stage(text):text;
+    const clean=chapter?.source??stageFonts(blankSource?.(source,job.doc)??source);
     let pair=cache.get(source);
     await stage(clean,mainFile,files);
     if(!live(job))return;
     requestPage(job);
     if(!pair){
-      const projected=chapter&&!entryProbe?null:projectSource?.(source,job.doc,!!chapter);
+      const projected=chapter&&!entryProbe?null:stageFonts(projectSource?.(source,job.doc,!!chapter));
       const probe=projected!==(chapter?source:clean)?projected:null;
       const result=await render(probe);
       if(!live(job))return;
@@ -231,7 +234,8 @@ export function createXeSession(options={}){
        sameAssets(snapshot,wanted.assets))return wanted.promise;
     wanted?.finish(null);
     current=null;output=null;
-    const job={source,doc,revision,mainFile,path,entrySource:chapter?.source??source,assets:snapshot};
+    const job={source,doc,revision,mainFile,path,entrySource:chapter?.source??source,assets:snapshot,
+      fallback:!chapter&&cjkFallback(source,true)};
     job.promise=new Promise(resolve=>{job.finish=resolve;});
     wanted=job;
     requestPage(job);

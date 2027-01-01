@@ -34,7 +34,8 @@ const navigation='\\documentclass{article}\n\\begin{document}\n'+[
 const daily='\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n'+
   'Before $x$ middle $y$ last.\\par\n\\[\\begin{pmatrix}a&b% one\r\n\\\\[1pt]c&d\\\\[2pt]e&f% three\r\n'+
   '\\end{pmatrix}\\]\nAfter $z$ words.\n\\end{document}';
-const {page,close}=await launchFolio({inspect:true,headless:true,trust:args=>[sample,source,fractions,lines,split,navigation,daily].includes(args.source)});
+const blank='\\documentclass{article}\n\\begin{document}\nStart.\n\n\\strut{}\n\nEnd.\n\\end{document}';
+const {page,close}=await launchFolio({inspect:true,headless:true,trust:args=>[sample,source,fractions,lines,split,navigation,daily,blank].includes(args.source)});
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 const current=()=>page.evaluate(()=>folio.model.source);
@@ -90,7 +91,7 @@ async function begin(keys){
   await type(keys);
   assert.equal(await field.count(),1);
   assert.equal(await value(),'');
-  assert.equal(await field.evaluate(f=>f.hasAttribute('data-display')),keys==='##');
+  assert.equal(await field.evaluate(f=>f.hasAttribute('data-display')),keys==='$$');
   await field.evaluate(f=>{
     const observed=[];
     window.monitor={field:f,observed};
@@ -193,7 +194,7 @@ try{
 
   // A native zero-width math list normally has no drawable content. Input
   // must survive its full layout, including a subsequent resize notification.
-  await begin('#');
+  await begin('$');
   await press('\\');await type('fr');
   const menu=page.locator('.folio-math-menu');
   assert.equal(await menu.locator('[aria-selected=true]').getAttribute('data-command'),'frac');
@@ -206,7 +207,7 @@ try{
   assert.equal(await current(),fraction);
   console.log('Converged empty inline, fraction completion and source commit');
 
-  await begin('##');
+  await begin('$$');
   await press('\\');await type('pmat');
   await menu.locator('[data-command=pmatrix]').click();
   await slots(4);
@@ -255,7 +256,7 @@ try{
   await press('Control+Shift+j');await ready();
   assert.equal(await current(),afterMatrix.replaceAll('{pmatrix}','{bmatrix}'));
   await press('Control+z');await ready();assert.equal(await current(),afterMatrix);
-  console.log('Consecutive hashes, display matrix, four aligned slots and navigation');
+  console.log('Consecutive dollars, display matrix, four aligned slots and navigation');
 
   await hit('$x+1$');
   const first=await aligned();
@@ -282,7 +283,7 @@ try{
   // Escape cancels the current field draft. The preceding insertion is
   // a document transaction and Ctrl+Z undoes it independently.
   await hit('here');await page.evaluate(()=>{window.mathFrames=[];});
-  await press('#');await type('b');await press('Escape');
+  await press('$');await type('b');await press('Escape');
   await visibleDraft();
   assert.equal(await current(),authored.replace('here',()=>'$ $here'));
   await page.waitForFunction(()=>mathFrames.includes('Converged'),null,{timeout:30000});
@@ -390,4 +391,23 @@ try{
   assert.equal(await current(),expected);
   await ready();assert.equal(await current(),expected);
   console.log('Matrix row spacing, rapid annotated paste, field changes and adjacent prose');
+
+  // TeX may omit empty math entirely. The live field still owns the
+  // exact object, and undo must select that object, not a hidden body.
+  for(const [keys,body] of [['Control+m','$ $'],['Control+Shift+m','\\[\\]']]){
+    await openLines(blank);
+    const pos=blank.indexOf('\\strut{}');
+    await page.evaluate(at=>folio.select({anchor:at,head:at}),pos);
+    await press(keys);await type('x');await press('Backspace');
+    assert.equal(await value(),'');
+    await press('Backspace');assert.equal(await current(),blank);
+    await type('a');assert.equal(await current(),blank.replace('\\strut{}','a'));
+    await press('Control+z');await ready();assert.equal(await current(),blank);
+    await press('Control+z');
+    assert.equal(await current(),blank.replace('\\strut{}',()=>body));
+    assert.deepEqual(await page.evaluate(()=>folio.model.selection),{anchor:pos,head:pos+body.length});
+    await press('Delete');assert.equal(await current(),blank);
+    await ready();
+  }
+  console.log('Empty inline and display deletion, continued typing, whole-object undo and deletion');
 }finally{await close();}

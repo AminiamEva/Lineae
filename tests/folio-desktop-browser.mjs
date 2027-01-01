@@ -5,6 +5,7 @@ import {once} from 'node:events';
 import {chromium} from 'playwright';
 import {nativeHostInvoke} from '../apps/web/folio/native-session.mjs';
 import {startRtex} from '../scripts/folio-rtex-host.mjs';
+import {createXeHost} from '../scripts/folio-xe-host.mjs';
 
 // Test the packaged UI boundary with controlled, local example text only.
 // This emulates IPC. With --native, layout, fonts and edits use real rtex.
@@ -47,7 +48,7 @@ async function continuousInput(page,surface){
         assert.ok(count>0&&reads<count*30,'unchanged formulas remeasured on every key');
       }
       if(j===55){
-        await k.press('#');
+        await k.press('$');
         if(i%4===0){
           await k.type('\\frac');await k.press('Enter');await k.type('1');await k.press('Tab');await k.type('2');
           expected+='$\\frac12$';
@@ -77,7 +78,7 @@ async function continuousInput(page,surface){
   await k.press('Control+a');
 }
 const server=spawn(process.execPath,['scripts/serve.mjs','apps/web','0'],{windowsHide:true,stdio:['ignore','pipe','inherit']});
-let browser,host,dispatch;
+let browser,host,dispatch,xeHost,xeSource;
 try{
   const url=(await once(server.stdout,'data'))[0].toString().match(/http:\/\/127\.0\.0\.1:\d+\//)[0];
   browser=await chromium.launch({headless:true});
@@ -87,6 +88,13 @@ try{
   let opened=false,firstSource;
   page.on('pageerror',e=>{errors.push(String(e));console.error(e);});
   await page.exposeFunction('nativeInvoke',async(cmd,args)=>{
+    if(args?.xeLayout===true||args?.sessionId?.startsWith('xe-')){
+      if(!native)return null;
+      if(cmd==='native_tex_xe_page')return null;
+      xeHost??=createXeHost({trust:job=>job.source===xeSource});
+      const result=await xeHost.invoke(cmd,args);
+      return result instanceof Uint8Array?{base64:Buffer.from(result).toString('base64')}:result;
+    }
     if(cmd==='native_tex_open'){
       assert.equal(args.windowOwner,'example');
       assert.equal(args.xeLayout,false);
@@ -176,6 +184,8 @@ try{
   assert.equal(await toggle.textContent(),'XeLaTeX');
   await toggle.click();
   await page.locator('#native-tex-toggle[data-engine=lua]').waitFor();
+  const sourceWorkspace=process.argv.includes('--source-workspace')&&await import('./folio-source-workspace-flow.mjs');
+  const expectedWorkspace=sourceWorkspace&&await sourceWorkspace.measureOriginal(page);
   await button.click();
   const surface=page.frameLocator('#folio-workspace');
   const input=surface.locator('#input');
@@ -198,7 +208,10 @@ try{
   assert.ok(await width()>before,'parent zoom changes the paper');
   await input.focus();
   if(native&&process.argv.includes('--long'))await continuousInput(page,surface);
-  if(plot){
+  if(sourceWorkspace){
+    await sourceWorkspace.exerciseBeta(page,surface,expectedWorkspace,native);
+    assert.deepEqual(errors,[]);
+  }else if(plot){
     const {imageRibbon}=await import('./folio-image-ribbon.mjs');
     await imageRibbon(page,surface,plot);
     assert.deepEqual(errors,[]);
@@ -279,7 +292,7 @@ try{
     await settings.locator('#settings-close').click();
     await input.focus();
     const paired=async()=>{
-      await page.keyboard.press('#');
+      await page.keyboard.press('$');
       await page.keyboard.type('(a)');
       await page.keyboard.press('Control+Shift+j');
       return source();
@@ -429,10 +442,8 @@ try{
   }
   await page.frame({url:/\/folio\/index\.html/}).waitForFunction(
     label=>document.querySelector('#typesetter').textContent===label,native?'LuaLaTeX':'Draft',{timeout:65000});
-  const typeset=page.locator('#folio-typeset');
-  assert.equal(await typeset.innerText(),'');
-  assert.equal(await typeset.getAttribute('aria-pressed'),String(native));
-  assert.match(await typeset.getAttribute('aria-label'),native?/LuaLaTeX/:/Draft/);
+  assert.equal(await page.locator('#folio-typeset').count(),0);
+  assert.ok(await surface.locator('#grip').isHidden());
   await engineOrder();
   assert.ok(opened);
   assert.equal(firstSource,readFileSync(new URL('../apps/desktop/src-tauri/src/default-writing-paper.tex',import.meta.url),'utf8'));
@@ -452,7 +463,7 @@ try{
       await pdf.evaluate(el=>el.click());
       if(key==='x')await page.keyboard.press('y');
       await page.evaluate(()=>window.resumeUpdate());
-      await page.waitForFunction(()=>document.querySelector('#folio-typeset').getAttribute('aria-label').includes('LuaLaTeX'));
+      await page.frame({url:/\/folio\/index\.html/}).waitForFunction(()=>document.querySelector('#typesetter').textContent==='LuaLaTeX');
       if(key==='x')assert.deepEqual(await page.evaluate(()=>window.exports??[]),[]);
     }
     await page.waitForFunction(()=>window.exports?.length);
@@ -494,8 +505,25 @@ try{
   await page.keyboard.type('2');
   await page.keyboard.press('Enter');
   assert.match(await value(),/\$\\frac32\$\s*&/);
+  xeSource=await value();
+  await page.evaluate(()=>{
+    window.framesShown=[];
+    const sample=()=>{
+      const frame=document.querySelector('#folio-workspace');
+      framesShown.push(!!frame?.contentDocument?.querySelector('#sheets canvas')?.width);
+      window.sampleFrame=requestAnimationFrame(sample);
+    };
+    sample();
+  });
   await toggle.click();
+  if(native)await page.locator('#native-tex-toggle[data-engine=xe]').waitFor({timeout:90000});
+  else await page.waitForFunction(()=>!document.querySelector('#folio-staging'));
+  assert.equal(await button.getAttribute('aria-checked'),'true');
+  assert.equal(await value(),xeSource);
+  assert.ok(await page.evaluate(()=>{cancelAnimationFrame(window.sampleFrame);return framesShown.every(Boolean);}));
+  await button.click();
   await page.locator('#folio-workspace').waitFor({state:'detached'});
+  if(!native)await toggle.click();
   assert.equal(await toggle.textContent(),'XeLaTeX');
   await page.evaluate(()=>{window.declineLua=true;});
   await toggle.click();
@@ -508,6 +536,7 @@ try{
   }
 }finally{
   await browser?.close();
+  await xeHost?.close();
   await host?.close();
   server.kill();
 }

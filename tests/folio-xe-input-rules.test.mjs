@@ -78,14 +78,14 @@ test('Heading start inserts a blank before the existing title and Backspace reve
   const title=m.source;
   m.selection=caret(m.source.indexOf('Title'));
   edit(m,split(m));
-  assert.ok(m.source.includes('\\strut{}\n\n\\section*{Title}'));
+  assert.ok(m.source.includes('\\strut{}\n\n\\section{Title}'));
   assert.equal(m.selection.head,m.source.indexOf('Title'));
   edit(m,remove(m,layout(m),true));assert.equal(m.source,title);
   m.selection=caret(m.doc.blocks[0].bodyTo);
   edit(m,split(m));
   edit(m,remove(m,layout(m),true));assert.equal(m.source,title);
   type(m,'!');
-  assert.ok(m.source.includes('\\section*{Title!}'));
+  assert.ok(m.source.includes('\\section{Title!}'));
 });
 
 test('A split or join keeps the long title, short title and external label in their original roles',()=>{
@@ -138,13 +138,13 @@ test('Heading shortcut toggles only its own level; hard breaks preserve the head
   for(const kind of ['section','subsection','subsubsection']){
     const before=m.source;
     edit(m,blockStyle(m,kind,true));
-    assert.ok(m.source.includes('\\'+kind+'*{Title}'));
+    assert.ok(m.source.includes('\\'+kind+'{Title}'));
     edit(m,blockStyle(m,kind,true));
     assert.equal(m.source,before);
   }
   edit(m,blockStyle(m,'section',true));
   edit(m,split(m,true));
-  assert.ok(m.source.includes('\\section*{Ti\\\\tle}'));
+  assert.ok(m.source.includes('\\section{Ti\\\\tle}'));
 });
 
 test('A live interior heading label cannot be moved into prose or detached by a shortcut',()=>{

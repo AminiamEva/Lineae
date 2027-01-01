@@ -362,6 +362,7 @@ try{
   await page.keyboard.type('x');
   assert.equal(await current(),mixed,'Typing after an unmapped click must not write to the old paragraph');
   await hit('Tail here.');
+  await page.evaluate(()=>folio.action('split'));
   await page.evaluate(()=>folio.cm.focus());
   assert.equal(await page.evaluate(()=>folio.cm.hasFocus),true);
   await page.mouse.click(...await hidden());
@@ -373,10 +374,29 @@ try{
     const {from,to}=folio.cm.state.selection.main;
     return folio.cm.state.sliceDoc(from,to);
   }),'\\mbox{Unmapped}');
+  assert.equal(await page.evaluate(()=>document.body.dataset.view),'split');
+  await page.evaluate(()=>folio.action('paper'));
+  await ready();
+  await page.mouse.dblclick(...await point(mixed.indexOf('\\mbox{Island}')));
+  const local=page.locator('#stack .source-fragment .cm-content');
+  await local.waitFor({timeout:3000});
+  assert.equal(await local.evaluate(el=>el.cmView.view.state.doc.toString()),'\\mbox{Island}');
+  await press('Escape');
+  assert.equal(await local.count(),0);
+  await page.mouse.dblclick(...await hidden());
+  await local.waitFor({timeout:3000});
+  assert.equal(await page.evaluate(()=>document.body.dataset.view),'paper');
+  assert.deepEqual(await local.evaluate(el=>[el===document.activeElement,el.cmView.view.state.doc.toString()]),[true,'\\mbox{Unmapped}']);
+  await press('End');await press('ArrowLeft');await page.keyboard.type('X');
+  assert.equal(await current(),mixed.replace('Unmapped','UnmappedX'));
+  await press('Control+z');assert.equal(await current(),mixed);
+  await press('Control+y');assert.equal(await current(),mixed.replace('Unmapped','UnmappedX'));
+  await press('Control+z');assert.equal(await current(),mixed);
   assert.deepEqual(await page.evaluate(()=>rawLabels),[],'even structural edits must not paint opaque source');
   assert.deepEqual(errors,[]);
   console.log('Unmapped native ink disarms old input and opens only the corresponding source');
   await page.evaluate(source=>folio.open({name:'nested.tex',source,assets:new Map()}),wrappers);
+  assert.equal(await local.count(),0);
   await page.evaluate(()=>folio.action('paper'));
   await ready();
   for(const phrase of ['需要编辑','Another','Inside nested','Final prose','自定义定理','A second','定理的结尾',

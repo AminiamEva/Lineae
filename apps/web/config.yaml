@@ -10,6 +10,7 @@ interface:
   startPageLayout: auto
   startPageMotion: true
   hidePageMargins: false
+  linkedWordOutlines: false
   documentScrollbarWidth: 10
   toolbarAutoHide: false
   sourceToolbarAutoHide: true

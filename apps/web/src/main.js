@@ -2569,7 +2569,7 @@ const sourceWriteback=new Plugin({
     }
     if(sourceView.hidden&&!documentAuthored&&!transaction.getMeta('standaloneParagraph')&&
        !transaction.getMeta('nativeProjectDraft')&&!isHistoryTransaction(transaction)&&removesSourceAtom(transaction))
-      return refuseStandaloneWriteback(t('选区包含只读命令，请在源码中编辑。','Selection includes a read-only command. Edit it in Source.'));
+      return refuseStandaloneWriteback(t('选区包含只读命令，未删除任何内容。','The selection contains a read-only command. Nothing was deleted.'));
     if(projectDocument.composition){
       const project=projectExplorer.model;
       const verified=transaction.getMeta('nativeProjectDraft');
@@ -2630,7 +2630,7 @@ const sourceWriteback=new Plugin({
     const prepared=prepareSourceTransaction(base,after,{
       transaction,fragment:projectFileKind==='tex',paragraph:index,snapshot,
     });
-    if(!prepared)return refuseStandaloneWriteback(t('此操作涉及受保护的源码，请在源码中修改。','This change affects protected TeX. Edit it in Source.'));
+    if(!prepared)return refuseStandaloneWriteback(t('无法确定修改范围，已保留原文。','The edit range is ambiguous. The original text was kept.'));
     // Authoring a new wrapper can require a package. Resolve only the
     // changed content, without regenerating the document or its title.
     if(standalone && transaction.getMeta('lineae-insert-image')){
@@ -5528,7 +5528,7 @@ window.addEventListener('blur', () => { controlKeyHeld = false; });
 
 // Listening on the window keeps document zoom in charge outside the paper.
 window.addEventListener('wheel', event => {
-  if (event.defaultPrevented || !event.ctrlKey || !config.value.interface.zoomOnCtrlWheel) return;
+  if (event.defaultPrevented || !(event.ctrlKey || event.metaKey && /Mac/.test(navigator.platform)) || !config.value.interface.zoomOnCtrlWheel) return;
   event.preventDefault();
   const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
   const smallPixelDelta = event.deltaMode === 0 && Math.abs(event.deltaY) < 50;
@@ -8381,7 +8381,10 @@ function applyWorkspaceAppearance(){
   root.style.setProperty('--document-scrollbar-width',ui.documentScrollbarWidth+'px');
   typesetPagination?.setCompactPageSpace(ui.hidePageMargins);
   nativeTexPreview?.setCompactPageSpace?.(ui.hidePageMargins);
-  if(desktopFolio?.active)desktopFolio.command('hidePageMargins',ui.hidePageMargins);
+  if(desktopFolio?.active){
+    desktopFolio.command('hidePageMargins',ui.hidePageMargins);
+    desktopFolio.command('linked',ui.linkedWordOutlines);
+  }
 }
 document.addEventListener('lineae-page-space-change',event=>{
   config.updateInterface({hidePageMargins:event.detail});
@@ -9799,6 +9802,7 @@ if(desktopEngineToggle()){
         getBindings:()=>config.bindings,getEditing:()=>config.value.editing,typedLigature,
         hidePageMargins:config.value.interface.hidePageMargins,
         setPageMarginsHidden:detail=>document.dispatchEvent(new CustomEvent('lineae-page-space-change',{detail})),
+        linkedWordOutlines:config.value.interface.linkedWordOutlines,
         continuedTables:config.value.interface.continuedTables,
         installCodeInput(input,language,cancel){
           installCodeInput(input,language,cancel,config.value.editing.codeBlockAssistance);
@@ -9838,7 +9842,14 @@ if(desktopEngineToggle()){
             if(ok&&current())return projectPresentation?.exitFile();
           }).catch(reportFileError);
         },
-        zoom:documentZoom,marks:config.value.interface.formattingMarks};
+        zoom:documentZoom,splitZoom,zoomOnCtrlWheel:config.value.interface.zoomOnCtrlWheel,
+        sourceFontSize:config.value.interface.sourceFontSize,
+        onSourceFontChange(value){
+          if(current()&&config.value.interface.sourceFontSize!==value){
+            config.updateInterface({sourceFontSize:value});
+            sourceView.configure();
+          }
+        },marks:config.value.interface.formattingMarks};
       // Resolve standalone resources with the same engine as the paper.
       if(!project)return {...data,path:'main.tex',assets:new Map(projectAssets()),bom:standaloneHadBom,
         attachedSnapshot:(text,assets)=>nativeAttachedSnapshot(engine==='xe'||assets.size?text:defaultPaperFor(text),

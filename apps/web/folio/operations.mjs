@@ -383,9 +383,55 @@ export function textChange(m,layout,text,marks=[],formatted){
       op.next=caret(op.next.head+Math.min(last.part.bodyTo,skipTrivia(s,b))-b);
       return leadingBreak(op,s,b,last.part.bodyTo);
     }
-    return;
+    return replaceAcrossBlocks(m,layout,part,last.part,a,b,insert);
   }
   return replaceCells(m,block,part,cellsOf(layout,part),a,b,insert);
+}
+
+// The first paragraph owns the joined line. Close its active styles, then
+// reopen only the styles of the surviving suffix. Never consume invisible
+// material, including a later heading's label or short title.
+function replaceAcrossBlocks(m,layout,first,last,a,b,insert,enter=false){
+  const {source:s,doc:{blocks}}=m;
+  const i=blocks.indexOf(first),j=blocks.indexOf(last);
+  if(i<0||j<=i||!layout?.lines||layout.inputOnly||layout.doc&&layout.doc!==m.doc)return;
+  const left=splitPoint(first,a),right=splitPoint(last,b);
+  if(!left||!right)return;
+  const cells=new Map();
+  for(const line of layout.lines){
+    if(!cells.has(line.part))cells.set(line.part,[]);
+    cells.get(line.part).push(...line.cells);
+  }
+  const firstEnd=first.type==='heading'?headingEnd(s,first):first.to;
+  for(let k=i;k<=j;k++){
+    const p=blocks[k];
+    if(k===i+1&&p.to===firstEnd&&k<j)continue;
+    if(!['paragraph','heading'].includes(p.type)||!p.runs||p.wrapper||p.argument||p.paragraphAttrs||
+        p.container!==first.container||k>i&&(p.indentation||!paragraphGapOnly.test(s.slice(k===i+1?firstEnd:blocks[k-1].to,p.from))))return;
+    if(k>i&&p.type==='heading'){
+      const h=headingAt(s,p.from,p.level===5?'subparagraph':'paragraph');
+      if(!h||h.label!=null||h.short!=null)return;
+    }
+    if(!coversRuns(p,cells.get(p)??[],a,b)||p.runs.some(r=>protectedRun(s,r,a,b)))return;
+  }
+  const from=left.at,end=right.at;
+  const suffix=s.slice(last.emptyTo??end,last.bodyTo);
+  const close=closing(s,left.scopes),open=right.scopes.map(t=>opening(s,t)).join('');
+  const tail=s.slice(first.emptyTo??first.bodyTo,firstEnd);
+  const selected=s.slice(from,first.bodyTo)+s.slice(firstEnd,end);
+  if(comment(selected)||hasLabel(selected))return;
+  if(enter){
+    const prefix=(from===first.bodyFrom?empty:close)+tail+m.eol.repeat(2);
+    const padding=open?0:Math.min(skipTrivia(s,end),last.bodyTo)-end;
+    return patch(from,last.to,prefix+(open+suffix||empty),from+prefix.length+padding);
+  }
+  if(first.type==='heading'&&/[\r\n]/.test(insert+suffix))return;
+  const guard=controlPrefix(s,first,from,insert||close||open||suffix);
+  if(guard===undefined)return;
+  const content=guard+insert;
+  const value=content+close+open+suffix;
+  const body=!value&&from===first.bodyFrom?empty:value;
+  return patch(from,last.to,body+tail,from+typedLength(content));
 }
 
 // At the first or last visible character, split outside the surrounding
@@ -420,11 +466,12 @@ function headingEnd(s,p){
 
 // A generated paragraph after a heading or list is a real edit boundary.
 // Joining a heading keeps any short title and label with the same heading.
+const paragraphGapOnly=/^\s*(?:\\par\b\s*)*$/;
 function joinHeading(m,title,right){
   if(right?.type!=='paragraph'||right.wrapper||right.paragraphAttrs||right.argument||
       right.container!==title.container||right.indentation)return;
   const s=m.source,end=headingEnd(s,title);
-  if(s.slice(end,right.from).trim()||hasLabel(s.slice(right.from,right.to))||comment(s.slice(right.from,right.to)))return;
+  if(!paragraphGapOnly.test(s.slice(end,right.from))||hasLabel(s.slice(right.from,right.to))||comment(s.slice(right.from,right.to)))return;
   if(right.emptyTo)return patch(end,right.to,'',title.bodyTo);
   if(right.runs.some(r=>r.type!=='text'&&r.type!=='math'||r.text==='\n'||r.display))return;
   const body=s.slice(right.bodyFrom,right.bodyTo);
@@ -434,7 +481,26 @@ function joinHeading(m,title,right){
   return patch(title.bodyTo,right.to,guard+body+suffix,title.bodyTo+guard.length);
 }
 
-export function split(m,hard=false){
+function joinBeforeHeading(m,left,title){
+  const s=m.source;
+  if(left.wrapper||left.paragraphAttrs||left.argument||left.container!==title.container||
+      !paragraphGapOnly.test(s.slice(left.to,title.from)))return;
+  if(left.emptyTo){
+    if(left.indentation)return;
+    return patch(left.from,title.from,'',left.from+title.bodyFrom-title.from);
+  }
+  // The left paragraph survives. Never orphan a short title or a label
+  // by removing the command that owns it.
+  const h=headingAt(s,title.from,title.level===5?'subparagraph':'paragraph');
+  if(!h||h.short!=null||h.label!=null||hasLabel(h.title)||comment(s.slice(title.from,title.to)))return;
+  const text=title.emptyTo?'':h.title;
+  const guard=controlPrefix(s,left,left.bodyTo,text);
+  if(guard===undefined)return;
+  const {tail}=asParagraphs(m,title,'');
+  return patch(left.bodyTo,title.to,guard+text+tail,left.bodyTo+guard.length);
+}
+
+export function split(m,hard=false,layout){
   if(m.selection.grid)return;
   const [a,b]=bounds(m.selection),s=m.source,nl=m.eol,gap=nl+nl;
   if(!m.xe&&!hard&&a<b&&a===m.doc.from&&b===m.doc.to){
@@ -453,6 +519,12 @@ export function split(m,hard=false){
   }
   const {part,block}=inside(m.doc,a);
   if(!block||!part||block.aligned||part.argument||part===block.caption)return;
+  if(!hard&&a<b&&layout&&inside(m.doc,b).part!==part){
+    const last=inside(m.doc,b).part;
+    if(last?.runs&&(block.type==='heading'||last.type==='heading'||/[\\{}$]/.test(s.slice(a,b)))){
+      return replaceAcrossBlocks(m,layout,part,last,a,b,'',true);
+    }
+  }
   if(!part.runs){
     if(a!==b||a!==block.from&&a!==block.to)return;
     return blankAfter(m,block);
@@ -531,14 +603,14 @@ export function split(m,hard=false){
     return patch(at,end,prefix+(end===part.bodyTo?empty:''),at+prefix.length+padding);
   }
   if(block.type==='heading'){
-    if(m.xe&&a===b&&at===part.bodyFrom&&part.bodyFrom<part.bodyTo){
+    if(a===b&&at===part.bodyFrom&&part.bodyFrom<part.bodyTo){
       const insert=asParagraphs(m,block,'').lead+empty+gap;
       return patch(block.from,block.from,insert,a+insert.length);
     }
-    const to=m.xe?headingEnd(s,block):block.to;
+    const to=headingEnd(s,block);
     const title=to===block.to?block:{...block,to};
     if(at===part.bodyTo)return blankAfter(m,title);
-    if(comment(s.slice(part.bodyTo,block.to))||m.xe&&hasLabel(s.slice(end,part.bodyTo)))return;
+    if(comment(s.slice(part.bodyTo,block.to))||hasLabel(s.slice(end,part.bodyTo)))return;
     const prefix=close+s.slice(part.bodyTo,to)+gap+open;
     const {tail}=asParagraphs(m,title,'');
     return patch(at,to,prefix+(s.slice(end,part.bodyTo)||empty)+tail,at+prefix.length+padding);
@@ -582,17 +654,21 @@ export function remove(m,layout,back){
     if(back&&(!i||part.depth))return changeLevel(m,true);
     return;
   }
-  if(m.xe&&edge&&(block.type==='heading'||block.type==='paragraph')&&block===part){
-    const other=m.doc.blocks[m.doc.blocks.indexOf(block)+(back?-1:1)];
-    if(block.type==='heading'){
-      if(!back)return joinHeading(m,block,other);
-      if(other?.type==='paragraph'&&other.emptyTo&&other.container===block.container&&!other.wrapper&&
-        !other.paragraphAttrs&&!other.indentation&&!m.source.slice(other.to,block.from).trim())
-        return patch(other.from,block.from,'',a-block.from+other.from);
-      return blockStyle(m,'paragraph');
+  if(edge&&(block.type==='heading'||block.type==='paragraph')&&block===part){
+    const blocks=m.doc.blocks,i=blocks.indexOf(block);
+    let other=blocks[i+(back?-1:1)];
+    // Lua can expose the external label as a separate, nonprinting part.
+    // Skip only an exact label owned by this heading, not a labelled body.
+    if(!m.xe&&other?.type==='paragraph'&&other.runs.length===1&&other.runs[0].type==='raw'){
+      const title=back?blocks[i-2]:block;
+      if(title?.type==='heading'&&headingEnd(m.source,title)===other.to)
+        other=blocks[i+(back?-2:2)];
     }
-    if(back&&other?.type==='heading')return joinHeading(m,other,block);
-    if(back&&other?.type==='list'&&block.emptyTo&&!block.wrapper&&!block.indentation&&
+    const left=back?other:block,right=back?block:other;
+    if(left?.type==='heading'&&right?.type==='paragraph')return joinHeading(m,left,right);
+    if(left?.type==='paragraph'&&right?.type==='heading')return joinBeforeHeading(m,left,right);
+    if(back&&block.type==='heading')return blockStyle(m,'paragraph');
+    if(m.xe&&back&&other?.type==='list'&&block.emptyTo&&!block.wrapper&&!block.indentation&&
         !block.paragraphAttrs&&block.container===other.container&&!m.source.slice(other.to,block.from).trim())
       return patch(other.to,block.to,'',other.items.at(-1).bodyTo);
   }
@@ -720,6 +796,22 @@ function formatPart(m,mark,block,part,a,b){
     next:m.selection.anchor===a?{anchor:start,head:end}:{anchor:end,head:start}});
 }
 
+// Only a heading created by the current run of hashes can advance a
+// level or consume its terminating space. Pasting bypasses this rule.
+export function headingInput(m,value,previous){
+  if(!previous&&value[0]!=='#')return;
+  const {head,anchor}=m.selection;
+  if(head!==anchor)return;
+  const {block,part}=inside(m.doc,head);
+  if(!block||part!==block||head!==part.bodyFrom||head!==part.bodyTo)return;
+  const continuing=previous?.doc===m.doc&&previous.head===head&&block.type==='heading';
+  if(continuing&&value===' ')return {next:m.selection};
+  if(!/^#{1,3}$/.test(value)||!continuing&&(block.type!=='paragraph'||block.wrapper||
+      block.paragraphAttrs||block.indentation||block.argument||block.from!==head))return;
+  const kind=['section','subsection','subsubsection'][(continuing?block.level:0)+value.length-1];
+  if(kind)return blockStyle(m,kind);
+}
+
 export function blockStyle(m,kind,toggle=false){
   const [a,b]=bounds(m.selection),{block,part}=inside(m.doc,a),s=m.source,nl=m.eol;
   if(!block||part?.argument)return;
@@ -762,7 +854,7 @@ export function blockStyle(m,kind,toggle=false){
     return rewrap('\\'+command,block.bodyFrom+command.length+1-name.length,block.from+name.length);
   }
   const end=selected.at(-1).to;
-  if(m.xe&&selected.some(p=>p.type==='heading'&&(headingEnd(s,p)!==p.to||hasLabel(s.slice(p.from,p.to)))))return;
+  if(selected.some(p=>p.type==='heading'&&(headingEnd(s,p)!==p.to||hasLabel(s.slice(p.from,p.to)))))return;
   if(selected.some(p=>hasLabel(s.slice(p.from,p.bodyFrom))||hasLabel(s.slice(p.bodyTo,p.to))))return;
   if(comment(s.slice(block.from,end))||selected.some(p=>p.type==='heading'&&s.slice(p.from,p.bodyFrom).includes('[')))return;
   if(list){
@@ -777,7 +869,7 @@ export function blockStyle(m,kind,toggle=false){
     const {insert,lead}=asParagraphs(m,block,body||empty);
     return rewrap(insert,block.from+lead.length);
   }
-  const open='\\'+(kind==='paragraphTitle'?'paragraph':kind)+'*{';
+  const open='\\'+(kind==='paragraphTitle'?'paragraph':kind)+'{';
   return rewrap(open+body+'}',block.from+open.length);
 }
 export function cellMove(m,dir,layout){

@@ -1226,7 +1226,7 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       button.disabled=Boolean(inputComposition&&!inputComposition.ended||pendingEdit||queuedInput.length);
       button.dataset.engine=primaryRequested?'lua':'xe';
       button.textContent=primaryRequested?'LuaLaTeX':'XeLaTeX';
-      button.setAttribute('aria-label',primaryRequested?t('切换到 XeLaTeX','Switch to XeLaTeX'):t('切换到 LuaLaTeX','Switch to LuaLaTeX'));
+      button.setAttribute('aria-label',t('排版引擎','Typesetting engine')+' '+button.textContent);
     }else if(primary)button.textContent=active?t('退出原生文档','Leave native document'):t('原生文档','Native document');
     else button.textContent=active?t('关闭 LuaLaTeX 预览','Close LuaLaTeX preview'):t('LuaLaTeX 预览（实验）','LuaLaTeX preview (experimental)');
     panel.dataset.state=error?'error':ready?'current':active?'stale':'off';
@@ -2185,13 +2185,17 @@ export function installNativeTexPreview({host,before,primary=false,documentZoom=
       await stop();
       return true;
     },
-    resumeFromFolio(engine){
-      folioActive=false;
-      if(engine) {
+    setFolioEngine(engine){
+      if(folioActive){
         primaryRequested=engine==='lua';
         selectDesktopEngine(primaryRequested);
         document.dispatchEvent(new Event('lineae-desktop-engine'));
+        renderStatus();
       }
+    },
+    resumeFromFolio(engine){
+      if(engine)this.setFolioEngine(engine);
+      folioActive=false;
       renderStatus();
       if(primaryRequested&&(isDocumentMode?.()||splitHost?.()))void start();
     },

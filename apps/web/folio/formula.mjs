@@ -525,7 +525,7 @@ function metrics(field){
   return {width,height,ascent};
 }
 
-export function createFormulas(host,{engine='lualatex',ownsRows,commit,resize,focus,leave,invalid,selection,preview,promote,
+export function createFormulas(host,{engine='lualatex',ownsRows,commit,eraseEmpty,resize,focus,leave,invalid,selection,preview,promote,
     getModel,globalShortcut,t=(en=>en),manuscript,parentSource,missingPackage,getSmartFences,getBindings,hostShortcut,clipboardError,matrixChange}){
   MathfieldElement.fontsDirectory=location.protocol==='file:'?null:new URL('../vendor/mathlive/fonts/',document.baseURI).href;
   MathfieldElement.soundsDirectory=null;
@@ -1130,6 +1130,21 @@ export function createFormulas(host,{engine='lualatex',ownsRows,commit,resize,fo
     entry.key=(event,command)=>{
       const erase=command==='eraseObject'||(!bound||xe)&&(event.key==='Backspace'||event.key==='Delete');
       if(erase){
+        // A fresh erase at the empty root targets the paper object. Use
+        // the model, not the deferred input event (entry.typed can lag).
+        if(eraseEmpty&&active===entry&&!entry.composing&&!event.repeat&&
+           (command==='eraseObject'||!event.ctrlKey&&!event.metaKey&&!event.altKey)&&
+           field.lastOffset===0&&field.selectionIsCollapsed&&!field.value.trim()&&
+           !entry.node.aligned&&!entry.node.equationLabel&&(!entry.latex.trim()||entry.initial)){
+          // The editable body may omit a label, tag or boundary comment.
+          // Deleting those requires selecting the entire object on paper.
+          const {from,to}=entry.node;
+          const source=manuscript?.()?.source.slice(from,to)??entry.latex;
+          if(!mathSourceComments(source)&&!/\\(?:label|tag|notag|nonumber)\b/.test(source)){
+            eraseEmpty(finish(true));
+            return true;
+          }
+        }
         const forward=event.key==='Delete';
         rememberCut(entry,forward?'Delete':'Backspace');
         const op=forward?'deleteForward':'deleteBackward';

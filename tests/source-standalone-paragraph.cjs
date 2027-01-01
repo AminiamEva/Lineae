@@ -207,7 +207,10 @@ module.exports = async (context, url) => {
       view.dispatch(state.tr.delete(0,state.doc.firstChild.nodeSize));
     });
     assert.equal(await first.innerText(),'Left fixed span right.');
-    assert.match(await page.locator('#status').innerText(),/source|源码/i);
+    const refusal=await page.locator('#status').innerText();
+    assert.match(refusal,/read-only command|只读命令/i);
+    assert.doesNotMatch(refusal,/source|源码/i);
+    assert.ok(await first.isVisible());
     // A follow-up document transaction from a plugin is outside the verified
     // edit. It cannot expand the user's one-character patch into a second edit.
     await page.locator('.ProseMirror').evaluate(el=>{

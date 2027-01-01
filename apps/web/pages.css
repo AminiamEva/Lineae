@@ -932,7 +932,7 @@ body.native-tex-hybrid .document-page .ProseMirror[data-native-ctex][data-native
 #native-tex-preview[data-primary=true]:not([data-split]) .native-tex-pages { overflow:visible; }
 #native-tex-toggle[data-engine=lua] { background:var(--lineae-selected); color:var(--lineae-on-selected); }
 #native-tex-toggle[data-engine=xe] { background:var(--lineae-control); color:var(--lineae-on-selected); }
-#folio-workspace {
+#folio-workspace,#folio-staging {
   position:fixed; top:var(--tex-toolbar-bottom,110px); left:var(--sidebar-width,0px);
   width:calc(100% - var(--sidebar-width,0px));
   height:calc(100% - var(--tex-toolbar-bottom,110px) - var(--document-status-clearance));
@@ -950,8 +950,6 @@ body.folio-desktop :is(.tex-foot,.tex-problems-dock,.document-status-problems,#n
 }
 #folio-toggle:hover { background:var(--lineae-hover); }
 #folio-typeset { padding-inline:3px; }
-#folio-typeset .ui-icon { width:15px; height:15px; vertical-align:middle; }
-#folio-typeset[data-icon=warning] { color:var(--lineae-error); }
 #native-tex-preview[data-primary=true] { left:var(--sidebar-width,0px); width:auto; border-left:0; }
 #native-tex-preview[data-primary=true]:not([data-split]) {
   top:var(--document-toolbar-clearance);

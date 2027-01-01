@@ -1,4 +1,4 @@
-:root{color-scheme:light;--border:#dcdee1;--muted:#686f74;--paper:#fff;--wash:#eff0f2;--focus:#4f6543;--side:37%;font:14px "Segoe UI",system-ui,sans-serif;color:#25282c}
+:root{color-scheme:light;--border:#dcdee1;--muted:#686f74;--paper:#fff;--wash:#eff0f2;--focus:#4f6543;font:14px "Segoe UI",system-ui,sans-serif;color:#25282c}
 *{box-sizing:border-box}
 body{margin:0;display:grid;grid-template-columns:minmax(0,1fr);height:100dvh;grid-template-rows:51px 43px 1fr 29px;overflow:hidden}
 header,header>div,nav,#bar,#tools,#tools>div,footer,#zoom,#codehead,#codebuttons,button{display:flex;align-items:center}
@@ -70,23 +70,23 @@ main{min-height:0;display:flex}
 .xe-picture.cropping [data-resize]{border-radius:0;background:var(--focus)}
 .xe-crop-buttons:not([hidden]){display:flex;position:absolute;background:var(--lineae-raised);box-shadow:0 2px 10px var(--lineae-shadow-soft);border-radius:6px;z-index:5}
 #drop{height:2px;background:var(--focus);pointer-events:none}
-aside{display:flex;flex-direction:column;min-width:0;width:var(--side)}
-#divider{width:5px;margin-right:-2px;margin-left:-2px;z-index:3;cursor:col-resize;position:relative;touch-action:none}
-#divider::before{content:'';position:absolute;left:2px;top:0;bottom:0;width:1px;background:var(--border)}
-#divider:hover::before{width:2px;background:var(--lineae-logo-dark)}
+aside.tex-code{min-width:0;width:var(--tex-split,50%);background:var(--lineae-panel)}
+body.desktop.embedded[data-view=split] main,body.desktop.embedded[data-view=source] main{border-block:1px solid var(--border)}
+#divider{width:var(--ui-splitter-divider-width,9px);z-index:3;cursor:col-resize;position:relative;touch-action:none;background:var(--lineae-panel);box-shadow:inset 0 0 0 1px var(--lineae-divider)}
+#divider::after{content:'';position:absolute;inset:50% auto auto 50%;width:max(2px,calc(var(--ui-splitter-divider-width,9px) - 4px));height:23px;border-radius:5px;background:var(--lineae-border);transform:translate(-50%,-50%)}
+#divider:is(:hover,:focus-visible,:active){background:var(--lineae-selection)}
+@media(max-width:899px){
+  body[data-view=split] main{flex-direction:column}
+  body[data-view=split] aside{width:100%;height:50%}
+  body[data-view=split] #divider{display:none}
+  body[data-view=split] #paper{border-top:1px solid var(--border)}
+}
 #codehead{font-size:12px;height:36px;gap:12px;padding:0 10px 0 17px;border-bottom:1px solid #efefef}
 #tex{font-weight:600}
 #location{color:var(--muted)}
 #codebuttons{margin-left:auto}
 #source{flex:1;min-height:0}
 #source .cm-editor{height:100%;outline:0}
-#source .cm-scroller{font:14px/1.66 Consolas,"SFMono-Regular","FandolSong",monospace}
-#source .cm-content{padding:15px 0 65px}
-#source .cm-line{padding:0 15px}
-#source .cm-gutters{background:#fafafa;color:#989b9c;border-right:1px solid #eceeef}
-#source .cm-lineNumbers .cm-gutterElement{padding:0 10px}
-#source .cm-selectionBackground{background:#d8e6d2}
-#source .cm-activeLine{background:#eff3ea}
 body[data-view=source] #paper,body[data-view=paper] aside,body:not([data-view=split]) #divider{display:none}
 body[data-view=source] aside{width:100%}
 footer{border-top:1px solid var(--border);padding:0 14px;gap:14px;font-size:12px;color:#565e62}
@@ -102,7 +102,7 @@ dialog::backdrop{background:#0003}dialog p{margin:0 0 20px}
 dialog form>div{display:flex;gap:8px;justify-content:flex-end}dialog button{padding:0 12px}
 dialog button:last-child{background:var(--lineae-logo-light)}
 @media(max-width:1000px){#exports button:not(.primary) span,.brand strong{display:none}#name{width:15vw}nav button{padding:0 8px}}
-@media(max-width:720px){#name,.brand,#exports button span{display:none}header{padding:0 6px}#files{border:none;padding:0}#exports button{padding:0 4px}#exports .primary{padding:0 8px}#zoom input,#range{display:none}nav button{font-size:12px;padding:0 6px}#source .cm-scroller{font-size:12px}}
+@media(max-width:720px){#name,.brand,#exports button span{display:none}header{padding:0 6px}#files{border:none;padding:0}#exports button{padding:0 4px}#exports .primary{padding:0 8px}#zoom input,#range{display:none}nav button{font-size:12px;padding:0 6px}}
 
 #cursor.linked{background:var(--focus);animation:none;width:2px}
 #settings{width:min(370px,95vw);margin:100px auto auto;padding:22px;box-shadow:0 10px 45px #0002}
@@ -179,15 +179,6 @@ body.desktop.embedded #stack{
   --focus:var(--lineae-paper-ink);
   color:var(--lineae-native-ink)
 }
-body.desktop.embedded #source{background:var(--lineae-paper)}
-body.desktop.embedded #source .cm-content{caret-color:var(--lineae-ink)}
-body.desktop.embedded #source .cm-gutters{background:var(--lineae-panel);color:var(--muted);border-color:var(--border)}
-body.desktop.embedded #source .cm-activeLine{background:color-mix(in srgb,var(--lineae-hover) 45%,transparent)}
-body.desktop.embedded #source .cm-content::selection,
-body.desktop.embedded #source .cm-content ::selection,
-body.desktop.embedded #source .cm-selectionBackground{background:var(--lineae-selected)}
-body.desktop.embedded #source .cm-searchMatch{background:var(--lineae-selection)}
-body.desktop.embedded #source .cm-searchMatch-selected{background:var(--lineae-brand);color:var(--lineae-on-brand)}
 body.desktop.embedded :is(#folio-context,#details,#table-tools button,dialog,.cm-panels){
   background:var(--lineae-raised);color:var(--lineae-ink);border-color:var(--border)
 }

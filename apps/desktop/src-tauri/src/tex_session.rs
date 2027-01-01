@@ -1654,6 +1654,35 @@ fn trust_navigation_allowed(url: &tauri::Url, dev_url: Option<&tauri::Url>) -> b
         && url.path().strip_prefix('/') == Some(TRUST_PAGE)
 }
 
+// Window positions, outer sizes and the monitor work area are in physical
+// pixels. A secondary monitor may start left of or above the primary one.
+fn trust_dialog_axis(parent: i32, span: u32, child: u32, start: i32, available: u32) -> i32 {
+    let center = i64::from(parent) + (i64::from(span) - i64::from(child)) / 2;
+    let last = start.saturating_add_unsigned(available.saturating_sub(child));
+    center.clamp(i64::from(start), i64::from(last)) as i32
+}
+
+fn center_trust_dialog(main: &tauri::WebviewWindow, dialog: &tauri::WebviewWindow) -> tauri::Result<()> {
+    let Some(monitor) = main.current_monitor()? else { return Ok(()) };
+    let area = monitor.work_area();
+    let origin = main.outer_position()?;
+    let parent = main.outer_size()?;
+    let place = |child: tauri::PhysicalSize<u32>| {
+        dialog.set_position(tauri::PhysicalPosition::new(
+            trust_dialog_axis(origin.x, parent.width, child.width, area.position.x, area.size.width),
+            trust_dialog_axis(origin.y, parent.height, child.height, area.position.y, area.size.height),
+        ))
+    };
+    // The hidden window may have been created on a different-DPI screen.
+    // Move it there before measuring its actual frame, including decorations.
+    let scale = dialog.scale_factor()?;
+    if scale != monitor.scale_factor() {
+        let logical = dialog.outer_size()?.to_logical::<f64>(scale);
+        place(logical.to_physical(monitor.scale_factor()))?;
+    }
+    place(dialog.outer_size()?)
+}
+
 // Only the dedicated local window can answer. Never accept approval from the editor.
 async fn confirm_compilation(app: &AppHandle, language: Option<&str>, xe: bool) -> tauri::Result<bool> {
     use tauri::{Manager as _, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -1688,6 +1717,9 @@ async fn confirm_compilation(app: &AppHandle, language: Option<&str>, xe: bool) 
             let _ = window.close();
         })
         .build()?;
+    // Keep the builder's screen-centred fallback on window managers that
+    // do not expose absolute positions (notably Wayland).
+    let _ = center_trust_dialog(&main, &dialog);
     let sender = Mutex::new(Some(sender));
     dialog.on_window_event(move |event| {
         if matches!(event, WindowEvent::Destroyed) {
@@ -2032,6 +2064,16 @@ mod tests {
         }
         assert!(lock(&session.observer).is_none());
         assert!(!session.build_dir().exists());
+    }
+
+    #[test]
+    fn trust_dialog_centres_on_the_editor_within_the_monitor_work_area() {
+        assert_eq!(trust_dialog_axis(120, 1280, 460, 0, 1920), 530);
+        assert_eq!(trust_dialog_axis(180, 1920, 690, 0, 2880), 795);
+        assert_eq!(trust_dialog_axis(-3200, 2560, 920, -3840, 3840), -2380);
+        assert_eq!(trust_dialog_axis(-160, 400, 460, 0, 1920), 0);
+        assert_eq!(trust_dialog_axis(890, 400, 300, 40, 1000), 740);
+        assert_eq!(trust_dialog_axis(0, 360, 460, -40, 400), -40);
     }
 
     #[test]

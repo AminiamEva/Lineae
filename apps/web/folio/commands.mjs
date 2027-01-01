@@ -224,9 +224,9 @@ export function indexEdit(m,target,value){
   return patch(target.from+7,target.to-1,value.trim(),target.from+8+value.trim().length);
 }
 
-export function runProseCommand(name,{m,project,layout,t,focusPaper,transact,action,protectedText},target){
+export function runProseCommand(name,{m,project,layout,t,focusPaper,transact,action,protectedText,editFragment},target){
   if(name==='footnote'&&!m.xe&&layout)
-    return editPageNote({m,layout,t,focusPaper,transact,protectedText,proseCommandEdit,action},target);
+    return editPageNote({m,layout,t,focusPaper,transact,protectedText,proseCommandEdit,editFragment},target);
   if(m.xe&&Object.hasOwn(xeShortcuts,name))return action(xeShortcuts[name]);
   if(Object.hasOwn(fields,name))return action('ribbonField',fields[name]);
   if(name==='togglemarker')return action('listFormat','切换标记');

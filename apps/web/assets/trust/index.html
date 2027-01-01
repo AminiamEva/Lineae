@@ -17,12 +17,15 @@
   }
   main { padding: 16px 20px; flex: 1; }
   h1 { display: flex; align-items: center; gap: 12px; font-size: 17px; margin: 0 0 12px; }
+  /* The heading receives initial focus for screen readers. Only controls
+     reached by keyboard navigation need a focus ring. */
+  h1:focus { outline: none; }
   p { margin: 0; color: var(--lineae-muted); }
   footer {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-    padding: 8px 20px;
+    padding: 10px 14px;
     border-top: 1px solid var(--lineae-divider);
     background: var(--lineae-panel);
   }
@@ -30,15 +33,14 @@
     color: inherit; background: var(--lineae-control); }
   button:focus-visible { outline: 2px solid var(--lineae-focus); outline-offset: 2px; }
   button:hover { background: var(--lineae-divider); }
-  #approve { background: var(--lineae-brand); color: var(--lineae-on-brand); font-weight: 600; }
-  #approve:hover { background: var(--lineae-brand-hover); }
+  #approve:hover { background: var(--lineae-brand); color: var(--lineae-on-brand); }
 </style>
 <main>
-  <h1><img src="../brand/lineae-logo.png" width="36" height="36" alt=""><span></span></h1>
+  <h1 tabindex="-1"><img src="../brand/lineae-logo.png" width="36" height="36" alt=""><span></span></h1>
   <p></p>
 </main>
 <footer>
-  <button id="cancel" autofocus></button>
+  <button id="cancel"></button>
   <button id="approve"></button>
 </footer>
 <script src="trust.js"></script>

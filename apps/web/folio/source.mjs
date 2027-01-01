@@ -1,22 +1,12 @@
-import {EditorState,EditorSelection,Transaction} from '@codemirror/state';
-import {EditorView,keymap,lineNumbers,highlightActiveLine} from '@codemirror/view';
-import {StreamLanguage,syntaxHighlighting,defaultHighlightStyle,HighlightStyle} from '@codemirror/language';
-import {tags} from '@lezer/highlight';
-import {stex} from '@codemirror/legacy-modes/mode/stex';
+import {Compartment,EditorState,EditorSelection,Transaction} from '@codemirror/state';
+import {EditorView,keymap,lineNumbers,highlightActiveLine,highlightActiveLineGutter,drawSelection} from '@codemirror/view';
+import {syntaxHighlighting,defaultHighlightStyle,bracketMatching} from '@codemirror/language';
+import {latex,highlight} from '../src/editor/source-language.mjs';
+import {latexFolding} from '../src/editor/latex-assist.js';
 import {defaultKeymap} from '@codemirror/commands';
 import {searchKeymap} from '@codemirror/search';
+import {clampFont,FONT_DEFAULT,installFontWheel} from '../src/editor/editor-font.mjs';
 import {applySourceRanges} from '../src/editor/source-eol.mjs';
-
-// Desktop syntax uses the same roles as Lineae's Source pane. CSS variables
-// follow a theme change without reconfiguring CodeMirror during composition.
-const embeddedHighlight=HighlightStyle.define([
-  {tag:[tags.keyword,tags.tagName,tags.macroName],color:'var(--lineae-syntax-command)'},
-  {tag:tags.atom,color:'var(--lineae-syntax-environment)'},
-  {tag:[tags.string,tags.attributeName],color:'var(--lineae-syntax-argument)'},
-  {tag:[tags.number,tags.operator,tags.special(tags.variableName)],color:'var(--lineae-syntax-math)'},
-  {tag:tags.comment,color:'var(--lineae-muted)',fontStyle:'italic'},
-  {tag:tags.invalid,color:'var(--lineae-error)'}
-]);
 
 // CodeMirror represents all line endings by one document position. Keep the
 // imported bytes separate and use the OLD map for changes, the NEW one for
@@ -36,7 +26,20 @@ function visual(doc,starts,pos){
   const line=doc.line(a+1);
   return Math.min(line.to,line.from+pos-starts[a]);
 }
-export function sourceView(parent,read,update,onComposition){
+export function sourceView(parent,read,update,onComposition,preferences){
+  let fontSize=clampFont(preferences?.sourceFontSize);
+  function zoom(size){
+    const next=clampFont(size);
+    if(next!==fontSize){
+      fontSize=next;
+      parent.style.setProperty('--tex-font-size',fontSize+'px');
+      view.requestMeasure();
+      preferences?.onSourceFontChange?.(fontSize);
+    }
+    return true;
+  }
+  parent.style.setProperty('--tex-font-size',fontSize+'px');
+  installFontWheel(parent,step=>zoom(fontSize+step));
   let writing=false,current=read().source,starts=index(current),measure,ime;
   function publish({startState,state,changes},group='source'){
     const edits=[],old=read();
@@ -51,11 +54,19 @@ export function sourceView(parent,read,update,onComposition){
     const {anchor,head}=state.selection.main;
     update(edits,{anchor:offset(state.doc,starts,anchor),head:offset(state.doc,starts,head)},group);
   }
+  // Do not run the source structure scanner while editing on paper alone.
+  const folding=new Compartment();
+  let visible=document.body.dataset.view!=='paper';
   const view=new EditorView({parent,state:EditorState.create({
-    doc:read().source,extensions:[lineNumbers(),highlightActiveLine(),EditorView.lineWrapping,
-      StreamLanguage.define(stex),syntaxHighlighting(document.body.matches('.desktop.embedded')?embeddedHighlight:defaultHighlightStyle),
+    doc:read().source,extensions:[lineNumbers(),highlightActiveLine(),highlightActiveLineGutter(),drawSelection(),EditorView.lineWrapping,
+      folding.of(visible?latexFolding():[]),latex,bracketMatching(),
+      syntaxHighlighting(document.body.matches('.desktop.embedded')?highlight:defaultHighlightStyle),
       EditorView.contentAttributes.of({'aria-label':'LaTeX source',spellcheck:'false'}),
-      keymap.of([...defaultKeymap,...searchKeymap]),
+      keymap.of([
+        {key:'Mod-=',run:()=>zoom(fontSize+1)},{key:'Mod-+',run:()=>zoom(fontSize+1)},
+        {key:'Mod--',run:()=>zoom(fontSize-1)},{key:'Mod-0',run:()=>zoom(FONT_DEFAULT)},
+        ...defaultKeymap,...searchKeymap
+      ]),
       EditorView.updateListener.of(event=>{
         if(event.docChanged||event.geometryChanged||event.viewportChanged)measure?.();
         if(writing||!event.docChanged&&!event.selectionSet)return;
@@ -132,6 +143,11 @@ export function sourceView(parent,read,update,onComposition){
     }finally{writing=false;}
   }
   return {view,sync,get composing(){return !!ime||view.compositionStarted;},
+    setVisible(next){
+      if(visible===next)return;
+      visible=next;
+      view.dispatch({effects:folding.reconfigure(visible?latexFolding():[])});
+    },
     onMeasure(listener){measure=listener;},
     toSource:pos=>offset(view.state.doc,starts,pos),
     toView:pos=>visual(view.state.doc,starts,pos)

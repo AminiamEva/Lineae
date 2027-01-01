@@ -31,6 +31,7 @@ try{
     const host=document.querySelector('#host');
     const api=window.api=createFormulas(host,{
       engine:'xelatex',getBindings:()=>window.config,getModel:()=>window.m,
+      eraseEmpty(n){output.removed=n===window.node;},
       focus(){},resize(){},selection(){},leave(node,direction){output.leave=direction;output.at=node.from;},
       preview(n,s){output.preview=s;},commit(n,s,split,decorate){
         const op={edits:[{from:n.bodyFrom,to:n.bodyTo,insert:s}],next:{head:n.to,anchor:n.to}};
@@ -138,6 +139,16 @@ try{
 
   const key=k=>page.keyboard.press(k),type=s=>page.keyboard.type(s);
   const value=()=>page.evaluate(()=>field.value);
+  for(const display of [false,true]){
+    await reset(' ',false,display);await key('Backspace');
+    assert.equal(await page.evaluate(()=>output.removed),true);
+    await reset('abc',false,display);await key('Control+a');await key('Delete');
+    assert.equal(await value(),'');
+    assert.equal(await page.evaluate(()=>output.removed),undefined);
+    await key('Delete');
+    assert.equal(await page.evaluate(()=>output.removed),true);
+    assert.deepEqual(await page.evaluate(()=>output.commits),[]);
+  }
   await reset('x+y');await selection(0,3);await key('Control+m');
   assert.equal(await value(),'\\begin{pmatrix}x+y\\end{pmatrix}');
   await key('Control+e');await key('c');await type('5');await key('Control+Shift+j');

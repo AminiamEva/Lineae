@@ -105,18 +105,7 @@ const server=createServer(async(req,res)=>{
       // before the editor mounts and installs the file change listener.
       await tab.locator('.ProseMirror').waitFor({state:'attached'});
     }
-    const trust=await browser.newPage({viewport:{width:460,height:264}});
-    await trust.goto(address+'/assets/trust/index.html');
-    assert.equal(await trust.evaluate(()=>document.activeElement.id),'cancel');
-    assert.equal(await trust.evaluate(()=>document.documentElement.scrollHeight),264);
-    await trust.evaluate(()=>document.querySelector('#approve').click());
-    assert.equal(await trust.title(),'Lineae');
-    await trust.keyboard.press('Escape');
-    assert.equal(await trust.title(),'Lineae:cancel');
-    await trust.reload();
-    await trust.getByRole('button',{name:'Trust and compile'}).click();
-    assert.equal(await trust.title(),'Lineae:approve');
-    await trust.close();
+    await require('./native-math/trust-dialog.cjs')(browser,address);
     await page.route('**/position-worker-fixture',route=>route.fulfill({contentType:'text/html',body:'<textarea autofocus></textarea>'}));
     await page.goto(address+'/position-worker-fixture');
     const responsive=await page.evaluate(async()=>{

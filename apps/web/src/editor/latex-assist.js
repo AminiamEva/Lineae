@@ -687,8 +687,14 @@ export function insertLatexSnippet(view, {text, selectionStart, selectionEnd}) {
   view.focus();
 }
 
+export function latexFolding() {
+  return [structure,
+    foldGutter(), foldService.of((state,from,to)=>state.field(structure).folds.find(f=>f.from>=from && f.from<=to && state.doc.lineAt(f.to).number>state.doc.lineAt(from).number)),
+  ];
+}
+
 export function latexAssist({configurableKeys=false}={}) {
-  return [structure, pairs, invertedEffects.of(tr=>tr.docChanged?[setPairs.of(tr.startState.field(pairs))]:[]), indentUnit.of('    '),
+  return [pairs, invertedEffects.of(tr=>tr.docChanged?[setPairs.of(tr.startState.field(pairs))]:[]), indentUnit.of('    '),
     autocompletion({override:[latexCompletion],activateOnTyping:true,defaultKeymap:false}),
     EditorStateLanguageData(), closeBrackets(),
     Prec.highest(EditorView.inputHandler.of(pairInput)),
@@ -700,7 +706,7 @@ export function latexAssist({configurableKeys=false}={}) {
       {key:'Backspace',run:deletePair}, {key:'Enter',run:environmentEnter},
       ...completionKeymap.filter(binding=>!configurableKeys||binding.run!==startCompletion),...closeBracketsKeymap,...foldKeymap,
     ])),
-    foldGutter(), foldService.of((state,from,to)=>state.field(structure).folds.find(f=>f.from>=from && f.from<=to && state.doc.lineAt(f.to).number>state.doc.lineAt(from).number)),
+    latexFolding(),
     indentService.of((context,pos)=>{
       const line=context.state.doc.lineAt(pos), before=context.state.doc.sliceString(0,line.from);
       if (excluded(context.state,pos)) return null;

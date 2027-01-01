@@ -631,8 +631,7 @@ export function imageSettings({m,layout,active,t,transact,focusPaper,protectedTe
     }
     if(!Object.keys(values).length){dialog.close();return;}
     const op=objectEdit(m,layout,active,'imageSettings',values);
-    if(!op){error.textContent=t('Check the dimensions and caption. Complex options require Source.',
-      '请检查尺寸和题注。复杂选项请在源码中编辑。');return;}
+    if(!op){error.textContent=t('Check the dimensions and caption.','请检查尺寸和题注。');return;}
     dialog.close();
     transact(op);
   };

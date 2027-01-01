@@ -30,6 +30,24 @@ try{
   await page.goto(base+'?inspect');
   await page.waitForFunction(()=>window.folio?.layout.objects.length);
   await page.evaluate(()=>document.fonts.ready);
+  await open('\\strut{}',0);
+  await type('## Title');await key('Enter');await type('next');
+  await assertSource('\\subsection{Title}\n\nnext');
+  await key('Home');await key('Backspace');await key('Backspace');
+  await assertSource('\\subsection{Titlnext}');
+  await type('#');await assertSource('\\subsection{Titl\\#next}');
+  await open('Body\n\n\\section{Heading}',4);
+  await key('Delete');await key('Delete');
+  await assertSource('Bodyeading');
+  await key('Control+z');await assertSource('Body\n\n\\section{Heading}');
+  const spanning='\\section[Short]{Heading}\\label{here}\n\nNext';
+  await open(spanning,spanning.indexOf('Heading')+2);
+  await page.evaluate(()=>folio.select({anchor:folio.model.source.indexOf('Next')+2,head:folio.model.selection.head}));
+  await page.keyboard.insertText('中文');
+  await assertSource('\\section[Short]{He中文xt}\\label{here}');
+  await checkPaper();
+  await key('Control+z');await assertSource(spanning);
+  await key('Control+y');await assertSource('\\section[Short]{He中文xt}\\label{here}');
   await open(testSource,1);
   await frame();
   await page.evaluate(()=>{
@@ -126,7 +144,7 @@ try{
   assert.equal(fonts.size,4);
   console.log('Chinese paper faces without source mutation');
 
-  await open('A B',1);await type('##');
+  await open('A B',1);await type('$$');
   assert.equal(await editor.count(),1);
   await key('Escape');await key('Control+z');await assertSource('A B');
   await key('Control+Shift+z');await assertSource('A\n\n\\[\\]\n\n B');
@@ -144,24 +162,27 @@ try{
 
   await open('A B',1);
   await key('Shift+Digit3');await key('Shift+Digit3');
+  await assertSource('A\\#\\# B');
+  await open('A B',1);
+  await key('Shift+Digit4');await key('Shift+Digit4');
   await type('x');await key('Enter');await type('ab');
   await assertSource('A\n\n\\[x\\]\n\nab\n\n B');
   await open('A B',1);await type('$$z');await key('Enter');
   await assertSource('A\n\n\\[z\\]\n\n B');
   await open('A B',1);await key('Control+Alt+f');await type('x');await key('Enter');
   await assertSource('A\n\n\\begin{equation}x\\end{equation}\n\n B');
-  await open('A B',1);await type('#x');await key('Enter');
+  await open('A B',1);await type('$x');await key('Enter');
   await key('Control+e');await key('e');await type('y');await key('Enter');await type('z');
   await assertSource('A$xy$z B');
   console.log('shifted hash keys, dollars, numbered equations, re-entry and continued prose');
 
   await open(head+'Alpha. Beta.'+tail,head.length+6);
-  await type('#\\fra');await menu.waitFor();
+  await type('$\\fra');await menu.waitFor();
   await page.locator('[role=option][data-command=frac]').click();
   await type('a');await key('Tab');await type('b');
   await key('Enter');await checkPaper();
   await assertSource(head+'Alpha.$\\frac{a}{b}$ Beta.'+tail);
-  await type('##\\pma');await key('Enter');
+  await type('$$\\pma');await key('Enter');
   for(const letter of 'abcd'){
     if(letter!=='a')await key('Tab');
     await type(letter);
