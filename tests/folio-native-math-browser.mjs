@@ -256,7 +256,7 @@ try{
   await press('Control+Shift+j');await ready();
   assert.equal(await current(),afterMatrix.replaceAll('{pmatrix}','{bmatrix}'));
   await press('Control+z');await ready();assert.equal(await current(),afterMatrix);
-  console.log('Consecutive hashes, display matrix, four aligned slots and navigation');
+  console.log('Consecutive dollars, display matrix, four aligned slots and navigation');
 
   await hit('$x+1$');
   const first=await aligned();
