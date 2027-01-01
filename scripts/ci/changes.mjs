@@ -47,13 +47,16 @@ export function classify(paths,{full=false,main=false}={}){
     }
     if(path.startsWith('.github/')||path.startsWith('scripts/ci/')){categories.add('ci');all('CI or policy configuration');continue;}
     if(/(^|\/)(package(-lock)?\.json|Cargo\.(toml|lock))$/.test(path)){categories.add('dependencies');all('shared dependency or toolchain');continue;}
+    // Browser and unit test programs are not inputs to the marketing sites.
+    // Fixtures can feed the published command catalogue. Keep those broad.
+    if(/^tests\/[^/]+\.(?:cjs|mjs)$/.test(path)){categories.add('tests');all('editor tests',{promo:false});continue;}
     if(path.startsWith('tests/')){categories.add('tests');all('test or fixture change');continue;}
     if(path.startsWith('apps/desktop/')){categories.add('rust-tauri-release');all('desktop bridge and shared release validation',{promo:false});continue;}
     if(path.startsWith('apps/web/')){
       categories.add(/rtex/.test(path)?'rtex':/lua/.test(path)?'lualatex':/native|hybrid/.test(path)?'hybrid':/xe(cjk|latex|-)/.test(path)?'xelatex':'shared-editor');
       // Profiles, projection and layout are imported across both engines and hosts.
       // Until dependency isolation is proven, all editor paths select the full graph.
-      result.homepage ||= path==='apps/web/assets/brand/theme.css'; // The homepage suite also visits /docs/.
+      result.homepage ||= path==='apps/web/assets/brand/theme.css'||path.startsWith('apps/web/latex/'); // The homepage suite also visits /docs/.
       all('shared editor, engine or rendering dependency',{promo:path==='apps/web/assets/brand/lineae-logo.png'});continue;
     }
     if(path.startsWith('scripts/')){categories.add('build');all('shared build/resource script');continue;}
