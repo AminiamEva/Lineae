@@ -266,7 +266,7 @@ function disconnect(){
 function connect(retained){
   disconnect();
   if(!runtime||!requested)return;
-  const own={ink:xe?createXeLayout():createNativeLayout(project),projected:retained};
+  const own={ink:xe?createXeLayout():createNativeLayout(project,pages),projected:retained};
   function failed(reason){
     if(native!==own)return;
     own.error=String(reason?.message??reason);

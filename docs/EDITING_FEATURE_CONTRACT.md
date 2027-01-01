@@ -1946,6 +1946,11 @@ source and allow correction without reopening the document.
 
 See the real-process checks and their scope in [Folio](FOLIO.md).
 
+Lua PDF fallback prepares the visible pages and a neighbour on either
+side before publication. Scrolling releases distant bitmaps. A cancelled
+paint cannot replace the current sheet, and a mounted PDF remains usable
+until its replacement is displayed. See `tests/folio-raster.test.mjs`.
+
 ### Folio in Lineae desktop
 
 In the desktop editor, **Enable Beta** (启用 Beta) immediately left of the

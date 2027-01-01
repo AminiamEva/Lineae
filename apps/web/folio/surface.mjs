@@ -272,21 +272,52 @@ export function surface(formulas,metrics,embedded=false,spaceOptions){
   // Only canvases that were in the last visible interval can own ink or
   // an in-flight page render. Do not revisit inactive sheets on each key.
   let firstVisible=0,lastVisible=-1;
+  function pageRange(count,scrollTop=paper.scrollTop,height=paper.clientHeight){
+    const start=Math.min(count-1,Math.max(0,Math.floor((scrollTop-24)/scale/space.pitch)));
+    const end=Math.min(count-1,Math.floor((scrollTop+height-24)/scale/space.pitch));
+    return {first:Math.max(0,start-1),last:Math.min(count-1,end+1)};
+  }
+  function release(canvas){
+    canvas.request=null;
+    canvas.resident?.release?.();
+    canvas.resident=null;
+    canvas.native?.paint?.cancel();canvas.state=null;canvas.native=null;
+  }
   function viewport(scrollTop=paper.scrollTop,height=paper.clientHeight){
     if(!last)return;
-    const start=Math.max(0,Math.floor((scrollTop-24)/scale/space.pitch)-1);
-    const end=Math.min(last.layout.pages-1,Math.floor((scrollTop+height)/scale/space.pitch));
+    const {first:start,last:end}=pageRange(last.layout.pages,scrollTop,height);
     const count=sheets.children.length;
     for(let i=firstVisible;i<=lastVisible&&i<count;i++){
       if(i>=start&&i<=end)continue;
       const canvas=sheets.children[i];
       if(canvas.width)canvas.width=0;
-      canvas.native?.paint?.cancel();canvas.state=null;canvas.native=null;
+      release(canvas);
     }
     firstVisible=start;
     lastVisible=Math.min(count-1,end);
     for(let i=start;i<=lastVisible;i++){
       const canvas=sheets.children[i];
+      const page=last.layout.views?.[i];
+      if(canvas.resident!==page){
+        if(canvas.resident?.release)release(canvas);
+        canvas.resident=page;
+      }
+      if(page?.ready===false){
+        if(canvas.request!==page&&!page.error){
+          canvas.request=page;
+          page.load().then(()=>{
+            if(canvas.request!==page)return;
+            canvas.request=null;
+            if(page.ready)viewport();
+          },error=>{
+            if(canvas.request!==page)return;
+            canvas.request=null;
+            canvas.width=0;
+            window.reportError(error);
+          });
+        }
+        continue;
+      }
       if(!canvas.width||canvas.state!==last||canvas.ratio!==scale*devicePixelRatio){
         draw(i,last,canvas.ratio===scale*devicePixelRatio?canvas.state:null);
         canvas.state=last;canvas.ratio=scale*devicePixelRatio;
@@ -296,6 +327,8 @@ export function surface(formulas,metrics,embedded=false,spaceOptions){
   paper.addEventListener('scroll',()=>viewport(),{passive:true});
   function paint(state,reveal=false){
     const previous=last;
+    const cache=state.layout.views?.[0]?.cache,old=previous?.layout.views?.[0]?.cache;
+    if(old!==cache){old?.unmount();cache?.mount();}
     last=state;
     const {layout,selection,source,active,affinity}=state;
     // Shrinking the stack clamps scrollTop before the caret is repainted.
@@ -308,7 +341,7 @@ export function surface(formulas,metrics,embedded=false,spaceOptions){
     const project=spaceOptions&&(changed||count!==sheets.children.length);
     while(sheets.children.length>count){
       const canvas=sheets.lastChild;
-      canvas.native?.paint?.cancel();canvas.state=null;
+      release(canvas);
       canvas.remove();
     }
     while(sheets.children.length<count){
@@ -411,7 +444,7 @@ export function surface(formulas,metrics,embedded=false,spaceOptions){
     }
     viewport(scroll?paper.scrollTop:scrollTop,clientHeight);
   }
-  return {paint,entryHit:entry.hit,setCompact,displayY,pageStep(y,direction){
+  return {paint,pageRange,entryHit:entry.hit,setCompact,displayY,pageStep(y,direction){
     const step=Math.max(1,paper.clientHeight-48)/scale;
     return sourceY(space,displayY(y)+direction*step);
   },point(event){

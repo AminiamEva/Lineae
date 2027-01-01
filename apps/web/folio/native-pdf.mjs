@@ -1,3 +1,4 @@
+import {displayLifetime} from './native-residency.mjs';
 import {pdfBuffer} from '../src/typesetting/rtex/pdf.mjs';
 import {SP_PER_BP} from '../src/typesetting/rtex/page-pixels.mjs';
 import {W,H} from './layout.mjs';
@@ -52,9 +53,71 @@ function paintPage(page,size,width,height,print){
   return {bitmap,cancel:()=>task.cancel(),promise:task.promise};
 }
 
+// One task per resident page. A late completion must not replace a
+// bitmap requested after scrolling back to this page.
+export function rasterPage(page,position,size,density,buffer=pdfBuffer){
+  let bitmap,job,error;
+  const width=Math.max(1,Math.ceil(position.width*density));
+  const height=Math.max(1,Math.ceil(position.height*density));
+  return {
+    ...position,
+    get ready(){return !!bitmap;},
+    get error(){return error;},
+    load(){
+      if(bitmap)return Promise.resolve();
+      if(job)return job.promise;
+      const next={};
+      job=next;error=null;
+      next.promise=Promise.resolve().then(async()=>{
+        if(job!==next)return;
+        const tile=buffer(width,height);
+        next.paint=page.render({canvasContext:tile.getContext('2d',{willReadFrequently:true}),viewport:size,
+          transform:[width/size.width,0,0,height/size.height,0,0],intent:'print',annotationMode:0});
+        await next.paint.promise;
+        if(job===next)bitmap=tile;
+      }).catch(reason=>{
+        if(job===next){error=reason;throw reason;}
+      }).finally(()=>{
+        if(job===next)job=null;
+        if(!job)page.cleanup();
+      });
+      return next.promise;
+    },
+    release(){
+      const old=job;job=null;
+      old?.paint?.cancel();
+      if(bitmap)bitmap.width=0;
+      bitmap=null;error=null;
+    },
+    draw(ctx,ratio){
+      if(!bitmap)throw Error('PDF page is not ready');
+      ctx.drawImage(bitmap,0,0,ctx.canvas?.width??position.width*ratio,ctx.canvas?.height??position.height*ratio);
+    }
+  };
+}
+
+// Prepare the whole viewport before replacing the mounted PDF. Recheck it
+// after asynchronous painting and again if publication waits for silence.
+export async function prepareViewport(views,windowRange,current,progress){
+  while(current()){
+    const {first=0,last=first}=windowRange(views.length);
+    const visible=views.slice(first,last+1);
+    for(const view of views)if(view.ready&&!visible.includes(view))view.release?.();
+    const missing=visible.filter(view=>view.ready===false);
+    if(!missing.length)return true;
+    let done=visible.length-missing.length;
+    progress?.(done,visible.length,true);
+    await Promise.all(missing.map(async view=>{
+      await view.load();
+      if(progress&&current()&&view.ready)progress(++done,visible.length,true);
+    }));
+  }
+  return false;
+}
+
 // Stage the whole revision offscreen. The synchronous view.draw() contract
 // lets the surface repaint at any scroll position without a blank first frame.
-export async function pdfViews(frame,dimensions,current,signal,inspect,previous){
+export async function pdfViews(frame,dimensions,current,signal,inspect,previous,viewport){
   const {bytes,registered}=await frame.getPdf();
   if(!current())return;
   const {api,task}=await openPdf(bytes,frame.pool);
@@ -82,6 +145,10 @@ export async function pdfViews(frame,dimensions,current,signal,inspect,previous)
         await inspect(api,page,position);
         if(!current())return;
       }
+      if(viewport){
+        views.push(Object.assign(rasterPage(page,position,size,viewport.density),{dl:box}));
+        continue;
+      }
       const round=direct?Math.ceil:Math.floor;
       const width=Math.max(1,round(position.width*density));
       const height=Math.max(1,round(position.height*density));
@@ -105,6 +172,17 @@ export async function pdfViews(frame,dimensions,current,signal,inspect,previous)
     }
     if(!current())return;
     if(mapped)for(const [i,view] of views.entries())view.dl=frame.pages.get(i+1).dl;
+    if(viewport){
+      const close=()=>{
+        for(const view of views)view.release();
+        void task.destroy().catch(()=>{});
+      };
+      if(!await prepareViewport(views,viewport.range,current)||!current())return;
+      const cache=displayLifetime(close);
+      for(const view of views)view.cache=cache;
+      retained=true;
+      return {views,mapped,close,retire:cache.retire};
+    }
     if(!direct)return {views,mapped};
     // Only the current clean document is retained, never a probe. Visible
     // sheets may request a different pixel grid on zoom or display change.

@@ -303,8 +303,8 @@ function placeBox(frame,doc,full,resources){
   return result;
 }
 
-export function createNativeLayout(project){
-  let store,full,recent,session,pending,closed=false,prepared=new WeakSet();
+export function createNativeLayout(project,surface){
+  let pdfCache,store,full,recent,session,pending,closed=false,prepared=new WeakSet();
   async function accept(frame,m,fontSize){
     const {event,pages,source,revision,layout,isCurrent}=frame;
     const warm=event.event==='ParagraphUpdate';
@@ -345,10 +345,12 @@ export function createNativeLayout(project){
     if(usePdf){
       const controller=pending=new AbortController();
       const wanted=()=>!controller.signal.aborted&&current();
-      try{pdf=await pdfViews(frame,dimensions,wanted,controller.signal);}
+      try{pdf=await pdfViews(frame,dimensions,wanted,controller.signal,undefined,undefined,surface&&{
+        range:surface.pageRange,density:surface.density
+      });}
       catch(error){if(wanted())throw error;}
       finally{if(pending===controller)pending=null;}
-      if(!pdf||!wanted())return;
+      if(!pdf||!wanted()){pdf?.close?.();return;}
     }
     const geometry=pdf?(pdf.mapped?pdfGeometry(frame):null):frame;
     const rows=geometry?nativeRows({...geometry,doc,replacements:changes,rasterPath:path=>imagePath(project,path,source)}):[];
@@ -393,7 +395,7 @@ export function createNativeLayout(project){
       if(!rest)return;
       lines=rest.concat(lines).sort((a,b)=>a.from-b.from);
     }
-    if(!current())return;
+    if(!current()){pdf?.close?.();return;}
     recent=assemble(source,doc,lines,views,warm?'paragraph':'converged',revision,fontSize);
     recent.clips=clips;
     recent.pdfBacked=!!pdf;
@@ -401,6 +403,8 @@ export function createNativeLayout(project){
     recent.version=layout.versions.layout_version;
     recent.session=frame.sessionId;
     if(!warm){
+      pdfCache?.retire?.();
+      pdfCache=pdf;
       if(full&&full.store!==resources)full.store.close();
       recent.store=resources;
       full=recent;
@@ -408,7 +412,7 @@ export function createNativeLayout(project){
     return recent;
   }
   return {accept,get recent(){return recent;},close(){
-    closed=true;pending?.abort();store?.close();if(full?.store!==store)full?.store.close();
+    closed=true;pending?.abort();pdfCache?.close?.();store?.close();if(full?.store!==store)full?.store.close();
   }};
 }
 
