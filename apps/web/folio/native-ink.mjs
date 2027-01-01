@@ -47,16 +47,24 @@ export function nativeInk(canvas,sheet,sx,sy,state,first,last,refresh){
     band.draw?.(ctx,sx,sy);
     ctx.restore();
   }
-  const e=layout.echo;
-  if(e&&e.row.page===sheet+1){
+  function paintEcho(e){
+    if(!e||e.row.page!==sheet+1)return;
     const {row,left,right,insert,shift}=e;
     const w=Math.max(0,row.x+row.width-right);
     ctx.fillStyle='#fff';
     ctx.fillRect(left,row.y,w+right-left+Math.max(0,shift),row.height);
-    if(w)ctx.drawImage(back.bitmap,(right-view.left)*sx,(row.y-offset)*sy,w*sx,row.height*sy,
-      right+shift,row.y,w,row.height);
+    if(w){
+      // Translate existing native pixels without bilinear resampling.
+      const x=Math.round((right-view.left)*sx),y=Math.floor((row.y-offset)*sy);
+      const width=Math.ceil(w*sx),height=Math.ceil(row.height*sy);
+      ctx.save();ctx.resetTransform();
+      ctx.drawImage(back.bitmap,x,y,width,height,x+Math.round(shift*sx),y,width,height);
+      ctx.restore();
+    }
     for(const c of insert)if(!c.atom)textInk(ctx,c,row,state.preedit);
   }
+  for(const prior of layout.prefix?.ink??[])paintEcho(prior);
+  paintEcho(layout.echo);
   for(const row of layout.alignmentRows??[]){
     if(row.page!==sheet+1)continue;
     ctx.fillStyle='#fff';ctx.fillRect(row.x,row.y,row.width,row.height);

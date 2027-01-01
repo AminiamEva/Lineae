@@ -1,12 +1,12 @@
+import {installSourceSplitter} from './source-splitter.mjs';
 import {createPreviewControls,labelSourceZoom} from './source-presentation.js';
 import { Compartment, EditorState, Facet, RangeSet, StateEffect, StateField, Transaction } from '@codemirror/state';
 import { Decoration, EditorView, GutterMarker, gutter, hoverTooltip, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentMore, indentLess, selectAll } from '@codemirror/commands';
 import { acceptCompletion, startCompletion, nextSnippetField, prevSnippetField } from '@codemirror/autocomplete';
-import { StreamLanguage, HighlightStyle, syntaxHighlighting, bracketMatching, indentOnInput } from '@codemirror/language';
-import { stex } from '@codemirror/legacy-modes/mode/stex';
+import { syntaxHighlighting, bracketMatching, indentOnInput } from '@codemirror/language';
+import {latex,highlight} from './source-language.mjs';
 import { search, searchKeymap, openSearchPanel, closeSearchPanel } from '@codemirror/search';
-import { tags } from '@lezer/highlight';
 import { icon } from './icons.js';
 import { t } from '../ui/i18n.mjs';
 import { latexAssist, insertLatexSnippet } from './latex-assist.js';
@@ -188,23 +188,6 @@ function quickFixFor(view, entry) {
   }
   return null;
 }
-
-const latex = StreamLanguage.define({
-  ...stex,
-  token(stream, state) {
-    const style = stex.token(stream, state);
-    return /^\\(?:begin|end)$/.test(stream.current()) ? 'environmentCommand' : style;
-  },
-  tokenTable: {...stex.tokenTable, environmentCommand: tags.special(tags.keyword)},
-});
-
-const highlight = HighlightStyle.define([
-  { tag: [tags.keyword, tags.tagName, tags.macroName], color: 'var(--lineae-syntax-command)' },
-  { tag: [tags.atom, tags.special(tags.keyword)], color: 'var(--lineae-syntax-environment)' },
-  { tag: [tags.string, tags.attributeName], color: 'var(--lineae-syntax-argument)' },
-  { tag: [tags.number, tags.operator, tags.special(tags.string)], color: 'var(--lineae-syntax-math)' },
-  { tag: tags.comment, color: 'var(--lineae-muted)', fontStyle: 'italic' },
-]);
 
 export function createInlineSourceEditor(parent, source, {apply, cancel, save}) {
   const panel = element('div', 'inline-block-source');
@@ -835,30 +818,7 @@ export function createSourceWorkspace({ page, render, metadata, previewRange, so
     if (closeSearchPanel(view)) { e.preventDefault(); focus(); }
     else if (expanded) { e.preventDefault(); setExpanded(false); }
   }, {signal:lifecycle.signal});
-  let ratio = 50;
-  function setRatio(n) {
-    ratio = Math.max(25, Math.min(75, n));
-    panel.style.setProperty('--tex-split', ratio + '%');
-    divider.setAttribute('aria-valuenow', String(Math.round(ratio)));
-  }
-  divider.tabIndex = 0;
-  divider.setAttribute('role','separator');
-  divider.setAttribute('aria-label',t('LaTeX / 预览','LaTeX / Preview'));
-  divider.setAttribute('aria-orientation','vertical');
-  divider.setAttribute('aria-valuemin','25');
-  divider.setAttribute('aria-valuemax','75');
-  setRatio(50);
-  divider.onpointerdown = e => { divider.setPointerCapture(e.pointerId); e.preventDefault(); };
-  divider.onpointermove = e => {
-    if (!divider.hasPointerCapture(e.pointerId)) return;
-    const box = body.getBoundingClientRect();
-    setRatio((e.clientX - box.left) * 100 / box.width);
-  };
-  divider.onkeydown = e => {
-    if (!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
-    e.preventDefault();
-    setRatio(e.key === 'Home' ? 25 : e.key === 'End' ? 75 : ratio + (e.key === 'ArrowRight' ? 2 : -2));
-  };
+  installSourceSplitter(panel,body,divider,t('LaTeX / 预览','LaTeX / Preview'));
 
   function replace(text, reset = false) {
     if (view && !reset && value() === text) return;

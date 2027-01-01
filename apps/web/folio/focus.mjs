@@ -179,10 +179,10 @@ function draw(root,rects){
   });
 }
 
-export function createFocus({cm,paper,stack,pages,read}){
+export function createFocus({cm,paper,stack,pages,read,enabled=true}){
   const view=cm.view,host=view.dom.parentElement;
   const pageLayer=layer(stack),codeLayer=layer(host),events=new AbortController();
-  let enabled=true,queued=false,frame=0,pointer=null,previous,dirty=true;
+  let queued=false,frame=0,pointer=null,previous,dirty=true;
   function paint(){
     const {m,layout,active,affinity,math,composing}=read();
     const delta=cm.toSource(view.state.doc.length)-m.source.length;

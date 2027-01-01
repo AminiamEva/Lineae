@@ -31,6 +31,7 @@ try{
       getSmartFences:()=>window.smartFences,
       focus(){},resize(){},selection(n,a,b){output.range=[a-n.bodyFrom,b-n.bodyFrom];},leave(n,way){output.leave=way;next.focus();},
       preview(n,s){output.preview=s;},commit(n,s){output.commits.push(s);},
+      eraseEmpty(n){output.removed=n===window.node;next.focus();},
       matrixChange(inside){output.inMatrix=inside;},
       clipboardError(){output.clipboardError=true;},
       promote(){output.promoted=true;next.focus();},
@@ -471,6 +472,11 @@ try{
     editor:{insertCases:'ctrl+k c'},system:{paste:'ctrl+shift+v'}
   };
   await page.evaluate(config=>configure(config),bindings);
+  await reset();
+  await press('Backspace');assert.equal((await output()).removed,undefined);
+  await press('Control+Backspace');assert.equal((await output()).removed,true);
+  await reset('x% keep\n',true);await press('Control+a');await press('Control+Backspace');
+  await press('Control+Backspace');assert.equal((await output()).removed,undefined);
   await reset();
   await press('Control+g');assert.equal(await value(),'\\frac{\\placeholder{}}{\\placeholder{}}');
   const first=await range();

@@ -1,6 +1,7 @@
 import {nativeEventOrder,nativeLayoutDelivery} from '../src/typesetting/rtex/frame-stream.mjs';
 import {completePageDeltas} from '../src/typesetting/rtex/page-deltas.mjs';
 import {projectPath} from '../src/project/paths.mjs';
+import {cjkFallback} from './cjk-fallback.mjs';
 
 const problem=(code,message)=>Object.assign(new Error(message),{code});
 const integer=n=>Number.isSafeInteger(n)&&n>=0;
@@ -340,7 +341,8 @@ export function createNativeSession(options={}){
     }
     if(old)old.hold=[];
     const {entrySource,mainFile,spanPaths}=job;
-    const args={source:entrySource,files,spanPaths};
+    const fallback=job.path===mainFile&&entrySource===job.source&&cjkFallback(entrySource,false);
+    const args={source:fallback?fallback.stage(entrySource):entrySource,files,spanPaths};
     let reply;
     try{
       reply=old?await invoke('native_tex_update',{...args,sessionId:old.id,
@@ -369,7 +371,9 @@ export function createNativeSession(options={}){
     if(!id||!integer(reply?.sourceRevision))return terminal(problem('protocol','Invalid native TeX response.'));
     if(old?.id!==id){disconnect();session=connect(id);}
     const ctx=session;
-    ctx.binding={job,sourceRevision:reply.sourceRevision,spansByPath:reply.sourceSpans??{}};
+    const spans=reply.sourceSpans??{};
+    const spansByPath=fallback&&spans[mainFile]?{...spans,[mainFile]:fallback.restore(spans[mainFile])}:spans;
+    ctx.binding={job,sourceRevision:reply.sourceRevision,spansByPath};
     drainHeld(ctx);
     void poll(ctx);
   }

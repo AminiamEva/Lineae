@@ -26,6 +26,8 @@ export function nativeDamage(sheet,prior,state){
   // A different downstream translation invalidates the rest of this page.
   if((before?.shift??0)!==(after?.shift??0)||before?.shift&&before.bottom!==after?.bottom)high=end;
   for(const {layout:view,selection} of [prior,state]){
+    if(old.prefix!==layout.prefix)for(const {row} of view.prefix?.ink??[])
+      if(row.page===page)include(row.y,row.y+row.height);
     const row=view.echo?.row;
     if(row?.page===page)include(row.y,row.y+row.height);
     const slot=view.field?.row;

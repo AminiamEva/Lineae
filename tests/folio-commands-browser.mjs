@@ -90,7 +90,7 @@ try{
   }
   assert.equal(await filter.inputValue(),'fracz');
   await key('Escape');assert.equal(await source(),many);
-  await open('a b',1);await type('#x+y');
+  await open('a b',1);await type('$x+y');
   await key('Control+j');await hasField();
   await key('Control+a');await type('\\fr');await key('Escape');await hasField();
   assert.deepEqual(await field.evaluate(f=>f.selection.ranges),[[0,3]]);
@@ -106,10 +106,10 @@ try{
   await type(']');await frame();assert.equal(await field.evaluate(f=>f.value),'\\left[x+y\\right]');
   await key('Control+Shift+j');await type('!');
   assert.equal(await source(),'a$\\left[x+y\\right]$! b');
-  await open('a b',1);await type('#');await cmd('text');await type('R');
+  await open('a b',1);await type('$');await cmd('text');await type('R');
   await key('Control+j');await hasField();await type('+2');await key('Control+Shift+j');
   assert.match(await source(),/^a\$\\text\{R\}\s*\+2\$ b$/);
-  await open('a b',1);await type('#x');await key('Control+6');await key('Control+j');
+  await open('a b',1);await type('$x');await key('Control+6');await key('Control+j');
   assert.equal(await field.evaluate(f=>f.value),'x');
   await type('+');await key('Control+Shift+j');assert.equal(await source(),'a$x+$ b');
   await open('$x^{} + z$',10);await key('ArrowLeft');await type('p');await key('Control+Shift+j');

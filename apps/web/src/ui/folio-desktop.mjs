@@ -1,5 +1,4 @@
 import {textPatch} from '../editor/source-boundaries.mjs';
-import {icon} from '../editor/icons.js';
 
 // The foreground editor owns input and undo. Mirror committed edits to the
 // existing source session, so locks, close prompts and disk saves all see the
@@ -11,7 +10,20 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
   button.type='button';button.id='folio-toggle';
   button.setAttribute('role','switch');
   button.setAttribute('aria-checked','false');
-  let session;
+  let session,staging;
+  function retire(old){
+    old.closing=true;
+    Promise.resolve(old.client?.close()).catch(report);
+    old.frame.dispatchEvent(new Event('folio-close'));
+    old.frame.remove();
+    old.layout?.remove();
+  }
+  function cancelSwitch(){
+    if(!staging)return;
+    const old=staging;
+    staging=null;
+    retire(old);
+  }
   function layoutStatus({engine,layout,state}){
     if(!layout||state.loading)return;
     if(engine==='xe'){
@@ -25,16 +37,6 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
         t('XeTeX 已排版，PDF 正在更新','Live XeTeX layout. Updating PDF…'):'';
       return;
     }
-    const glyph=state.phase==='error'?'warning':'layout';
-    if(layout.dataset.icon!==glyph){
-      layout.dataset.icon=glyph;
-      layout.replaceChildren(icon(glyph));
-    }
-    layout.hidden=!state.status;
-    layout.setAttribute('aria-pressed',String(state.native));
-    const action=state.native?t('切换到草稿排版','Switch to draft layout'):t('使用 LuaLaTeX 排版','Typeset with LuaLaTeX');
-    layout.title=state.status+' · '+action;
-    layout.setAttribute('aria-label',layout.title);
   }
   const relocalize=()=>{
     button.textContent=t('启用 Beta','Enable Beta');
@@ -47,6 +49,7 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
   toggle.before(button);
   const finish=()=>!session||Boolean(session.client?.finish());
   async function leave(engine){
+    cancelSwitch();
     const current=session;
     if(!current||current.closing)return false;
     if(current.client&&!current.client.finish())return false;
@@ -67,25 +70,29 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
     button.disabled=false;
     return true;
   }
-  async function enter(){
-    if(button.disabled||session||toggle.disabled||source.composing)return;
-    button.disabled=true;
-    const wasPaper=source.hidden,split=source.split;
+  async function enter(switchTo){
+    const prior=switchTo&&session;
+    if(button.disabled||!!session!==!!prior||toggle.disabled||source.composing||staging)return;
+    if(prior&&!finish())return;
+    let snapshot=prior?.client.snapshot();
+    if(!prior)button.disabled=true;
+    const wasPaper=prior?.wasPaper??source.hidden,split=prior?.split??source.split;
     let own;
     try{
-      if(!await preview.suspendForFolio())return;
-      if(wasPaper)setSourceMode(true);
+      if(!prior&&!await preview.suspendForFolio())return;
+      if(!prior&&wasPaper)setSourceMode(true);
       if(source.hidden){preview.resumeFromFolio();return;}
       if(source.split)source.setSplit(false);
       const frame=document.createElement('iframe');
-      const engine=toggle.dataset?.engine==='lua'?'lua':'xe';
-      own=session={frame,wasPaper,split,engine,state:{view:wasPaper?'paper':split?'split':'source',loading:true}};
+      const engine=switchTo||(toggle.dataset?.engine==='lua'?'lua':'xe');
+      own={frame,wasPaper,split,engine,state:{view:prior?.state.view??(wasPaper?'paper':split?'split':'source'),loading:true}};
+      if(prior)staging=own;else session=own;
       const data=await getDocument(engine);
-      if(session!==own||own.closing)return;
+      if((session!==own&&staging!==own)||own.closing)return;
       if(!data.current()||source.hidden||source.value!==data.source)throw Error(t('文档已变更。','The document changed.'));
       let previous=data.source;
       const host={
-        data:{...data,embedded:true,engine,view:own.state.view},
+        data:{...data,embedded:true,engine,view:own.state.view,snapshot},
         editDrawing:editDrawing&&(target=>{
           const current=()=>session===own&&!own.closing&&data.current()&&!source.hidden&&source.value===previous;
           return current()&&editDrawing({...target,replace:(...args)=>{
@@ -97,11 +104,30 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
         runtime:{invoke:window.__TAURI__.core.invoke,listen:window.__TAURI__.event?.listen,xeLive:engine==='xe',
           windowOwner:window.__LINEAE_TEX_WINDOW__},
         ready(client){
-          if(session!==own||own.closing)return;
+          if((session!==own&&staging!==own)||own.closing)return;
           own.client=client;
           button.disabled=false;
         },
         state(next){
+          if(staging===own){
+            if(next.phase==='error'||!next.native&&engine==='xe'){
+              cancelSwitch();
+              return;
+            }
+            if(next.view!=='source'&&next.native&&!next.presented)return;
+            // Keep the original editor live until an actual page is ready.
+            // A gesture or source edit while waiting wins over this switch.
+            if(!data.current()||source.value!==previous||!session.client.unchanged(snapshot)){
+              cancelSwitch();return;
+            }
+            const old=session;
+            staging=null;session=own;
+            retire(old);
+            frame.id='folio-workspace';frame.style.visibility='';
+            own.client.restore(snapshot);
+            snapshot=null;
+            preview.setFolioEngine(engine);
+          }
           if(session!==own||own.closing||!own.client)return;
           const previousState=own.state;
           own.state=next;
@@ -112,6 +138,7 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
         sync(text,change){
           if(session!==own||own.closing||!data.current()||source.hidden||source.value!==previous)return false;
           if(text!==previous){
+            cancelSwitch();
             // Use the exact authored offsets, including CRLF. Repeated text
             // makes reconstructing the edited occurrence from a diff unsafe.
             const edits=change?.before===previous?change.edits:textPatch(previous,text);
@@ -147,26 +174,29 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
           bytes:Array.from(new Uint8Array(await blob.arrayBuffer()))})
       };
       frame.folioHost=host;
-      frame.title=t('Beta 编辑器','Beta editor');frame.id='folio-workspace';
+      frame.title=t('Beta 编辑器','Beta editor');
+      frame.id=prior?'folio-staging':'folio-workspace';
+      if(prior)frame.style.visibility='hidden';
       frame.src=new URL('folio/index.html',document.baseURI).href;
       frame.onload=()=>{
-        if(session===own&&!frame.contentWindow.folioLoaded){
+        if((session===own||staging===own)&&!frame.contentWindow.folioLoaded){
           report(Error(t('无法打开 Beta 编辑器。','Could not open the beta editor.')));
-          void leave();
+          if(staging===own)cancelSwitch();else void leave();
         }
       };
       button.setAttribute('aria-checked','true');
-      const layout=own.layout=document.createElement('button');
-      layout.type='button';
-      layout.id='folio-typeset';
-      layout.onmousedown=event=>event.preventDefault();
-      layout.onclick=()=>command('typesetter');
-      layout.hidden=true;
-      button.before(layout);
+      if(engine==='xe'){
+        const layout=own.layout=document.createElement('button');
+        layout.type='button';layout.id='folio-typeset';layout.hidden=true;
+        layout.onmousedown=event=>event.preventDefault();
+        layout.onclick=()=>command('typesetter');
+        button.before(layout);
+      }
       document.body.classList.add('folio-desktop');
       document.body.append(frame);
-      onState?.(own.state,null);
+      if(!prior)onState?.(own.state,null);
     }catch(error){
+      if(prior){if(staging===own)cancelSwitch();report(error);return;}
       if(own&&session!==own)return;
       if(session)await leave();
       else {if(wasPaper)setSourceMode(false);preview.resumeFromFolio();}
@@ -179,7 +209,8 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
     if(!session)return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    void leave(toggle.dataset.engine==='lua'?'xe':'lua');
+    if(staging)cancelSwitch();
+    else void enter(toggle.dataset.engine==='lua'?'xe':'lua');
   },true);
   function command(name,value){
     if(!session?.client||session.closing)return false;

@@ -4,7 +4,7 @@ import {Manuscript,caret,inside} from '../apps/web/folio/model.mjs';
 import {parse} from '../apps/web/folio/parse.mjs';
 import {Compositor} from '../apps/web/folio/layout.mjs';
 import {autoList,changeLevel,listFormatEdit,listMarker} from '../apps/web/folio/lists.mjs';
-import {blockStyle,format,leaveEnvironment,remove,split,textChange} from '../apps/web/folio/operations.mjs';
+import {blockStyle,format,headingInput,leaveEnvironment,remove,split,textChange} from '../apps/web/folio/operations.mjs';
 import {clearStyle} from '../apps/web/folio/prose.mjs';
 import {proseCommandEdit} from '../apps/web/folio/commands.mjs';
 
@@ -267,3 +267,74 @@ test('multiline paste repeats only the paragraph frame, never the surrounding do
     assert.equal(m.selection.head,m.source.indexOf('Bpha')+1);
   }
 });
+
+for(const xe of [false,true]){
+  const engine=xe?'Xe':'Lua';
+  test(engine+' hashes create numbered headings only on an empty paragraph',()=>{
+    for(const source of ['|','Body\r\n\r\n|\\strut{}']){
+      const m=setup(source,xe),prefix=source.split('|')[0];
+      let prior;
+      for(const kind of ['section','subsection','subsubsection']){
+        edit(m,headingInput(m,'#',prior),prefix+'\\'+kind+'{}');
+        assert.equal(m.selection.head,m.source.length-1);
+        prior={doc:m.doc,head:m.selection.head};
+      }
+      assert.equal(headingInput(m,'#',prior),undefined);
+      assert.deepEqual(headingInput(m,' ',prior),{next:m.selection});
+      type(m,'标题',prefix+'\\subsubsection{标题}');
+      assert.equal(headingInput(m,'#',prior),undefined);
+    }
+    for(const source of ['B|ody','|Body','\\section{|}','\\begin{itemize}\\item |\\end{itemize}']){
+      assert.equal(headingInput(setup(source,xe),'#'),undefined);
+    }
+    const m=setup('|',xe);
+    edit(m,headingInput(m,'##'),'\\subsection{}');
+    type(m,'#','\\subsection{\\#}');
+  });
+
+  test(engine+' Backspace and Delete cross both heading boundaries and continue at the join',()=>{
+    for(const back of [false,true]){
+      const left=setup(back?'\\section{Head}\r\n\r\n|Body':'\\section{Head|}\r\n\r\nBody',xe);
+      edit(left,remove(left,layout(left),back),'\\section{HeadBody}');
+      assert.equal(left.selection.head,left.source.indexOf('Body'));
+      edit(left,remove(left,layout(left),back),back?'\\section{HeaBody}':'\\section{Headody}');
+      const right=setup(back?'Body\r\n\r\n\\section{|Head}':'Body|\r\n\r\n\\section{Head}',xe);
+      edit(right,remove(right,layout(right),back),'BodyHead');
+      assert.equal(right.selection.head,4);
+      edit(right,remove(right,layout(right),back),back?'BodHead':'Bodyead');
+      const empty=setup(back?'\\strut{}\n\n\\section{|Head}':'|\\strut{}\n\n\\section{Head}',xe);
+      edit(empty,remove(empty,layout(empty),back),'\\section{Head}');
+      assert.equal(empty.selection.head,empty.source.indexOf('Head'));
+    }
+    for(const right of ['\\section[Short]{Title}','\\section{Title}\\label{x}','% keep\r\n\\section{Title}']){
+      const m=setup('Body|\r\n\r\n'+right,xe);
+      assert.equal(remove(m,layout(m),false),undefined);
+    }
+    const compact=setup('One|\\par\\section{Two}Three',xe);
+    edit(compact,remove(compact,layout(compact),false),'OneTwo\n\nThree');
+    const explicit=setup('\\section[Short]{Head}\\par\n|Body',xe);
+    edit(explicit,remove(explicit,layout(explicit),true),'\\section[Short]{HeadBody}');
+    for(const back of [true,false]){
+      const marked=back?'\\section[Short]{\\textbf{Head}}\\label{x}\n\n|Body':
+        '\\section[Short]{\\textbf{Head|}}\\label{x}\n\nBody';
+      const grouped=setup(marked,xe);
+      edit(grouped,remove(grouped,layout(grouped),back),'\\section[Short]{\\textbf{Head}Body}\\label{x}');
+      edit(grouped,remove(grouped,layout(grouped),back),back?
+        '\\section[Short]{\\textbf{Hea}Body}\\label{x}':'\\section[Short]{\\textbf{Head}ody}\\label{x}');
+    }
+  });
+}
+
+for(const xe of [false,true]){
+  test((xe?'Xe':'Lua')+' paper writes through heading, styled and formula boundaries',()=>{
+    type(setup('Pre|fix\n\n\\section{Title}\n\nBo|dy',xe),'中','Pre中dy');
+    type(setup('\\section[Short]{He|ading}\\label{s}\n\nNe|xt',xe),'x','\\section[Short]{Hexxt}\\label{s}');
+    type(setup('A\\textbf{ab|cd}\n\n$x^2$\n\n\\emph{12|34}Z',xe),'X','A\\textbf{abX}\\emph{34}Z');
+    const m=setup('Pre|fix\r\n\r\n\\section{Ti|tle}',xe);
+    edit(m,split(m,false,layout(m)),'Pre\r\n\r\ntle');
+    for(const hidden of ['\\label{k}','\\input{x}','% author\n']){
+      const n=setup('A|BC\n\n'+hidden+'DEF\n\nG|H',xe);
+      assert.equal(textChange(n,layout(n),'X'),undefined);
+    }
+  });
+}

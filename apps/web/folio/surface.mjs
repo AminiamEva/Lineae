@@ -372,6 +372,7 @@ export function surface(formulas,metrics,embedded=false,spaceOptions){
     input.style.fontSize=caretSize+'px';
     const onPaper=document.activeElement===input;
     const inSource=document.activeElement?.classList.contains('cm-content');
+    if(inSource&&at.pos!==selection.head)reveal=false;
     // Font readiness can move a draft before the first TeX result. Track
     // the visible insertion point through both stages, never a scrolled-away one.
     let anchor;
@@ -383,11 +384,13 @@ export function surface(formulas,metrics,embedded=false,spaceOptions){
       const oldStart=priorScroll??scrollTop;
       if(top>=oldStart&&bottom<=oldStart+clientHeight){
         const old=locate(previous.layout,a,previous.affinity);
-        // Plain draft lines have no native page number. Compare the
-        // sheets in the shared stack before compensating a page break.
-        if(old?.pos===a&&(Math.floor(old.line.base/PITCH)!==Math.floor(line.base/PITCH)||
-          next<scrollTop||next+h*.94*scale>scrollTop+clientHeight))
-          anchor=oldStart+(displayY(line.base)-projectY(priorSpace,old.line.base))*scale;
+        // Even a same-page reflow can move the line under the pointer.
+        // Keep the top of a document pinned until scrolling is necessary.
+        if(old?.pos===a){
+          const shift=(displayY(line.base)-projectY(priorSpace,old.line.base))*scale;
+          if(oldStart>0&&Math.abs(shift)>=1||next<scrollTop||next+h*.94*scale>scrollTop+clientHeight)
+            anchor=oldStart+shift;
+        }
       }
     }
     const editing=layout.xe&&!active&&!state.math&&(state.ime||layout.inputOnly);
@@ -395,14 +398,14 @@ export function surface(formulas,metrics,embedded=false,spaceOptions){
     box(input,x,displayY(line.base)-h*.76,1,h);
     if(input.scrollTop)input.scrollTop=0;
     cursor.hidden=!state.ime&&(!!layout.views&&(selection.head<line.from||selection.head>line.to)||a!==b)||
-      !onPaper&&!inSource||!!active;
+      !onPaper&&!inSource||inSource&&at.pos!==selection.head||!!active;
     cursor.classList.toggle('linked',inSource);
     if(!cursor.hidden){
       box(cursor,x,displayY(line.base)-h*.76,1.5,h*.94);
       if(!blink||blink.playState==='idle')blink=cursor.getAnimations()[0];
       if(blink)blink.currentTime=0;
     }
-    const frame=layout.frames.find(f=>f.block===line.block);
+    const frame=!embedded&&layout.frames.find(f=>f.block===line.block);
     const grip=$('grip');
     grip.style.display=frame&&layout.frames.length>1?'block':'none';
     if(frame)box(grip,frame.x-41,displayY(frame.y),26,28);

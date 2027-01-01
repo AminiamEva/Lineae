@@ -1,4 +1,5 @@
 import {build} from 'esbuild';
+import opentype from 'opentype.js';
 import {resolve,dirname} from 'node:path';
 import {access, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {buildProjectZip} from '../apps/web/src/editor/project-zip.mjs';
@@ -11,10 +12,16 @@ try {
 } catch {
   throw new Error('Install the Lineae math runtime with npm run vendor:mathlive before building Folio.');
 }
+// Keep font parsing out of the editor. FandolHei and FandolSong have
+// the same Han cmap except for 訁, present in regular Song only.
+const regular=await readFile(web+'assets/fonts/fandol/FandolHei-Regular.otf');
+const cmap=opentype.parse(regular.buffer.slice(regular.byteOffset,regular.byteOffset+regular.length)).tables.cmap.glyphIndexMap;
+const covered=Object.keys(cmap).map(Number).filter(n=>n>=0x3400&&n<=0x9fff&&cmap[n]);
 const {metafile} = await build({
   entryPoints:[web + 'folio/app.mjs'],
   outfile:web + 'folio/folio.js',
   platform:'browser', format:'iife', bundle:true,
+  define:{LINEAE_FANDOL_HAN:JSON.stringify(String.fromCodePoint(...covered)+'訁')},
   loader:{'.otf':'binary'}, metafile:portable, logLevel:'info',
 });
 const text = path => readFile(path, 'utf8');
@@ -59,7 +66,7 @@ if (portable) await pack(Object.keys(metafile.inputs));
 async function pack(inputs) {
   const entries = [];
   const copy = async (path, name = path) => entries.push([name, new Blob([await readFile(path)])]);
-  for (const path of ['folio/folio.js', 'folio/folio.css', 'folio/formula.css', 'folio/xe-table-tools.css', 'folio/focus.css', 'folio/find.css',
+  for (const path of ['folio/folio.js', 'assets/ui/source-code.css', 'folio/folio.css', 'folio/formula.css', 'folio/xe-table-tools.css', 'folio/focus.css', 'folio/find.css',
     'assets/brand/lineae-icon.svg', 'assets/brand/theme.css', 'vendor/mathlive/mathlive.min.js'])
     await copy(web + path, path);
 

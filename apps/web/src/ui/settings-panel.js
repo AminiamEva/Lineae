@@ -15,6 +15,7 @@ const LABELS = {
   desktopToolbarCornerRadius:['桌面工具栏圆角 (px)','Desktop toolbar corner radius (px)'],
   documentScrollbarWidth:['文档滚动条宽度 (px)','Document scrollbar width (px)'],
   startPageLayout:['开始页布局','Start page layout'], startPageMotion:['开始页动画','Start page animation'],
+  linkedWordOutlines:['Beta 中框选对应词并按词删除','Outline matching words and delete by word in Beta'],
   hidePageMargins:['折叠页间空白','Hide space between pages'],
   sourceFontSize:['源码字号 (px)','Source font size (px)'], toolbarAutoHide:['Document 自动折叠功能区','Auto-hide toolbar in Document'],
   sourceToolbarAutoHide:['代码界面自动折叠功能区','Auto-hide toolbar in Source and Split'],

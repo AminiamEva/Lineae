@@ -60,6 +60,7 @@ function validateConfig(settings) {
     'interface.webFullWidthToolbar':ui.webFullWidthToolbar,
     'interface.desktopFullWidthToolbar':ui.desktopFullWidthToolbar,
     'interface.startPageMotion':ui.startPageMotion,
+    'interface.linkedWordOutlines':ui.linkedWordOutlines,
     'interface.hidePageMargins':ui.hidePageMargins,
     'interface.caretMotion': ui.caretMotion,
     'interface.toolbarAutoHide':ui.toolbarAutoHide,

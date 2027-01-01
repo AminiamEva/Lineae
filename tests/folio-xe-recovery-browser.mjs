@@ -247,7 +247,7 @@ try{
   await ready();
   await click();
   await page.evaluate(()=>{window.pause=true;delete window.release;});
-  await page.keyboard.type('##');
+  await page.keyboard.type('$$');
   await frame.locator('math-field[data-lineae-editing]').waitFor({timeout:4000});
   await page.keyboard.type('a');
   await page.keyboard.press('Enter');

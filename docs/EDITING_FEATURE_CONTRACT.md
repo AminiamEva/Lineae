@@ -1904,14 +1904,22 @@ Regression checks for this path are `tests/folio-*.test.mjs` and
 text and formula arguments, source edits across CRLF, IME commits, block moves,
 lists, cells, images, preview cancellation, undo/redo and project re-opening.
 
-Folio starts with linked paper and Source outlines enabled. Pointing at an
+Desktop Beta starts with linked-word outlines off. The Interface setting
+`linkedWordOutlines` enables them. The standalone experiment defaults to on.
+Pointing at an
 occurrence or moving the caret must not replace the real selection, change
 history or move focus. Local Chinese typeface choices affect the preview only.
 IME preedit, cancellation and commit must leave unrelated formulas mounted.
 Edits above a stationary paragraph must preserve its ink and formula fields.
 
-On paper, `#` enters inline math. A second immediate `#` promotes the empty
-field to display math in one history step. The same applies to `$` and `$$`.
+At the beginning of a blank paragraph, `#`, `##` and `###` create numbered
+section commands. TeX class and numbering settings determine visible numbers.
+Space commits the heading. Backspace and Delete join a heading and adjacent
+ordinary prose while preserving any surviving heading's label and short title.
+Replace a range spanning styled text, a formula or a heading in one reversible
+edit. Never consume an unselected label, comment or hidden command.
+Use `$` and `$$` for inline and display math. Backspace or Delete in an
+empty field removes it and restores the paper insertion point.
 In prose and math, `\` opens completion. Escape dismisses it without a source
 edit. In ordinary math, Enter commits and Escape cancels the draft. In a
 matrix, Enter adds a row and Mod+Shift+J exits. Tab and Shift+Tab navigate
@@ -1922,7 +1930,7 @@ See `tests/folio-flow-browser.mjs`, `tests/folio-focus-browser.mjs` and
 
 ### Folio paper and native layout
 
-The experimental linked-word mode starts enabled. Immediately after an explicit
+With linked-word mode enabled, immediately after an explicit
 caret placement, Backspace or Delete targets the outlined caret word. The
 pointer's hover target must never decide what to delete. After typing, or
 with linked mode disabled, ordinary correction deletes one grapheme. Chinese
@@ -1940,7 +1948,8 @@ active. It cannot remove the field, overwrite its draft or steal focus.
 Before the final page arrives, geometry used for input must move with the
 provisional ink. A stale or failed result cannot enable PDF export.
 Unmapped ink must disarm the previous paper and source insertion points.
-Double-clicking a unique source target selects that source range. Ambiguous
+In Document, double-clicking a unique protected target edits its exact range
+in place. Split can select that range in the existing code pane. Ambiguous
 targets never authorize an edit. Error recovery must retain the current
 source and allow correction without reopening the document.
 
@@ -1958,10 +1967,11 @@ single XeLaTeX/LuaLaTeX toggle opens
 the active TeX buffer in a separate editing surface. Folio is an internal
 codename. The title bar, ribbon, status bar, view selector and zoom controls
 belong to Lineae. The regular editor is parked and receives no commands.
-Turning Beta off returns to the previous editor. With LuaLaTeX Beta, the page
-icon to its left controls draft or native layout and reports the current
-layout in its tooltip. The engine switch
-returns to the other regular engine. The desktop default remains XeLaTeX. Switching
+Turning Beta off returns to the previous editor. There is no Draft button or
+paragraph drag handle in desktop Beta. Switching engines keeps Beta enabled.
+Keep the original editor until the next view is ready, transfer selection,
+scroll position, zoom and history, and discard the switch on intervening edits.
+The desktop default remains XeLaTeX. Switching
 must not create a file or change the source. The front editor owns selection
 and undo. It passes each committed edit to the existing source session and
 uses the document's regular Save and conflict handling. On return to rich
@@ -1970,6 +1980,17 @@ separate. The selected engine determines the Beta typesetter.
 With LuaLaTeX, declining native compilation leaves supported content editable.
 An unsupported object can occupy a neutral placeholder in Draft. It must
 not disable typing elsewhere in the document.
+If a paper edit produces an unregistered PDF, retain the current mapped
+editing surface. Never use its hit targets on the unregistered PDF. Keep
+native export tied to the actual compiled revision. Check
+`tests/folio-native-pdf-browser.mjs` and `tests/folio-native-typing-ink.mjs`.
+
+Split shares Lineae's code font and divider. Code starts on the left at
+half width and stacks above the paper on narrow windows. Exact selections
+follow in both directions. Ctrl+wheel and macOS Command+wheel zoom the
+hovered pane independently. Normal scrolling preserves the user's viewport.
+The trust dialog starts without a selected action. Enter alone cannot grant
+trust. Check `tests/folio-source-workspace-flow.mjs` and `tests/native-math/trust-dialog.cjs`.
 
 The foreground ribbon uses the current paper selection. Unsupported commands
 remain disabled. IME preedit keeps the last committed command state visible
@@ -1999,7 +2020,8 @@ settled result.
   numbered equation's label stays outside the editable math body. Appending
   after a fraction preserves the original argument braces and whitespace
   in both inline and display math. Creating
-  align, align*, gather or multline opens Split at the new body in Source.
+  align, align*, gather or multline keeps Document active and opens an
+  inline editor restricted to the environment body.
   See `tests/folio-reference-ribbon-browser.mjs` and `tests/folio-native-columns.mjs`.
 
 **LuaLaTeX Beta editing sequences**
@@ -2135,8 +2157,8 @@ manuscript's undo stack. Exporting the settings YAML never edits the document.
   labels, comments and row separators intact. Temporary edits use the
   available space between printed neighbours until LuaLaTeX replaces the
   page. Intertext, redefined environments, empty slots and ambiguous
-  placements remain accessible in Source. New blank environments still
-  open in Split. Check `tests/folio-math-alignments.test.mjs` and
+  placements retain their original source. Edit a new blank environment
+  in place. Check `tests/folio-math-alignments.test.mjs` and
   `tests/folio-math-alignments-native.mjs`.
   Insert a supported symbol and its required package as one transaction.
   Insert or reopen a verified TikZ or circuit drawing. Keep the original

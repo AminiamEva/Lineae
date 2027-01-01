@@ -206,9 +206,18 @@ try{
   await k.press('Control+z');assert.equal(await value(),numbered);
   await k.press('Control+z');assert.ok((await value()).includes('\\begin{equation}x=1\\end{equation}'));
   await k.press('Control+z');await k.press('Control+z');await click('align*');
-
+  const local=surface.locator('#stack .source-fragment .cm-content');
+  assert.equal(await surface.locator('body').getAttribute('data-view'),'paper');
+  assert.ok(await local.evaluate(el=>el===document.activeElement));
+  const empty=await value();
   await k.type('x&=y');
   assert.ok((await value()).includes('\\begin{align*}\nx&=y\\end{align*}'),await value());
+  const filled=await value();
+  await k.press('Control+z');assert.equal(await value(),empty);
+  await k.press('Control+y');assert.equal(await value(),filled);
+  await k.press('Escape');assert.equal(await local.count(),0);
+  assert.equal(await surface.locator('body').getAttribute('data-view'),'paper');
+  assert.equal(await value(),filled);
   console.log('Beta references, links, format, header, contents, reopen and math passed');
   assert.deepEqual(errors,[]);
 }finally{

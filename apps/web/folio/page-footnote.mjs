@@ -25,10 +25,13 @@ export function noteDraft(source,node){
   return {text,from:node.to-1-content.length,to:node.to-1};
 }
 
-export function editPageNote({m,layout,t,focusPaper,transact,protectedText,proseCommandEdit,action},target){
+export function editPageNote({m,layout,t,focusPaper,transact,protectedText,proseCommandEdit,editFragment},target){
   const {selection,revision}=m;
   const draft=target&&noteDraft(m.source,target);
-  if(target&&!draft)return action('source');
+  if(target&&!draft){
+    const cell=layout.objects.find(c=>c.atom===target);
+    return cell&&editFragment?editFragment(cell,cell.y+cell.height+6):protectedText();
+  }
   if(target?selection.anchor!==target.from||selection.head!==target.to:!proseCommandEdit(m,'footnote',{text:'x'}))
     return protectedText();
   const at=locate(layout,target?.from??selection.head);
