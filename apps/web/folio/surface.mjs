@@ -323,7 +323,7 @@ export function surface(formulas,metrics,embedded=false,spaceOptions){
     const line=at?.line;
     entry.hide();
     if(!line){
-      cursor.hidden=true;$('grip').style.display='none';handles();
+      cursor.hidden=true;$('grip').style.display='none';if(!layout.xe)handles();
       formulas.end(layout.inputOnly);viewport();return;
     }
     // TeX reports ink height, drafts include leading. Use the font em on
@@ -384,7 +384,7 @@ export function surface(formulas,metrics,embedded=false,spaceOptions){
         formulas.place(node,latex,c.x,displayY(y),native,c.maxWidth);
       }
     }
-    handles(picture,layout.xe);
+    if(!layout.xe)handles(picture);
     formulas.end(layout.inputOnly);
     if(active?.type==='math'&&previous?.active===active&&previous.layout!==layout){
       const old=previous.layout.objects.find(c=>c.atom===active);

@@ -213,6 +213,16 @@ test('Xe image hit uses one clean native image transform, never an inferred plac
   assert.equal(mapped(body,[image,image],span(0,0,2,8,57)).lines.length,0);
 });
 
+test('Rotated pictures reject the empty corners of the native bounding box',()=>{
+  const image={image:true,x:10,y:60,width:40,up:40,down:0,orientation:'20,20,20,-20',axes:[.5,.5,.5,-.5,0,.5]};
+  const source='\\includegraphics[angle=45]{a.png}',marks=span(0,0,1,10,50);
+  const layout=mapped(source,[image],marks);
+  assert.equal(hit(layout,30,40)?.cell.kind,'image');
+  assert.equal(hit(layout,11,21),null);
+  assert.equal(hit(layout,49,59),null);
+  assert.equal(mapped(source,[image],marks,[{...image,orientation:'30,10,10,-30'}]).lines.length,0);
+});
+
 test('Xe TeX ligatures preserve apostrophes, quote source, em and en dashes',()=>{
   const body="a'b--c---d " + String.fromCharCode(96,96) + "e''";
   const ink=[...'a’b–c—d“e”'].map((c,i)=>glyph(c,10+6*i));

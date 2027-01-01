@@ -108,6 +108,7 @@ function attachMenu(wrapper, caret, items, {align='start'} = {}) {
       continue;
     }
     const control = menuItem(item);
+    if (control.disabled) control.dataset.folioOff='true';
     const action = control.disabled ? null : item.action;
     control.addEventListener('click',event => {
       event.preventDefault();
@@ -498,7 +499,7 @@ export function buildHomeRibbon(panel,{actions = {},documentClass = 'article'} =
     button({iconName:'indentIncrease',zh:'增加缩进',en:'Increase indent',hintZh:'增加段落或列表的缩进',hintEn:'Increase the paragraph or list indent',action:run('indentIncrease')}),
   );
   const spacing = button({iconName:'lineSpacing',zh:'行距',en:'Line spacing',hintZh:'设置行距',hintEn:'Set the line spacing',action:bind('lineSpacing',1.5)});
-  splitControl(paragraphLists,spacing,[
+  refs.spacing = splitControl(paragraphLists,spacing,[
     {zh:'单倍行距',en:'Single',action:bind('lineSpacing',1)},
     {zh:'1.15 倍行距',en:'1.15 lines',action:bind('lineSpacing',1.15)},
     {zh:'1.5 倍行距',en:'1.5 lines',action:bind('lineSpacing',1.5)},
@@ -507,7 +508,7 @@ export function buildHomeRibbon(panel,{actions = {},documentClass = 'article'} =
     {zh:'清除行距',en:'Clear line spacing',action:bind('lineSpacing',null)},
   ]);
   const paragraphSpacing = button({iconName:'paragraphSpacing',zh:'段前段后间距',en:'Paragraph spacing',hintZh:'设置段前和段后间距',hintEn:'Set space before and after paragraphs',action:bind('paragraphSpacing','6pt','6pt')});
-  splitControl(paragraphLists,paragraphSpacing,[
+  refs.paragraphSpacing = splitControl(paragraphLists,paragraphSpacing,[
     {zh:'无段间距',en:'No paragraph spacing',action:bind('paragraphSpacing',null,null)},
     {zh:'段前 6pt',en:'6pt before',action:bind('paragraphSpacing','6pt',null)},
     {zh:'段后 6pt',en:'6pt after',action:bind('paragraphSpacing',null,'6pt')},
@@ -515,7 +516,7 @@ export function buildHomeRibbon(panel,{actions = {},documentClass = 'article'} =
     {zh:'段前段后各 12pt',en:'12pt before and after',action:bind('paragraphSpacing','12pt','12pt')},
   ]);
   const sort = button({iconName:'sortAZ',zh:'排序',en:'Sort',hintZh:'按拼音、笔画或字母排序选中的段落',hintEn:'Sort the selected paragraphs by pinyin, stroke count or alphabet',action:bind('sort','pinyin')});
-  splitControl(paragraphLists,sort,[
+  refs.sort = splitControl(paragraphLists,sort,[
     {zh:'按拼音排序',en:'Sort by pinyin',action:bind('sort','pinyin')},
     {zh:'按笔画排序',en:'Sort by stroke count',action:bind('sort','stroke')},
     {zh:'按字母排序',en:'Sort alphabetically',action:bind('sort','alphabet')},

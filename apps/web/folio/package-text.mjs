@@ -59,13 +59,15 @@ export function colorText(s,from,colors){
     ...(frame==null?{mark}:{mark:'box',styles:['box',mark]})};
 }
 
-export function packageText(s,from,label){
+export function packageText(s,from,label,xe){
   const call=commandArguments(s.slice(from),label.cmd,{requireEnd:false});
   if(!call)return;
   const body=call.slots.at(-1);
   if(body.kind!=='m'||body.unbraced||body.from===body.to)return;
+  const name=label.cmd.name;
+  const mark=name==='hl'?'highlight:yellow':xe&&label.style==='underline'&&name!=='hyperlink'?'underline':'package';
   const underlineStyle=({uline:'single',uuline:'double',uwave:'wavy'})[label.cmd.name];
-  return {type:'mark',mark:'package',...(underlineStyle?{underlineStyle}:{}),...(label.cmd.name==='hl'?{soul:true}:{}),
+  return {type:'mark',mark,...(underlineStyle?{underlineStyle}:{}),...(label.cmd.name==='hl'?{soul:true}:{}),
     internalLink:label.cmd.name==='hyperlink',styles:label.style?[label.style]:[],from,to:from+call.end,
     bodyFrom:from+body.from,bodyTo:from+body.to};
 }
@@ -94,6 +96,17 @@ export function fontGroup(s,from,to,profile){
         const color=hit.colorName??hit.color.toLowerCase();
         return {type:'mark',mark:'highlight:'+color,styles:['background:'+color],from,to,bodyFrom,bodyTo:to-1};
       }
+    }
+  }
+  // A soul highlight owns both the colour declaration and the hl group.
+  // Only its final argument is prose. Preserve both closing braces.
+  if(profile?.xe&&profile.labels?.has('hl')&&!profile.shadowed.has('sethlcolor')&&
+     (s.startsWith('\\sethlcolor',at)||s.startsWith('\\definecolor',at)&&!profile.shadowed.has('definecolor'))){
+    const hl=highlightAt(s.slice(from,to),profile.colors);
+    if(hl?.end===to-from){
+      const value=hl.colorName??hl.color;
+      return {type:'mark',mark:'highlight:'+value,styles:['background:'+value],from,to,
+        bodyFrom:from+hl.bodyStart,bodyTo:from+hl.bodyEnd};
     }
   }
   const styles=[];

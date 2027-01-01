@@ -45,27 +45,40 @@ export function tableBorders(m,mode){
   const t=currentTable(m);
   const option=typeof mode==='object'&&mode;
   if(!t||t.fixedGrid||!option&&!modes.includes(mode)&&mode!=='booktabs')return;
+  if(option){
+    const n=t.rows.length;
+    return tableRules(m,t,j=>option.field===(j===0?'leftRule':j===t.align.length?'rightRule':'middleVerticalRule')?option.value:undefined,
+      i=>{
+        if(option.field!==(i===0?'topRule':i===n?'bottomRule':'midRule'))return;
+        const on=option.field==='midRule'?option.value==='all'||option.value==='first'&&i===1:option.value;
+        const name=i===0?'toprule':i===n?'bottomrule':'midrule';
+        return on?t.rules[i]??(t.rules.includes('toprule')?name:'hline'):null;
+      },false);
+  }
+  const n=t.rows.length,book=mode==='booktabs';
+  return tableRules(m,t,j=>mode==='grid'||mode==='outer'&&(j===0||j===t.align.length),
+    i=>book?(i===0?'toprule':i===n?'bottomrule':i===1?'midrule':null):
+      mode==='none'||mode==='outer'&&i>0&&i<n?null:'hline',book);
+}
+
+// Undefined means leave an authored edge alone. Null removes one rule.
+export function tableRules(m,t,vertical,horizontal,book){
   const n=t.rows.length,s=m.source;
   if(t.dividers.some(d=>d.length!==1)||/\\cline\b/.test(s.slice(t.bodyFrom,t.bodyTo)))return;
   const edits=[];
-  const book=mode==='booktabs';
   // Preserve column declarations (including >{...} and widths) verbatim.
   for(let j=0;j<=t.align.length;j++){
-    if(option&&option.field!==(j===0?'leftRule':j===t.align.length?'rightRule':'middleVerticalRule'))continue;
     const from=t.columnRanges[j-1]?.to??t.columnFrom,to=t.columnRanges[j]?.from??t.columnTo;
     const slot=s.slice(from,to);
-    const bar=option?option.value:mode==='grid'||mode==='outer'&&(j===0||j===t.align.length);
+    const bar=vertical(j);
+    if(bar===undefined)continue;
     if(!bar&&/^\s*@\{\}\s*$/.test(slot))continue;
     if(!/^\s*\|?\s*$/.test(slot))return;
     if(bar!==slot.includes('|'))edits.push({from,to,insert:bar?'|'+slot:slot.replace('|','')});
   }
   for(let i=0;i<=n;i++){
-    if(option&&option.field!==(i===0?'topRule':i===n?'bottomRule':'midRule'))continue;
-    const name=i===0?'toprule':i===n?'bottomrule':'midrule';
-    const on=option&&(option.field==='midRule'?option.value==='all'||option.value==='first'&&i===1:option.value);
-    const rule=option?(on?t.rules[i]??(t.rules.includes('toprule')?name:'hline'):null):
-      book?(i===0?'toprule':i===n?'bottomrule':i===1?'midrule':null):
-      mode==='none'||mode==='outer'&&i>0&&i<n?null:'hline';
+    const rule=horizontal(i);
+    if(rule===undefined)continue;
     const old=t.dividers[i]?.[0];
     // A booktabs thickness is not cell text. Conversely an ordinary leading
     // bracket must stay literal after adding a booktabs rule or removing a
@@ -107,7 +120,7 @@ export function captionField(m,t,key){
   const src=m.source.slice(t.from,t.to),nl=m.eol;
   const caption=t.caption,float=src.startsWith('\\begin{table}');
   const labels=[];
-  for(const token of sourceStructure(src,{groupMath:false})){
+  if(src.includes('\\label'))for(const token of sourceStructure(src,{groupMath:false})){
     if(token.value==='\\label')labels.push(t.from+token.index);
   }
   if(key==='tableLabel'){
@@ -127,7 +140,7 @@ export function captionField(m,t,key){
     }};
   }
   if(!caption&&labels.length)return;
-  if(!float&&!/^\\begin\{tabularx?\}/.test(src)&&!(t.tableStyle&&t.styleFrom===t.from))return;
+  if(!float&&!/^\\begin\{tabularx?\}/.test(src)&&!(t.tableStyle&&t.styleFrom===t.from)&&!(t.tableAttrs&&t.tableRange.from===t.from))return;
   if(!float){
     for(let p=t.container;p;p=p.parent)
       if(['minipage','multicols','multicols*','figure','figure*','table','table*'].includes(p.name))return;
@@ -137,7 +150,7 @@ export function captionField(m,t,key){
   if(text&&(!/^\\caption\{[ \t]*$/.test(m.source.slice(caption.from,caption.bodyFrom))||
     !/^[ \t]*\}$/.test(m.source.slice(caption.bodyTo,caption.to))||
     m.source.slice(caption.bodyFrom,caption.bodyTo)!==encodeSpaces(escapeText(value))))return;
-  return {value,apply(value,enabled=!!value.trim()){
+  return {value,canDisable:!labels.length,apply(value,enabled=!!value.trim()){
     if(!enabled){
       if(!caption||labels.length)return;
       return around(m,[{from:caption.from,to:caption.to}]);

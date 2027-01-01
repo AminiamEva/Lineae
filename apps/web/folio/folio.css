@@ -64,6 +64,11 @@ main{min-height:0;display:flex}
 #grip,[data-image-resize],#handle,#drop{display:none;position:absolute}
 #grip{font-size:22px;cursor:grab;color:#89918c;height:28px;touch-action:none}
 [data-image-resize]{height:13px;width:13px;min-width:0;border:2px solid white;padding:0;background:var(--focus);box-shadow:0 0 0 1px var(--focus);cursor:nwse-resize;touch-action:none}
+.xe-picture{position:absolute;outline:1px solid var(--focus);pointer-events:none;touch-action:none;z-index:4}
+.xe-picture [data-resize],.xe-picture #handle{display:block;position:absolute;transform:translate(-50%,-50%);min-width:0;width:9px;height:9px;border:1px solid var(--focus);background:white;box-shadow:none;padding:0;pointer-events:auto;touch-action:none}
+.xe-picture.cropping{pointer-events:auto;cursor:move;outline:2px dashed var(--focus);background:color-mix(in srgb,var(--focus) 12%,transparent)}
+.xe-picture.cropping [data-resize]{border-radius:0;background:var(--focus)}
+.xe-crop-buttons:not([hidden]){display:flex;position:absolute;background:var(--lineae-raised);box-shadow:0 2px 10px var(--lineae-shadow-soft);border-radius:6px;z-index:5}
 #drop{height:2px;background:var(--focus);pointer-events:none}
 aside{display:flex;flex-direction:column;min-width:0;width:var(--side)}
 #divider{width:5px;margin-right:-2px;margin-left:-2px;z-index:3;cursor:col-resize;position:relative;touch-action:none}
@@ -198,3 +203,13 @@ body.desktop.embedded dialog button:last-child:enabled:hover{background:var(--li
 body.desktop.embedded .insert-dialog [role=alert]{color:var(--lineae-error)}
 body.desktop.embedded #settings{margin:auto}
 body.desktop.embedded #message{bottom:12px}
+
+.insert-dialog.picture-settings{width:min(590px,95vw)}
+.picture-settings section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;max-height:calc(100dvh - 172px);overflow:auto}
+.picture-settings label{display:grid;grid-template-columns:7.8em minmax(0,1fr);gap:6px;align-items:center;min-width:0;margin:0}
+.picture-settings label[hidden]{display:none}
+.picture-settings :is(input,select){margin:0;width:100%;min-width:0;height:30px;padding:4px 6px;font:inherit;border:1px solid var(--border);border-radius:5px}
+.picture-settings input[type=checkbox]{width:auto;height:auto;justify-self:start}
+.picture-settings form>div{flex-wrap:wrap}
+body.desktop.embedded .picture-settings select{background:var(--lineae-field);color:var(--lineae-ink)}
+@media(max-width:575px){.picture-settings section{grid-template-columns:1fr}}

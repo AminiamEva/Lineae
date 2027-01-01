@@ -1,3 +1,4 @@
+import {cellProbe} from './xe-table-metrics.mjs';
 import {documentOpening,skipTrivia} from '../latex/source-structure.mjs';
 import {parse} from './parse.mjs';
 import {slices} from './model.mjs';
@@ -44,7 +45,8 @@ export function xeRanges(source,doc){
     if(block.type==='raw')continue;
     if(block.type==='image'){
       const start=source.lastIndexOf('\\includegraphics',block.bodyFrom);
-      if(start>=block.from)range(block,block,start,block.bodyTo+1,block,true);
+      if(block.decorated)range(block,block,block.from,block.to,block,true);
+      else if(start>=block.from)range(block,block,start,block.bodyTo+1,block,true);
     }else if(block.type==='math'){
       range(block,block,block.bodyFrom,block.bodyTo,block);
     }else for(const part of slices(block)){
@@ -93,21 +95,35 @@ const pageHook=String.raw`\ifdefined\AddToHook\AddToHook{cmd/@outputpage/before}
 
 // Only the active chapter receives source markers. Page hooks belong to
 // the outer document so a paragraph crossing a page excludes running heads.
-const reserved=/\/Lnx(?:Start|Stop|\d+[AB])/;
+const reserved=/\/Lnx(?:Start|Stop|\d+[ABI])/;
 export function xeEntryProbe(source){
   const i=documentOpening(source);
   if(i<0||reserved.test(source))return;
   return source.slice(0,i)+pageHook+source.slice(i);
 }
+// graphicx computes the natural viewport (after trim, before scale) in
+// TeX points. Observe it inside the existing image inclusion: PNG pixels
+// alone do not encode the size TeX uses. No second read of the asset.
+function observeImage(id){
+  return String.raw`\begingroup\expandafter\let\expandafter\LnxSet\csname Gin@setfile\endcsname`+
+    String.raw`\expandafter\def\csname Gin@setfile\endcsname{`+
+    String.raw`\expandafter\let\expandafter\LnxReq\csname Gin@req@sizes\endcsname`+
+    String.raw`\expandafter\def\csname Gin@req@sizes\endcsname{`+
+    String.raw`\special{pdf:content /Lnx`+id+String.raw`I\number\csname Gin@nat@width\endcsname`+
+    String.raw` J\number\csname Gin@nat@height\endcsname\space BMC EMC}\LnxReq}\LnxSet}`;
+}
 export function xeProbe(source,doc,chapter=false){
   if(reserved.test(source)||!chapter&&!source.includes('\\begin{document}'))return null;
   doc??=parse(source,{xe:true});
   const points=new Map();
-  for(const {id,start,end,atom,paragraph,block} of xeRanges(source,doc)){
+  for(const {id,start,end,atom,paragraph,block,part} of xeRanges(source,doc)){
     if(id>=8000)return null;
     const mark=side=>'\\special{pdf:content /Lnx'+id+side+
-      'H\\number\\ht\\strutbox D\\number\\dp\\strutbox F\\number\\dimexpr1em\\relax W\\number\\linewidth\\space BMC EMC}';
+      'H\\number\\ht\\strutbox D\\number\\dp\\strutbox F\\number\\dimexpr1em\\relax W\\number\\linewidth'+
+      (side==='A'&&block.tableRange&&!atom&&part!==block.caption&&!part.argument?' '+cellProbe:'')+
+      '\\space BMC EMC}';
     const blank=block.from===doc.to&&block.to===doc.to;
+    const picture=atom?.type==='image'&&!atom.decorated&&source.startsWith('\\includegraphics',start);
     const a=(paragraph?'\\leavevmode':'')+mark('A');
     // At a CJK paragraph end TeX would discard the last glue. A whatsit
     // after that glue would retain it and can push a word to the next line.
@@ -122,8 +138,8 @@ export function xeProbe(source,doc,chapter=false){
     const left=inner?atom.bodyFrom:start,right=inner?atom.bodyTo:end;
     if(left===right)insert(left,a+b,false);
     else{
-      insert(left,a,false);
-      insert(right,b,atom&&atom!==block);
+      insert(left,picture?a+observeImage(id):a,false);
+      insert(right,picture?'\\endgroup'+b:b,atom&&atom!==block);
     }
   }
   if(!points.size)return null;

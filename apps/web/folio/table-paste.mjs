@@ -129,7 +129,7 @@ function rectangleOf(m,mapped,table,first,last){
   if(i<0||end<i)return;
   const left=table.rows[i].indexOf(first),right=table.rows[end].indexOf(last);
   const starts=m.selection.grid?.starts;
-  if(right<left||!starts&&i!==end&&(left!==0||right!==table.rows[0].length-1))return;
+  if(right<left||!starts&&!(m.xe&&m.selection.cellRange)&&i!==end&&(left!==0||right!==table.rows[0].length-1))return;
   if(starts&&starts.size!==(end-i+1)*(right-left+1))return;
   const rows=table.rows.slice(i,end+1).map(row=>row.slice(left,right+1));
   if(rows.every(row=>row.every(c=>(!starts||starts.has(c.bodyFrom))&&mapped.has(c)&&writable(m.source,c,true))))return rows;
@@ -142,7 +142,12 @@ function writable(s,cell,selected){
     !/(?:^|[^\\])(?:\\\\)*(?:%|\\label(?![A-Za-z@]))/.test(s.slice(cell.from,cell.to));
 }
 
+function staleRange(m,layout){
+  return m.selection.cellRange&&(!m.xe||!layout?.xe||layout.inputOnly||layout.doc!==m.doc||layout.revision!==m.revision);
+}
+
 export function selectedCells(m,layout){
+  if(staleRange(m,layout))return;
   const [a,b]=bounds(m.selection);
   if(a===b)return;
   const {block,part}=inside(m.doc,a);
@@ -164,6 +169,7 @@ export function copyCells(m,layout){
 }
 
 export function pasteCells(m,layout,text,original){
+  if(staleRange(m,layout))return;
   const [a,b]=bounds(m.selection);
   const {block:table,part:cell}=inside(m.doc,a);
   if(table?.type!=='table'||!regular(table)||!cell)return;

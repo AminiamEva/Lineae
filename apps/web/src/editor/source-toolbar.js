@@ -29,6 +29,7 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
   const ownerOf = control => Object.entries(groups).find(([,panel]) =>
     panel.contains(control) || flyoutFor(panel)?.contains(control));
   function reflect(control,action) {
+    if(action?.checked!=null)control.checked=action.checked;
     const value=action?.displayValue;
     if(typeof value==='boolean'){if(control.checked!==value)control.checked=value;return;}
     if(value==null||control.value===value)return;
@@ -64,7 +65,7 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
       parked.clear();
     }
     for (const [name, group] of Object.entries(groups)) {
-      if(state&&(name==='image'||name==='subfigure'))continue;
+      if(state&&!state.xe&&(name==='image'||name==='subfigure'))continue;
       if (!state && (name === 'files' || name === 'modules')) continue;
       if (group.inert) group.inert = false;
       const controls = [...group.querySelectorAll('button,input,select')];
@@ -110,12 +111,13 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
   document.addEventListener('change',event=>{
     const folio=getFolio?.();
     if(!folio?.active||!parked.has(event.target))return;
+    const control=event.target,group=ownerOf(control)?.[0];
+    const action=folioControl(group,control,refs,folio.state);
+    if(action?.key==='host'&&!folio.state.composing)return;
     // Local column options keep their value until Apply. A live field
     // belongs exclusively to the foreground editor, even on rejection.
     event.stopImmediatePropagation();
-    const control=event.target,group=ownerOf(control)?.[0];
-    const action=folioControl(group,control,refs,folio.state);
-    if(!['pageSetup','fontSize','fontFamily','paragraphEdit','tableTool'].includes(action?.key))return;
+    if(!['pageSetup','fontSize','fontFamily','paragraphEdit','tableTool','spaceBefore','spaceAfter','fitTable','tableSetting'].includes(action?.key))return;
     if(!control.disabled&&!action.disabled&&!folio.state.composing)folio.command(action.key,action.value);
     queueMicrotask(()=>{
       if(folio.active)reflect(control,folioControl(group,control,refs,folio.state));
@@ -128,28 +130,37 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
     if (!owner) return;
     const folio=getFolio?.();
     if (folio?.active) {
-      if(owner[0]==='image'||owner[0]==='subfigure')return;
+      const xe=folio.state.xe;
+      if(!xe&&(owner[0]==='image'||owner[0]==='subfigure'))return;
       const action=folioControl(owner[0],control,refs,folio.state);
-      if((action?.key==='menu'||action?.key==='module')&&!action.disabled&&!folio.state.composing)return;
+      if(action&&!control.disabled&&!action.disabled&&!folio.state.composing){
+        if(action.key==='host'||action.key==='menu')return;
+        if(action.key==='module'&&(!xe||folio.finish()))return;
+      }
       event.preventDefault(); event.stopImmediatePropagation();
-      if (!action||control.disabled||action.disabled||folio.state.composing) return;
+      if(!action||control.disabled||action.disabled||folio.state.composing)return;
       if(control.homeCommand)closeMenus();
-      if(action.key==='color'||action.key==='highlight'){
-        const highlight=action.key==='highlight';
+      if(action.key==='formatPainter')folio.command(action.key,xe?event.detail>1:event.detail);
+      else if(['textColor','color','highlight'].includes(action.key)){
+        const highlight=action.key==='highlight',snapshot=folio.state,target=folio.command('editTarget');
         const apply=value=>{
-          if(folio.active&&!folio.state.composing)folio.command(action.key,value);
+          if(folio.active&&target?.current())folio.command(action.key,value);
         };
-        openColorPalette({anchor:control,value:highlight?folio.state.backgroundColor:folio.state.color,allowAuto:true,
+        openColorPalette({anchor:control,value:highlight&&!xe?snapshot.backgroundColor:snapshot[action.key],allowAuto:true,
           ...(highlight?{autoLabel:['无突出显示','No highlight'],autoTitle:['移除突出显示','Remove highlight']}:{}),
-          onPick:(hex,name)=>apply(name??hex),onAuto:()=>apply('')});
-        return;
+          onPick:(hex,name)=>apply(xe?hex:name??hex),onAuto:()=>apply(xe?'auto':'')});
       }
-      if (action.key==='leave') void folio.leave().then(ok=>{if(ok)control.click();});
+      else if (action.key==='leave') void folio.leave().then(ok=>{if(ok)control.click();});
+      else if(action.key==='ruleWidth'){
+        refs.tableRuleWidth.focus();
+        try{refs.tableRuleWidth.showPicker?.();}catch{/* Keyboard focus still works. */}
+      }
       else if (action.key==='table') {
+        const target=folio.command('editTarget');
         openTableSizePicker({currentTarget:control,detail:event.detail},null,
-          (rows,cols)=>folio.command('table',{rows,cols}));
+          (rows,cols)=>target?.current()&&folio.command('table',{rows,cols}));
       }
-      else folio.command(action.key,action.key==='formatPainter'?event.detail:action.value);
+      else folio.command(action.key,action.value);
       return;
     }
     if (!source.hidden && ['↶','↷'].includes(key(control))) {

@@ -1,3 +1,4 @@
+import {selectionBox} from './xe-table-selection.mjs';
 import {textInk} from './type.mjs';
 import {bounds,intersectsSelection} from './model.mjs';
 import {PITCH} from './layout.mjs';
@@ -68,7 +69,13 @@ export function nativeInk(canvas,sheet,sx,sy,state,first,last,refresh){
       right+shift,row.y,w,row.height);
     ctx.fillStyle='white';ctx.fillRect(left,row.y,right-left+shift,row.height);
   }
-  if(!selection.grid&&(a!==b||active)){
+  if(selection.cellRange){
+    const box=selectionBox(layout,selection);
+    if(box?.page===sheet+1){
+      ctx.fillStyle='rgba(98,150,78,.25)';
+      ctx.fillRect(box.x,box.y,box.width,box.height);
+    }
+  }else if(!selection.grid&&(a!==b||active)){
     // Blend the union once. Separate translucent fills leave seams at
     // fractional advances and darken overlapping glyph boxes.
     ctx.beginPath();

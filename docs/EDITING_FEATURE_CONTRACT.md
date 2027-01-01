@@ -2203,6 +2203,76 @@ UTF-8 preamble, CRLF, the first edit and its inverse against native spans.
 These lexical boundaries do not predict arbitrary macro expansion.
 Do not claim a settled native layout on the strength of Draft positions.
 
+#### XeLaTeX Beta editing
+
+- Use the regular desktop ribbon and configured keybindings. Changing a
+  binding must also remove its old shortcut in the paper and equation
+  editors. During IME composition neither a ribbon click nor a shortcut
+  may commit an extra edit. Ctrl+I toggles paragraph indentation by default.
+- In Home, apply alignment and line spacing in either order, type, then undo
+  each step. Preserve the inner text, explicit spacing, shading, border,
+  direction of selection and existing TeX. Sort whole prose paragraphs.
+  Format Painter copies the common character attributes of verified text.
+  Double-click for repeated application and press Escape to stop. Paste
+  can preserve or merge local formatting, or insert plain text. Never treat
+  external clipboard text as trusted TeX.
+- Hover a mapped text selection to show the shared formatting controls.
+  Moving over whitespace outside the selection, Escape, a new selection,
+  or switching documents must not let an old palette change the text.
+  Right-click to convert selected nonbreaking spaces, preserving math,
+  code, comments and labels. Use the context menu to change heading level,
+  numbering, list properties or the target of a mapped reference.
+- In a blank manuscript press Enter, type a heading, toggle its level with
+  the configured shortcut, then split and rejoin at its boundary. Preserve
+  short titles and labels. Test list markers such as `1.`, `iii.`, `A.` and `七、`
+  followed by Space. Continue only consecutive, same-style lists. Test
+  Tab and Shift+Tab on sibling items and exit from an empty final item.
+- Select an entire equation or a complete MathLive subexpression, then
+  change its color or style and undo. The first edit requiring a package
+  includes the declaration in the same source history entry. Change an
+  unambiguous matrix environment from the context menu. Keep nested,
+  commented or multiple matrices intact when the target is ambiguous.
+  Repeat a fresh script or fraction trigger to enter a literal. Check
+  arrow shortcuts, Backspace after conversion, exit from the last styled
+  character, and Tab after reassigning the next-slot shortcut.
+- Insert a picture or subfigure group. Use the picture context menu for
+  dimensions, transforms, crop margins, layout and captions. A rotated
+  image must not own the blank corners of its bounding box. Grouping or
+  separating pictures must not discard intervening text or unattached
+  labels. Drawing tools must insert into the original document and range.
+  Inserting a drawing and its required declarations is one undo step.
+  On a verified picture the Image tab updates the selected source range.
+  Drag any of eight handles, cancel with Escape or release to commit once.
+  Crop a simple unrotated graphic with a measured graphicx viewport.
+  Apply and Cancel are separate from moving the crop rectangle. A second
+  crop adds to the original margins. A missing or ambiguous viewport
+  leaves manual trim available in Picture settings.
+- Use Table to merge or split supported cells, fit paragraph columns, set
+  rules, adjust scale, font size or row stretch, and edit the caption.
+  Continue converts an eligible standalone, single-column tabular to a
+  longtable and repeats the first row. Repeated output has no unique
+  paper hit. Edit the body on either page, undo, and turn Continue off
+  without deleting a preamble dependency. Source-backed tblr and
+  NiceTabular cells require both known ownership and verified native ink.
+- For a fully measured single-page tabular grid, click cell padding,
+  drag across cells in either direction, and extend with Shift+arrows.
+  Copy, clear, cut and paste matching rectangles. Undo must restore the
+  original selection. A linear Source range never gains rectangular
+  overwrite permissions. Drag a divider or the bottom-right corner,
+  insert rows and columns from either side, then undo. Complex or partial
+  grids without verified edges do not expose geometry-based handles.
+- Header and Footer supports separate odd and even slots, page and running
+  marks, rule widths and colors on supported fancyhdr configurations.
+  Custom definitions and ambiguous ownership stay in Source.
+- Module windows edit the active TeX revision. Load a package from Modules,
+  undo, redo and switch back to the regular editor. The parked editor must
+  not overwrite the change. A stale modal cannot write to a different file.
+- Run `node tests/folio-xe-host-browser.mjs --native` and
+  `node tests/folio-xe-format-browser.mjs`,
+  `node tests/folio-xe-math-tools-browser.mjs`,
+  `node tests/folio-xe-table-resize-browser.mjs` and
+  `node tests/folio-xe-long-browser.mjs --typing` with both web bundles built.
+
 For a new standalone blank document, use the same built-in writing sheet
 as the regular desktop editor. The temporary shipout commands belong only
 to the compilation request. They must never enter Source, history or the
@@ -2444,6 +2514,21 @@ is explicit. There is no JS layout or Draft switch in this mode.
   and whole-table source. External text is always escaped. A partial
   range, merged grid, hidden label or ambiguous placement cannot authorize
   a bulk overwrite. Check undo, redo and paste after changing documents.
+- In Xe, open a document starting with a formatted paragraph. Select all
+  from paper using the keyboard or context menu. Endpoints belong to the
+  first and last mapped stops, even with surrounding braces or line endings.
+  Cut and restore fully mapped paragraphs with inline math. Check undo and
+  replacement without changing the preamble, labels or protected material.
+- In Xe, copy a complete inline formula or a formatted phrase containing
+  math and paste over mapped text. Keep the formula editable, including
+  beside a second formula. Copying a standalone cropped picture in the
+  same document preserves its dimensions and crop and reuses the asset.
+  Plain-text paste must never interpret clipboard text as a TeX command.
+  Check undo and redo against the exact source and selection.
+- Right-click a Xe formula to copy its LaTeX or toggle display style.
+  On one unambiguous matrix, choose custom delimiters and type the
+  two sides with the same inline picker as the delimiter shortcut.
+  Escape cancels. Preserve the cells, neighboring terms and undo history.
 - Shift+Enter in prose and Enter in a simple table cell leave a writable
   blank line. Take its baseline from the verified native endpoints or the
   observation between consecutive breaks. End stays before the break.

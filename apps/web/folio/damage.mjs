@@ -1,3 +1,4 @@
+import {selectionBox} from './xe-table-selection.mjs';
 import {H,PITCH} from './layout.mjs';
 import {bounds,intersectsSelection} from './model.mjs';
 
@@ -34,6 +35,11 @@ export function nativeDamage(sheet,prior,state){
     if(selection.grid){
       for(const area of view.areas)
         if(area.page===page&&selection.grid.starts.has(area.part?.bodyFrom))include(area.y,area.y+area.height);
+      continue;
+    }
+    if(selection.cellRange){
+      const box=selectionBox(view,selection);
+      if(box?.page===page)include(box.y,box.y+box.height);
       continue;
     }
     for(const line of view.lines)

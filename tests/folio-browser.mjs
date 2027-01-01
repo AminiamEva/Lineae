@@ -274,6 +274,26 @@ try{
   await page.waitForFunction(()=>folio.model.source.includes('other.png'));
   await history(photo,photo.replace('figure.png','other.png'));
   console.log('image insert and replacement');
+  for(const kind of ['paste','drop']){
+    await open('body');await click(3,true);
+    await page.evaluate(kind=>{
+      const data=new DataTransfer();
+      const bytes=atob(document.querySelector('canvas[data-page]').toDataURL().split(',')[1]);
+      data.items.add(new File([Uint8Array.from(bytes,c=>c.charCodeAt(0))],kind+'.png',{type:'image/png'}));
+      if(kind==='paste')document.querySelector('#input').dispatchEvent(new ClipboardEvent(kind,{clipboardData:data}));
+      else{
+        const sheet=document.querySelector('#stack'),rect=sheet.getBoundingClientRect();
+        const cell=folio.layout.lines[0].cells.at(-1);
+        sheet.dispatchEvent(new DragEvent(kind,{dataTransfer:data,bubbles:true,
+          clientX:rect.left+(cell.x+cell.width*.85)*folio.scale,clientY:rect.top+(cell.y+cell.height/2)*folio.scale}));
+      }
+    },kind);
+    // The paper validates image bytes asynchronously before writing the transaction.
+    await page.waitForFunction(name=>folio.model.source.includes('{'+name+'}'),kind+'.png');
+    const inserted=await read();
+    assert.ok(inserted.includes('{'+kind+'.png}'));
+    await history('body',inserted);
+  }
   assert.deepEqual([...external],[]);
   assert.deepEqual(errors,[]);
 }catch(e){console.error(errors,await state());throw e;}

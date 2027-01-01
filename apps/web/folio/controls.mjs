@@ -8,9 +8,10 @@ export function selectionStyle(block,run,pending){
     itemize:block?.type==='list'&&!block.ordered,
     enumerate:block?.type==='list'&&!!block.ordered,
   };
-  const alignment=({left:'flushleft',right:'flushright',center:'center'})[block?.paragraphAttrs?.align];
+  const alignment=({left:'flushleft',right:'flushright',center:'center',justify:'justify'})[block?.paragraphAttrs?.align]
+    ??block?.wrapper??block?.container?.name;
   for(const key of ['flushleft','center','flushright','justify','quote'])
-    state[key]=block?.type==='paragraph'&&(alignment??block.wrapper??'justify')===key;
+    state[key]=block?.type==='paragraph'&&(['center','flushleft','flushright','quote'].includes(alignment)?alignment:'justify')===key;
   for(const key of ['bold','italic','underline','strike','mono','smallcaps','superscript','subscript','box'])
     state[key]=pending.includes(key)||!!run?.marks?.includes(key);
   return state;

@@ -187,6 +187,12 @@ test('removing the first line text still gives the retained hard break horizonta
   edit(separated,split(separated),'A\n\n'+R`\strut{}\\B`);
 });
 
+test('a leading strut belongs to the break and cannot hide its optional argument',()=>{
+  type(setup(R`\strut{}\\|B`),'[2pt]',R`\strut{}\\\lbrack{}2pt]B`);
+  type(setup(R`\strut{}\\*|B`),'[a]',R`\strut{}\\*\lbrack{}a]B`);
+  type(setup(R`\strut{}\\[2pt]|B`),'[a]',R`\strut{}\\[2pt][a]B`);
+});
+
 test('an unbreakable line still accepts an optional skip until a length has been given',()=>{
   type(setup(R`\strut{}\\|B`),'[2pt]',R`\strut{}\\\lbrack{}2pt]B`);
   type(setup(R`\strut{}\\*|B`),'[a]',R`\strut{}\\*\lbrack{}a]B`);
@@ -250,4 +256,14 @@ test('deleting whole interior paragraphs retains one writable line at the cut',(
   const m=setup('Before\n\n|One\n\nTwo|\n\nAfter');
   edit(m,remove(m,layout(m),false),'Before\n\n\\strut{}\n\nAfter');
   type(m,'Next','Before\n\nNext\n\nAfter');
+});
+
+test('multiline paste repeats only the paragraph frame, never the surrounding document',()=>{
+  const doc=body=>'\\documentclass{article}\r\n\\begin{document}\r\n'+body+'\r\n\\end{document}';
+  const frame=text=>'{\\fbox{\\parbox{\\linewidth}{'+text+'}}}';
+  for(const xe of [true,false]){
+    const m=setup(doc(frame('Al|pha')),xe);
+    type(m,'A\nB',doc(frame('AlA')+'\r\n\r\n'+frame('Bpha')));
+    assert.equal(m.selection.head,m.source.indexOf('Bpha')+1);
+  }
 });

@@ -47,20 +47,41 @@ export function installFolioLinks(panel,t){
 // by the parked Source toolbar need not have a safe Folio equivalent.
 export function folioControl(group,control,refs,state){
   const command=ribbonCommand(group,control,refs,state);
-  if(state.grid&&command&&!gridControl(command.key))command.disabled=true;
+  if(!state.xe&&state.grid&&command&&!gridControl(command.key))command.disabled=true;
   return command;
 }
 
 function ribbonCommand(group,control,refs,state){
   const {sourceAction:action,style,documentAction,tool,symbolGroup,shortcut,zhTitle}=control.dataset;
-  if(group==='modules'&&control.hasAttribute('aria-controls'))return {key:'module',disabled:!state.lua};
-  if(control===refs.continueTablesButton)
+  if(group==='image'&&state.xe)return {key:'host',disabled:!state.picture||state.view==='source'||state.sourceFocused||!refs.imagePanel?.enabledForPicture(control,state)};
+  if(group==='modules'&&control.hasAttribute('aria-controls'))return {key:'module'};
+  if(!state.xe&&control===refs.continueTablesButton)
     return {key:'menu',disabled:!state.lua||state.native,pressed:state.continuedTables};
   if(group==='files'){
+    if(tool==='language'||action==='导入 YAML'||action==='导出 YAML')return {key:'host'};
     const key=fileCommands[documentAction||tool||control.id];
     return key?{key,disabled:key==='pdf'&&!state.canExport}:null;
   }
-  if(group==='home'){
+  if(group==='home'&&state.xe){
+    const paragraph=!state.canParagraph;
+    if(control.dataset.formatAttribute==='fontFamily')return {key:'fontFamily',disabled:!state.canSetCharacter,
+      displayValue:state.fontFamily??'',value:control.value};
+    if(control===refs.colorControl)return {key:'textColor',disabled:!state.canSetCharacter};
+    if(control===refs.highlight)return {key:'highlight',disabled:!state.canHighlight};
+    if(control===refs.formatPainter)return {key:'formatPainter',disabled:!state.canSetCharacter&&!state.painting,pressed:!!state.painting};
+    if(control===refs.border)return {key:'paragraphBorder',disabled:paragraph,pressed:state.paragraphBorder};
+    const split=control.closest?.('.rb-split,.rb-large-wrap');
+    const main=split?.firstElementChild;
+    if(main&&main!==control){
+      if(control.dataset.folioOff)return null;
+      const disabled=main===refs.paste?!state.paperClipboard:
+        main===refs.underline||main===refs.strike?!state.canSetCharacter:
+        main===refs.bullets||main===refs.numbering?paragraph&&state.kind!=='list':paragraph;
+      return {key:'host',disabled};
+    }
+    if(control===refs.spacing||control===refs.paragraphSpacing||control===refs.sort||control===refs.shading)
+      return {key:'host',disabled:paragraph};
+  }else if(group==='home'){
     if(control.homeOwner){
       const main=folioControl(group,control.homeOwner,refs,state);
       return main&&{key:'menu',disabled:main.disabled};
@@ -105,6 +126,7 @@ function ribbonCommand(group,control,refs,state){
   if(group==='layout'){
     if(control===refs.layoutBefore||control===refs.layoutAfter){
       const key=control===refs.layoutBefore?'spaceBefore':'spaceAfter';
+      if(state.xe)return {key,disabled:!state.canParagraph,displayValue:state[key],value:control.value};
       return {key:'paragraphEdit',value:{key,value:control.value},displayValue:state[key]??'0pt',disabled:state.math||!state.paragraphReady};
     }
     const field=control===refs.pagePaper?'paper':control===refs.pageOrientation?'orientation':
@@ -121,6 +143,9 @@ function ribbonCommand(group,control,refs,state){
       value:{count:Number(refs.layoutLocalColumns.value),starred:!refs.balanceColumns.checked}};
     if(control===refs.breakColumn)return {key:'columnBreak',disabled:disabled||state.hasSelection||!state.inColumns};
   }
+  if(group==='insert'&&state.xe&&['TikZ','CircuiTikZ'].includes(action))
+    return {key:'host',disabled:!state.canParagraph||state.hasSelection};
+  if(group==='insert'&&state.xe&&action==='子图')return {key:'subfigures',disabled:!state.canParagraph||state.hasSelection};
   if(group==='insert'&&action==='子图')
     return {key:'subfigure',disabled:!state.lua||state.math||state.hasSelection||state.view==='source'};
   if(group==='insert'&&(action==='TikZ'||action==='CircuiTikZ'))
@@ -153,10 +178,25 @@ function ribbonCommand(group,control,refs,state){
   }
   if(action==='▦')return {key:'table',value:{rows:2,cols:2},disabled:state.math||state.table||state.hasSelection};
   if(group==='table'){
-    const tool=tableControl(control,refs,state);
-    if(tool)return tool;
+    if(state.xe){
+      if(action==='续表')return {key:'continueTable',disabled:state.continuation==null,pressed:state.continuation===true};
+      if(control===refs.tableFitPage)return {key:'fitTable',checked:!!state.fitted,disabled:!state.canFitTable};
+      const field=refs.tableFields?.get(control);
+      if(field){
+        const setting=state.tableSettings?.[field],toggle=control.type==='checkbox';
+        const checked=field==='captionEnabled'?setting??state.tableSettings?.caption!=null:!!setting;
+        return {key:'tableSetting',value:{field,value:toggle?control.checked:control.value},
+          ...(toggle?{checked}:{displayValue:setting??''}),disabled:setting==null};
+      }
+      if(action==='线宽')return {key:'ruleWidth',disabled:!state.tableSettings};
+      if(action==='merge')return {key:'mergeCells',disabled:!state.canMergeCells};
+      if(action==='split')return {key:'splitCell',disabled:!state.canSplitCell};
+    }else{
+      const tool=tableControl(control,refs,state);
+      if(tool)return tool;
+    }
     const key=({边框:'borders',booktabs:'booktabs',题注:'tableCaption',label:'tableLabel'})[action];
-    if(key)return {key,disabled:state.math||!state.table||key==='tableLabel'&&state.tableHasCaption===false};
+    if(key)return {key,disabled:state.math||!state.table||!!state.tableFamily||key==='tableLabel'&&state.tableHasCaption===false};
   }
   if(tableCommands[action]){
     if(state.math&&matrixCommands[action]){
@@ -165,6 +205,7 @@ function ribbonCommand(group,control,refs,state){
       return {key,disabled:!state.inArray||allowed[key]===false};
     }
     const key=tableCommands[action];
+    if(state.tableFamily&&key!=='deleteTable'&&(state.tableFamily!=='tblr'||key.endsWith('Cell')))return null;
     return {key,disabled:state.math||!state.table||key==='removeRow'&&state.rows<=1||key==='removeColumn'&&state.cols<=1};
   }
   let key=commands[action];

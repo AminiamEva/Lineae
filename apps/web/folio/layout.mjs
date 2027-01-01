@@ -673,6 +673,13 @@ export const writeMarkSize=cell=>Math.max(4,Math.min(10,cell.ascent*.48));
 // a mapped prose line, never blank space alongside a table or a picture.
 export function nativeHit(layout,x,y,found=hit(layout,x,y)){
   if(!layout.views||!found)return found;
+  const image=found.cell;
+  if(image?.axes){
+    const [a,b,c,d,x0,y0]=image.axes,det=a*d-b*c;
+    const dx=(x-image.x)/image.width-x0,dy=(y-image.y)/image.height-y0;
+    const u=(d*dx-c*dy)/det,v=(a*dy-b*dx)/det;
+    if(!(u>=0&&u<=1&&v>=0&&v<=1))return null;
+  }
   const {line}=found,view=layout.views[line.page-1];
   // A vertical gap within a grid can contain a read-only formula row.
   if(line.block.type==='table'&&(y<line.y||y>=line.y+line.height))return null;

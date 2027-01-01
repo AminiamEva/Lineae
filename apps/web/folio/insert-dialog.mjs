@@ -1,3 +1,5 @@
+import {environmentOwner} from '../latex/environment-definitions.mjs';
+import {around} from './ribbon-edits.mjs';
 import {codeListing,serializeListing} from '../latex/code-listing.mjs';
 import {codeContext,codeRange,inlineCode} from './code-body.mjs';
 import {optionalBoundary,withPackages,labelTaken} from './prose.mjs';
@@ -31,7 +33,7 @@ export function linkAt(m){
 }
 
 function withHyperref(m,op){
-  const preamble=m.doc.declarationPreamble;
+  const preamble=m.doc.declarationPreamble??(m.xe&&m.doc.from?m.source.slice(0,m.doc.from).split('\\begin{document}')[0]:undefined);
   if(preamble==null)return op; // A fragment has no place to insert a package.
   const packages=packageDeclarations(preamble).filter(p=>p.scope==='document');
   if(!packages.some(p=>p.name==='hyperref')){
@@ -116,11 +118,28 @@ function linkDraft(m,layout,unlink){
   }};
 }
 
-export function isVerbatim(m,block){
-  return !!codeRange(m.source,m.doc,block,m.xe);
+function listingRange(m,block){
+  if(!m.xe||m.source.startsWith(open,block?.from))return codeRange(m.source,m.doc,block,m.xe);
+  if(block?.type!=='raw')return;
+  const source=m.source.slice(block.from,block.to);
+  if(!/^\\begin\{(?:lstlisting|verbatim\*|[BL]?Verbatim\*?)\}/.test(source))return;
+  const environmentDefinitions=m.doc.inherited?.parsed??codeContext(m.doc)?.environmentDefinitions;
+  if(!environmentDefinitions)return;
+  const listing=codeListing(source,{environmentDefinitions});
+  if(!listing?.structured)return;
+  const {environment:name,from,to,compact}=listing;
+  const owner=environmentOwner(name,environmentDefinitions);
+  if(name==='verbatim*'&&owner.owner!=='kernel'&&owner.package!=='verbatim'||
+    name==='lstlisting'&&owner.package!=='listings'||
+    name!=='lstlisting'&&name!=='verbatim*'&&listing.profile.kind!=='fancyvrb')return;
+  return {source,listing,from:block.from+from,to:block.from+to,tail:!compact};
 }
 
-function codeDraft(m,layout,fence=false){
+export function isVerbatim(m,block){
+  return !!listingRange(m,block);
+}
+
+function codeDraft(m,layout,fence=false,forceListing=false){
   const [from,b]=bounds(m.selection),a=fence?b-1:from;
   if(fence&&(from!==b||m.source[a]!==String.fromCharCode(96)))return;
   const {part,block}=inside(m.doc,a);
@@ -129,7 +148,11 @@ function codeDraft(m,layout,fence=false){
     const inline=inlineCode(m,atom);
     if(inline)return inline;
   }
-  const range=codeRange(m.source,m.doc,block,m.xe);
+  const range=listingRange(m,block);
+  if(forceListing&&!range){
+    const parsed=m.doc.inherited?.parsed??codeContext(m.doc)?.environmentDefinitions;
+    if(!parsed||environmentOwner('lstlisting',parsed).package!=='listings')return;
+  }
   if(block?.type==='raw'&&!range||range&&b>block.to)return;
   if(!range){
     if(a===b){
@@ -146,7 +169,7 @@ function codeDraft(m,layout,fence=false){
   const listing=range?.listing;
   const minted=listing?.environment==='minted';
   const listings=listing?.environment==='lstlisting';
-  const canName=!m.xe&&(!range||listings||minted);
+  const canName=(!range||listings||minted);
   const caption=listing?.caption??'',label=listing?.label??'';
   const plainCaption=value=>!/[\\{}%$&#^_~\r\n]/.test(value);
   const plainLabel=value=>/^[\p{L}\p{N}._:+/-]*$/u.test(value);
@@ -160,7 +183,7 @@ function codeDraft(m,layout,fence=false){
     const nextCaption=canCaption?values.caption??caption:caption;
     const nextLabel=canLabel?values.label??label:label;
     if(nextCaption!==caption&&!plainCaption(nextCaption)||nextLabel!==label&&(!plainLabel(nextLabel)||nextLabel&&labelTaken(m,nextLabel)))return;
-    const env=listing?.environment??(!range&&name?'lstlisting':'verbatim');
+    const env=listing?.environment??(!range&&(name||forceListing)?'lstlisting':'verbatim');
     if(text.includes('\x00'))return;
     if(minted){
       if(!literalEnvironmentClose(text,env,0)?.unbounded)return;
@@ -197,20 +220,26 @@ function codeDraft(m,layout,fence=false){
       const context=codeContext(m.doc);
       if(!context?.preamble||context.environmentDefinitions.definitions.has('lstlisting'))return;
     }
-    const begin=name?'\\begin{lstlisting}[language='+name+']':open;
-    const end=name?'\\end{lstlisting}':close;
+    const begin=name?'\\begin{lstlisting}[language='+name+']':forceListing?'\\begin{lstlisting}':open;
+    const end=name||forceListing?'\\end{lstlisting}':close;
     const body=begin+m.eol+text.replaceAll('\n',m.eol)+m.eol+end,gap=m.eol.repeat(2);
     const lead=a===part?.bodyFrom?'':gap,tail=b===part?.bodyTo?'':gap;
     const op=a===b?insertObject(m,body):patch(a,b,lead+body+tail,a+lead.length);
+    if(!op)return;
     const edit=op.edits[0];
     // The opaque scanner requires the closing tag on its own physical line.
     if(edit.insert.endsWith(end)&&/^[ \t]*[^\s]/.test(m.source.slice(edit.to)))edit.insert+=m.eol;
+    if(name&&m.xe){
+      if(!around(m,op.edits,'listings'))return;
+      if(op.edits[0]!==edit)op.next=caret(op.next.head+op.edits[0].insert.length);
+      return op;
+    }
     return name?withPackages(m,op,['listings']):op;
   }};
 }
 
 export function insertDraft(key,m,layout){
-  if(key==='codeBlock')return codeDraft(m,layout);
+  if(key==='codeBlock'||key==='lstlisting')return codeDraft(m,layout,false,key==='lstlisting');
   if(key==='link'||key==='unlink')return linkDraft(m,layout,key==='unlink');
 }
 
@@ -222,7 +251,7 @@ export function insertDialog(key,{m,layout,transact,t,focusPaper,fence=false,ins
   const dialog=make('dialog'),form=make('form'),title=make('h2'),error=make('p'),actions=make('div');
   dialog.className='insert-dialog';
   dialog.dataset.kind=key;
-  const code=key==='codeBlock';
+  const code=key==='codeBlock'||key==='lstlisting';
   title.textContent=code?t('Code block','代码块'):t('Link','链接');
   dialog.setAttribute('aria-label',title.textContent);
   dialog.append(form);form.append(title);

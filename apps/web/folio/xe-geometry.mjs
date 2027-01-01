@@ -1,4 +1,7 @@
+import {cellMetrics,markerPattern} from './xe-table-metrics.mjs';
 import {SP_PER_BP} from '../src/typesetting/rtex/page-pixels.mjs';
+
+const marker=new RegExp('^'+markerPattern+'$');
 
 // Read the shipout in its native PDF coordinate system. Advances come from
 // embedded font widths, TJ adjustments and text matrices, never browser
@@ -40,8 +43,26 @@ export async function xePage(api,page){
     const [a,b,c,d,l,t]=tf;
     const x=l+Math.min(0,a)+Math.min(0,c),y=t+Math.max(0,b)+Math.max(0,d);
     const width=Math.abs(a)+Math.abs(c),up=Math.abs(b)+Math.abs(d);
-    const g={image:true,x,y,width,up,down:0,invalid:!axial(tf)||!s.fill||!!obscured(x,y-up,width,up)};
-    if(b||c||a<0||d>0)g.orientation=[a,b,c,d].map(Math.sign).join();
+    // A rotation (including reflection) has perpendicular axes. Skew
+    // transforms remain protected, even with the same outer dimensions.
+    const skew=Math.abs(a*c+b*d)>Number.EPSILON*8*Math.hypot(a,b)*Math.hypot(c,d);
+    const g={image:true,x,y,width,up,down:0,invalid:skew||!Number.isFinite(a*d-b*c)||a*d===b*c||!s.fill||!!s.hidden||!!s.mask};
+    // graphicx implements trim + clip as an axis-aligned path in the
+    // image's local coordinates. Only the visible intersection is a hit.
+    if(s.clip&&!g.invalid){
+      const visible=Util.intersect([x,y-up,x+width,y],s.clip);
+      if(!visible||visible[2]<=visible[0]||visible[3]<=visible[1])g.invalid=true;
+      else{
+        g.unclipped=[x,y,width,up];
+        g.x=visible[0];g.y=visible[3];
+        g.width=visible[2]-g.x;g.up=g.y-visible[1];
+      }
+    }
+    if(b||c||a<0||d>0)g.orientation=[a,b,c,d].join();
+    // Express both image axes and their common origin relative to the
+    // visible box. Scaling a page then needs no new inverse transform.
+    if(!g.invalid&&!axial(tf))g.axes=[a/g.width,b/g.up,c/g.width,d/g.up,
+      (l-g.x)/g.width,(t-g.y+g.up)/g.up];
     ink.push(g);
   }
   const move=(x,y)=>{
@@ -77,13 +98,21 @@ export async function xePage(api,page){
         limits.push({name,at:ink.length,mark:marks.length});
         continue;
       }
-      const token=/^Lnx(\d+)([AB])H(\d+)D(\d+)F(\d+)W(\d+)$/.exec(name);
-      if(!token)continue;
+      const token=marker.exec(name);
+      if(!token){
+        const image=/^Lnx(\d+)I(\d+)J(\d+)$/.exec(name);
+        const open=marks.at(-1);
+        if(image&&open?.key===image[1]+'A'&&open.at===ink.length){
+          const width=image[2]/65536,height=image[3]/65536;
+          open.viewport=!('viewport' in open)&&width>0&&height>0&&Number.isFinite(width+height)?{width,height}:null;
+        }
+        continue;
+      }
       const [sx,b,c,sy,x,y]=s.ctm;
       if(b||c||sx<=0||sy>=0)continue;
       marks.push({key:token[1]+token[2],at:ink.length,rule:rules.length,x,y,
         up:-sy*token[3]/SP_PER_BP,down:-sy*token[4]/SP_PER_BP,
-        em:-sy*token[5]/SP_PER_BP,width:sx*token[6]/SP_PER_BP});
+        ...(token[7]?{grid:cellMetrics(token,sx,-sy)}:{}),em:-sy*token[5]/SP_PER_BP,width:sx*token[6]/SP_PER_BP});
     }else if(k===op.setLineWidth)s.pen=a[0];
     else if(k===op.setLineCap)s.cap=a[0];
     else if(k===op.setTextRenderingMode)s.mode=a[0];
@@ -190,6 +219,7 @@ export function bindXePage(clean,probe){
   return clean.ink.every((g,i)=>{
     const p=probe.ink[i];
     const tolerance=.002+(g.em??0)/1000;
+    if(!!g.unclipped!==!!p.unclipped||g.unclipped?.some((value,j)=>!(Math.abs(value-p.unclipped[j])<=tolerance)))return false;
     return !!g.invalid===!!p.invalid&&g.text===p.text&&g.font===p.font&&g.image===p.image&&g.orientation===p.orientation&&g.em===p.em&&
       g.width===p.width&&Object.is(g.up,p.up)&&Object.is(g.down,p.down)&&
       Math.abs(p.y-g.y)<=tolerance&&(

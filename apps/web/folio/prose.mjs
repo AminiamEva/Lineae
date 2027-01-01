@@ -127,13 +127,14 @@ export function missingProjectPackage(m,marks){
       if(a!==b&&scopesAt(inside(m.doc,a).part,a)?.at(-1)?.mark===mark)continue;
       if(mark==='strike'){
         if(!loaded.has('ulem')&&!shadowed?.has('sout'))return 'ulem';
-      }else if(!['xcolor','color','xxcolor','tikz','pgf','tcolorbox'].some(p=>loaded.has(p))&&
+      }else if(!['xcolor','xxcolor','tikz','pgf','tcolorbox'].some(p=>loaded.has(p))&&
+        !(loaded.has('color')&&!mark.includes('#'))&&
         !shadowed?.has(mark.startsWith('color:')?'textcolor':'colorbox'))return 'xcolor';
     }
   }
 }
 export function withPackages(m,op,marks){
-  if(!op?.edits?.length)return op;
+  if(!op?.edits?.length||!marks.length)return op;
   if(!m.doc.from)return missingProjectPackage(m,marks)?undefined:op;
   const ps=m.doc.declarationPreamble;
   if(ps==null)return;
@@ -187,7 +188,7 @@ export function clearStyle(m,family='all'){
       // Do not cut through an inner wrapper with a different boundary.
       if([...all].some(inner=>inner!==scope&&from<inner.from&&inner.to<to&&
         (inner.from<a&&a<inner.to||inner.from<b&&b<inner.to)))return;
-      edits.push(a<=bodyFrom?{from,to:bodyFrom,insert:''}:{from:a,to:a,insert:'}'});
+      edits.push(a<=bodyFrom?{from,to:bodyFrom,insert:''}:{from:a,to:a,insert:s.slice(bodyTo,to)});
       if(b>=bodyTo)edits.push({from:bodyTo,to,insert:''});
       else{
         // Control words consume the next ordinary space when a declaration
@@ -273,7 +274,8 @@ export function paragraphStyle(m,name){
     const tail=next?nl+'\\end{'+next+'}':'';
     // The editable range omits zero-width source commands such as labels.
     // Change only the environment delimiters and surrounding whitespace.
-    let start=bodyFrom,end=emptyTo??bodyTo;
+    // Paragraph declarations belong to the content of the new environment.
+    let start=p.paragraphAttrs?from:bodyFrom,end=p.paragraphAttrs?to:emptyTo??bodyTo;
     if(p.wrapper){
       const open=groupEnd(s,skipTrivia(s,from+'\\begin'.length)),close=s.lastIndexOf('\\end',to-1);
       if(open<0||open>bodyFrom||close<end)return;

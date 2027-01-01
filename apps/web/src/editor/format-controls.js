@@ -32,7 +32,7 @@ export function installFormatControls(editor, parent, {isUnavailable = () => fal
   return {synchronize,refreshDisabled};
 }
 
-export function createFormatControls(parent,{read,isUnavailable,isParked=()=>false,applyStyle,palette=openColorPalette}) {
+export function createFormatControls(parent,{read,isUnavailable,isParked=()=>false,applyStyle,palette=openColorPalette,pickColor}) {
   const unavailable = () => Boolean(isUnavailable());
   const color = document.createElement('button');
   color.type = 'button';
@@ -48,6 +48,7 @@ export function createFormatControls(parent,{read,isUnavailable,isParked=()=>fal
   color.append(glyph);
   color.addEventListener('click',() => {
     if (unavailable()) return;
+    if (pickColor) return pickColor(color);
     palette({
       anchor: color,
       value: read().color,

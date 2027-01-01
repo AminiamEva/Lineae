@@ -2869,6 +2869,14 @@ function applyTikzPreamble(after) {
   projectExplorer?.changed();
 }
 
+function betaDrawingTarget(){
+  if(!desktopFolio?.active)return;
+  if(!desktopFolio.state?.xe)return desktopFolio.command('drawing');
+  const target=desktopFolio.command('drawingTarget');
+  if(target)return {before:target.preamble,insert:(body,addition,circuit)=>
+    desktopFolio.state?.xe&&desktopFolio.command('drawing',{target,body,addition,pkg:circuit?'circuitikz':'tikz'})};
+}
+
 function editBetaDrawing({body,before,replace}){
   const stale=t('文档已更新，请重新打开图形。','The document changed. Reopen the drawing.');
   const initialLibraries=tikzStagingFromPreamble(before).replace(/\r\n?/g,'\n');
@@ -2918,6 +2926,7 @@ function insertTikzStudioBlock({ macros = [], declarations = '', body = '' } = {
     .replace(/\\end\{document\}/g, '');
   const addition = tikzPreambleAddition(before, staged);
   if(drawing)return drawing.insert(body,addition)?{ok:true}:failed();
+  if(desktopFolio?.active)return failed();
   if (nativeDocument) {
     return insertNativeDrawing(body, addition ? [addition] : []) ? {ok:true} : failed();
   }
@@ -3302,8 +3311,16 @@ function writeMeta(key,value) {
   if(!edited||edited.draft===before){renderMeta();return;}
   if(!applyMetadataEdit(before,edited)){refuseStandaloneWriteback(t('无法定位唯一的标题信息，请检查源码。','Check Source for conflicting title fields.'));renderMeta();}
 }
+function folioModuleEdit(before,{draft,change}){
+  if(!desktopFolio.finish()||sourceView.value!==before)return false;
+  if(before===draft)return true;
+  if(!change||before.slice(0,change.from)+change.insert+before.slice(change.to)!==draft)
+    [change]=textPatch(before,draft);
+  return desktopFolio.command('moduleEdit',{...change,before})===true;
+}
 function applyMetadataEdit(before,edited) {
-  if(desktopFolio?.active)return desktopFolio.command('moduleEdit',{before,...edited});
+  if(desktopFolio?.active)return desktopFolio.state?.xe?folioModuleEdit(before,edited):
+    desktopFolio.command('moduleEdit',{before,...edited});
   if(projectDocument.composition)
     return editIncludeSource(text=>text===before?edited.draft:text,projectDocument.composition.rootId);
   if(!sourceView.hidden){sourceView.applyChanges([edited.change]);sourceView.flush();return true;}
@@ -8463,7 +8480,11 @@ function commitBibliographyManager(context,state){
   }
   const active=drafts.get(project.activeFileId);
   drafts.delete(project.activeFileId);
+  if(desktopFolio?.active&&(!desktopFolio.finish()||active!==undefined))return false;
   project.editDrafts(drafts);
+  if(desktopFolio?.active&&drafts.size)desktopFolio.command('bibliographyFiles',{
+    before:text,files:[...drafts].map(([id,draft])=>[project.file(id).path,draft])
+  });
   if(active!==undefined){
     sourceView.applyChanges(textPatch(text,active));
     sourceView.flush();
@@ -8767,7 +8788,7 @@ async function editCodeBlockLanguage(){
 }
 groupButton(insert,['CircuiTikZ','CircuiTikZ'],()=>{
   try{
-    const drawing=desktopFolio?.active&&desktopFolio.command('drawing');
+    const drawing=betaDrawingTarget();
     if(desktopFolio?.active&&!drawing)return;
     const nativeDocument=!drawing&&nativeParagraphFormattingActive()?editor.state.doc:null;
     const editorEl=document.querySelector('.document-page .ProseMirror');
@@ -8775,8 +8796,8 @@ groupButton(insert,['CircuiTikZ','CircuiTikZ'],()=>{
     const tikz=new TikzEditor({getTextwidthCm:()=>textwidthCm});
     tikz.open(code=>{
       if(!code)return;
-      if(drawing){
-        if(!drawing.insert(code,'',true))refuseStandaloneWriteback(t('未能插入电路图，请核对正文光标与主文件的 circuitikz 宏包。','Check the document caret and the main file’s circuitikz package.'));
+      if(drawing||desktopFolio?.active){
+        if(!drawing?.insert(code,'',true))refuseStandaloneWriteback(t('未能插入电路图，请核对正文光标与主文件的 circuitikz 宏包。','Check the document caret and the main file’s circuitikz package.'));
       }else if(nativeDocument){
         if(editor.state.doc!==nativeDocument||!insertNativeDrawing(code))refuseStandaloneWriteback(t('文档已更新，请重新执行操作。','The document changed. Repeat the action.'));
       }else editor.chain().focus().insertContent({type:'documentImage',attrs:{tikzSource:code,tikzEditor:'circuit',centered:true,align:'center'}}).run();
@@ -8785,7 +8806,7 @@ groupButton(insert,['CircuiTikZ','CircuiTikZ'],()=>{
 });
 const tikzButton=groupButton(insert,['TikZ','TikZ'],()=>{
   try{
-    const drawing=desktopFolio?.active&&desktopFolio.command('drawing');
+    const drawing=betaDrawingTarget();
     if(desktopFolio?.active&&!drawing)return;
     const nativeDocument=!drawing&&nativeParagraphFormattingActive()?editor.state.doc:null;
     openTikzStudio({
@@ -8795,6 +8816,7 @@ const tikzButton=groupButton(insert,['TikZ','TikZ'],()=>{
 });
 import { installMathFloatToolbar } from './ui/math-float-toolbar.js';
 import { installFolioTextToolbar } from './ui/folio-text-toolbar.mjs';
+import { xeTextToolbar } from './ui/xe-text-toolbar.mjs';
 import { installTextFloatToolbar } from './ui/text-float-toolbar.js';
 const files=header.querySelector('.tools');
 const attachFolder=groupButton(files,['关联资源目录','Attach asset folder'],()=>{
@@ -8865,7 +8887,7 @@ const documentModuleSource={
   },
   openSource(context,from,to){
     if(context.generation!==documentGeneration||currentDocumentText()!==context.text)return;
-    if(desktopFolio?.active)return desktopFolio.command('moduleSource',{before:context.text,from,to});
+    if(desktopFolio?.active)return desktopFolio.command(desktopFolio.state?.xe?'moduleRange':'moduleSource',{before:context.text,from,to});
     setSourceMode(true);
     if(!sourceView.hidden)sourceView.select(from,to);
   },
@@ -8905,19 +8927,24 @@ headerFooterPanel=installHeaderFooterPanel({
 });
 headerFooterPanel.refresh();
 imagePanel=installImagePanel({
-  getSpacing:()=>readImageSpacing(documentParts.start),
-  onSpacing:updateImageSpacing,
+  getFolio:()=>desktopFolio,
+  getSpacing:()=>desktopFolio?.state?.picture?.spacing??readImageSpacing(documentParts.start),
+  onSpacing:spacing=>desktopFolio?.active?desktopFolio.command('imagePatch',{spacing}):updateImageSpacing(spacing),
   onReplace:()=>{
+    if(desktopFolio?.active)return desktopFolio.command('replace');
     if(imageSelection===null)return;
     if(!nativeOnlyAcceptance())return replaceLocalImage(editor,imageSelection);
     const target=nativeDrawingTargets(rasterDrawingRanges).find(drawing=>drawing.position===imageSelection);
     if(target)return insertNativeImages(false,target);
   },
-  onCrop:()=>{if(imageSelection!==null)startImageCrop(editor,imageSelection);},
-  onGroup:groupSelectedImages,
-  onUngroup:ungroupSelectedImages,
-  onInsertFigure:()=>insertSubfigureImage(editor),
-  onUpdate:patch=>updateSelectedImageAttrs(patch),
+  onCrop:()=>{
+    if(desktopFolio?.active)return desktopFolio.command('cropImage');
+    if(imageSelection!==null)startImageCrop(editor,imageSelection);
+  },
+  onGroup:()=>desktopFolio?.active?desktopFolio.command('groupPictures'):groupSelectedImages(),
+  onUngroup:()=>desktopFolio?.active?desktopFolio.command('groupPictures'):ungroupSelectedImages(),
+  onInsertFigure:()=>desktopFolio?.active?desktopFolio.command('addSubfigure'):insertSubfigureImage(editor),
+  onUpdate:patch=>desktopFolio?.active?desktopFolio.command('imagePatch',patch):updateSelectedImageAttrs(patch),
 });
 groups.image=imagePanel.panel;
 let subfigurePanel=null;
@@ -9072,6 +9099,16 @@ const homeActions={
   },
   find:documentFind.show,
 };
+// Split-button options already own their typed arguments. Route those
+// callbacks without replaying a command on the parked ProseMirror view.
+for(const name of ['paste','strike','underlineStyle','bulletStyle','numberStyle','lineSpacing',
+                    'paragraphSpacing','paragraphShading','sort']){
+  const normal=homeActions[name];
+  homeActions[name]=(...args)=>{
+    if(!desktopFolio?.active)return normal(...args);
+    desktopFolio.command(name,name==='paragraphSpacing'?args:args[0]);
+  };
+}
 homeRibbon=buildHomeRibbon(home,{documentClass:documentClassFromSource(documentParts.start),actions:homeActions});
 formatPainter=installFormatPainter(editor,{button:homeRibbon.refs.formatPainter,getField:activeMath,
   prepareCapture:()=>!nativeTexPreview.hasNativeTextFocus?.()||nativeTexPreview.useTextSelection(),
@@ -9533,7 +9570,12 @@ ribbon.append(tabs,...Object.values(groups));header.append(ribbon);tools.remove(
 installCommandRibbons({insert,format:formatGroup,reference:referenceGroup,math:mathGroup,table:tableGroup,tableStyles});
 const syncFolioLinks=installFolioLinks(referenceGroup,t);
 sourceToolbar = installSourceToolbar({groups,source:sourceView,rich:paper,heading:headingMenu,
-  getFolio:()=>desktopFolio,refs:{...homeRibbon.refs,inputFilePicker,language,importConfig,exportConfig,continueTablesButton,layoutLocalColumns,insertColumnsButton,breakColumn,balanceColumns,
+  getFolio:()=>desktopFolio,refs:{...homeRibbon.refs,imagePanel,colorControl,inputFilePicker,language,importConfig,exportConfig,continueTablesButton,
+    tableFields:new Map([[tableArrayStretch,'arrayStretch'],[tableFontSize,'fontSize'],[tableScale,'tableScale'],
+      [tableRuleWidth,'borderWidth'],[tableTopRule,'topRule'],[tableBottomRule,'bottomRule'],[tableMidRule,'midRuleMode'],
+      [tableLeftRule,'leftRule'],[tableRightRule,'rightRule'],[tableMiddleVerticalRule,'middleVerticalRule'],
+      [tableVerticalFirstRow,'verticalFirstRow'],[tableCaptionEnabled,'captionEnabled'],[tableCaptionInput,'caption']]),
+    layoutLocalColumns,insertColumnsButton,breakColumn,balanceColumns,
     pagePaper,pageOrientation,pageMarginPreset,pageMarginTop,pageMarginRight,pageMarginBottom,pageMarginLeft,
     layoutColumns,columnLengths,layoutBefore,layoutAfter,
     tableCaptionEnabled,tableCaptionInput,tableLeftRule,tableRightRule,tableMiddleVerticalRule,tableVerticalFirstRow,
@@ -9696,13 +9738,30 @@ if(desktopEngineToggle()){
     onState(state,previous){
       syncFolioLinks(state);
       syncFolioTextToolbar(state);
-      imagePanel.syncBeta(state,(key,value)=>desktopFolio.command(key,value));
-      subfigurePanel.syncBeta(state,(key,value)=>desktopFolio.command(key,value));
+      imagePanel.syncBeta(state?.xe?null:state,(key,value)=>desktopFolio.command(key,value));
+      subfigurePanel.syncBeta(state?.xe?null:state,(key,value)=>desktopFolio.command(key,value));
+      if(state?.xe||previous?.xe){
+        const foregroundImage=s=>s?.view!=='source'&&!s?.sourceFocused&&s?.picture;
+        const picture=foregroundImage(state);
+        if(picture!==foregroundImage(previous)||!state||!previous){
+          imageTab.hidden=!picture;
+          if(picture){
+            imagePanel.setMultiSelection(0);
+            imagePanel.setGroupMode(false);
+            imagePanel.setGroupState(picture.group);
+            const px=96/72.27;
+            imagePanel.setValues(picture.attrs,{naturalWidth:(picture.viewport?.width??0)*px,
+              naturalHeight:(picture.viewport?.height??0)*px,textWidth:picture.measure??0});
+            if(!foregroundImage(previous))selectGroup('image');
+          }else if(ribbon.dataset.ribbonPage==='image')selectGroup('home');
+        }
+      }
       if(!state){
         syncImageTab({activateRibbon:false});
         syncViewZoom();
         updateSourceButton();
         syncTableTab();
+        updateContinueTablesButton();
         syncUndoButtons();
         return;
       }
@@ -9712,7 +9771,7 @@ if(desktopEngineToggle()){
         toolbarController.show();
         selectGroup('home');
       }
-      if(!previous||!!previous.imageAttrs!==!!state.imageAttrs||!!previous.imageSubfigure!==!!state.imageSubfigure){
+      if(!state.xe&&(!previous||!!previous.imageAttrs!==!!state.imageAttrs||!!previous.imageSubfigure!==!!state.imageSubfigure)){
         imageTab.hidden=!state.imageAttrs;
         subfigureTab.hidden=!state.imageSubfigure;
         if(state.imageSubfigure)selectGroup('subfigure');
@@ -9756,6 +9815,28 @@ if(desktopEngineToggle()){
             'toggleFiles','settings','toggleRibbon','managePackages','manageDefinitions','manageBibliography',
             'showOutline','searchProject','shortcutPriority','zoomIn','zoomOut','zoomReset'].includes(command))return false;
           return shortcutActions.global[command]({},event)??true;
+        },
+        xeTextToolbar,
+        // Keyboard events do not bubble out of the embedded editing surface.
+        // Route host commands here, without synthesizing a second keystroke.
+        globalShortcut(command){
+          if(!current()||!desktopFolio.active||!Object.hasOwn(shortcutActions.global,command))return false;
+          const invoke=()=>shortcutActions.global[command]({source:false},{repeat:false});
+          if(['filePage','settings','toggleRibbon','shortcutPriority','managePackages','manageDefinitions',
+              'manageBibliography','toggleFiles','newProject','openProject'].includes(command)){
+            invoke();
+            return true;
+          }
+          if(command!=='closeDocument'&&(!project||!['saveAll','closeProject','refreshProject',
+              'searchProject','editProjectIncludes','showOutline'].includes(command)))return false;
+          void desktopFolio.leave().then(ok=>{if(ok&&current())return invoke();}).catch(reportFileError);
+          return true;
+        },
+        openTikz:()=>{if(current())tikzButton.click();},
+        exitFile:()=>{
+          if(current()&&desktopFolio.active)void desktopFolio.leave().then(ok=>{
+            if(ok&&current())return projectPresentation?.exitFile();
+          }).catch(reportFileError);
         },
         zoom:documentZoom,marks:config.value.interface.formattingMarks};
       // Resolve standalone resources with the same engine as the paper.
