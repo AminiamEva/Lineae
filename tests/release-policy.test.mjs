@@ -175,3 +175,32 @@ test('a prepared preview bundle is uploaded for recovery when publication fails'
  assert.equal(recovery.if,
    "${{ always() && steps.publish.outcome != 'success' && hashFiles('artifacts/preview/SHA256SUMS') != '' }}");
 });
+
+test('editor test changes keep editor checks without unrelated promo runs',()=>{
+ const paths=['apps/web/folio/app.mjs','tests/folio-native-rows.test.mjs','tests/editor.cjs'];
+ const run=classify(paths);
+ assert.ok(run.web&&run.windows&&run.native);
+ assert.equal(run.homepage,false);
+ assert.equal(run.donate,false);
+ for(const path of ['app/index.html','app/donate/index.html','tests/fixtures/xelatex-3a/acceptance.json']){
+   const selected=classify([...paths,path]);
+   assert.ok(selected.homepage||selected.donate,path);
+ }
+ assert.ok(classify(['apps/web/latex/document-modules.mjs']).homepage);
+ assert.ok(classify(['apps/web/folio/app.mjs','app/index.html','tests/editor.cjs']).homepage);
+});
+
+test('project and layout regression groups run once per applicable platform',()=>{
+ const {jobs}=workflow('web-ci');
+ function owner(os,file){
+   return Object.entries(jobs).filter(([,j])=>j['runs-on'].startsWith(os)&&
+     j.steps.some(s=>s.run?.includes('node tests/'+file))).map(([name])=>name);
+ }
+ assert.equal(jobs.templates.if,'inputs.windows');
+ assert.equal(jobs['linux-editor'].if,'inputs.linux && inputs.editor_regressions');
+ for(const file of ['project-templates-browser.cjs','workspace-navigation-browser.cjs'])
+   assert.deepEqual(owner('windows',file),['templates']);
+ assert.deepEqual(owner('windows','project-image-browser.cjs'),['project']);
+ assert.deepEqual(owner('ubuntu','wrapfigure-constructs-browser.cjs'),['linux-editor']);
+ assert.deepEqual(owner('ubuntu','wrapfigure-layout-browser.cjs'),['linux']);
+});

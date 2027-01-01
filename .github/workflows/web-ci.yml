@@ -162,12 +162,8 @@ jobs:
         run: node tests/project-render-parity-browser.cjs
       - name: Project editing boundary regressions
         run: node tests/project-editing-browser.cjs
-      - name: Workspace navigation regressions
-        run: node tests/workspace-navigation-browser.cjs
       - name: File management regressions
         run: node tests/file-management-browser.cjs
-      - name: Project template creation regressions
-        run: node tests/project-templates-browser.cjs
       - name: Continuous project Document regressions
         run: node tests/project-composition-browser.cjs
       - name: File tree interaction regressions
@@ -180,8 +176,6 @@ jobs:
         run: node tests/project-figure-graphicspath-browser.cjs
       - name: Caption search and navigation
         run: node tests/caption-search-browser.cjs
-      - name: Shared template library
-        run: node tests/template-sharing-browser.cjs
       - name: Report bibliography pagination
         run: node tests/report-pagination-browser.cjs
       - name: Project workspace regressions
@@ -201,6 +195,27 @@ jobs:
           if-no-files-found: error
           retention-days: 7
     if: inputs.windows
+  templates:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/web-environment
+      - name: Workspace navigation regressions
+        run: node tests/workspace-navigation-browser.cjs
+      - name: Project template creation regressions
+        run: node tests/project-templates-browser.cjs
+      - name: Shared template library
+        run: node tests/template-sharing-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('test-results/*.png') != ''
+        with:
+          name: web-windows-templates-${{ github.sha }}-${{ github.run_attempt }}
+          path: test-results/*.png
+          if-no-files-found: error
+          retention-days: 7
+    if: inputs.windows
   linux-editor:
     if: inputs.linux && inputs.editor_regressions
     runs-on: ubuntu-24.04
@@ -213,6 +228,8 @@ jobs:
       - run: npm run vendor:tikz
       - name: Browser regressions
         run: node tests/editor.cjs
+      - name: Wrapfigure constructs
+        run: node tests/wrapfigure-constructs-browser.cjs
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -302,9 +319,6 @@ jobs:
       - name: Multi-column float rendering and source preservation
         if: inputs.editor_regressions
         run: node tests/multicols-floats-browser.cjs
-      - name: Wrapfigure constructs
-        if: inputs.editor_regressions
-        run: node tests/wrapfigure-constructs-browser.cjs
       - name: Report bibliography pagination
         if: inputs.editor_regressions
         run: node tests/report-pagination-browser.cjs
