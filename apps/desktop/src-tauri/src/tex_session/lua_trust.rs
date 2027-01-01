@@ -52,13 +52,19 @@ fn package(name: &str) -> bool {
         "amssymb" | "amsthm" | "mathtools" | "mathrsfs" | "esint" | "bm" | "array" |
         "booktabs" | "longtable" | "tabularx" | "multirow" | "graphicx" | "xcolor" |
         "color" | "ulem" | "soul" | "multicol" | "enumitem" | "fontenc" | "inputenc" |
-        "lmodern" | "setspace" | "caption" | "subcaption" | "float" | "url" | "hyperref")
+        "lmodern" | "setspace" | "caption" | "subcaption" | "float" | "url" | "hyperref" |
+        "microtype" | "fancyhdr")
+}
+
+fn theorem(name: &str) -> bool {
+    matches!(name, "theorem" | "definition" | "lemma" | "example" | "corollary" |
+        "statement" | "proposition" | "remark" | "claim")
 }
 
 fn environment(name: &str) -> bool {
-    matches!(name, "document" | "abstract" | "titlepage" | "itemize" | "enumerate" |
+    theorem(name) || matches!(name, "document" | "abstract" | "titlepage" | "itemize" | "enumerate" |
         "description" | "center" | "flushleft" | "flushright" | "quote" | "quotation" |
-        "verse" | "figure" | "figure*" | "table" | "table*" | "tabular" | "tabular*" |
+        "verse" | "verbatim" | "figure" | "figure*" | "table" | "table*" | "tabular" | "tabular*" |
         "tabularx" | "longtable" | "minipage" | "multicols" | "multicols*" |
         "thebibliography" | "proof" | "math" | "displaymath" | "equation" | "equation*" |
         "align" | "align*" | "aligned" | "split" | "gather" | "gather*" | "gathered" |
@@ -68,6 +74,18 @@ fn environment(name: &str) -> bool {
 
 fn typesetting(name: &str) -> bool {
     matches!(name,
+        "definecolor" | "colorlet" | "ctexset" | "chinese" | "theoremstyle" | "qedhere" |
+        "arabic" | "roman" | "Roman" | "alph" | "Alph" | "setcounter" | "pagenumbering" |
+        "thepage" | "fancyhf" | "fancyhead" | "fancyfoot" | "leftmark" | "rightmark" |
+        "lhead" | "chead" | "rhead" | "lfoot" | "cfoot" | "rfoot" | "headheight" |
+        "geometry" | "leftmargini" | "addlinespace" | "xrightarrow" | "xleftarrow" |
+        "textbullet" | "textsuperscript" | "textsubscript" | "circ" | "zhnumber" |
+        "tabcolsep" | "extracolsep" | "arrayrulewidth" | "belowcaptionskip" | "abovecaptionskip" |
+        "columnsep" | "columnseprule" | "itemsep" | "linespread" | "raggedbottom" | "raggedcolumns" |
+        "hrule" | "dimexpr" | "fboxsep" | "fboxrule" | "fill" | "dotfill" | "phantom" |
+        "bigl" | "bigr" | "Bigl" | "Bigr" | "det" | "ell" | "mid" | "lVert" | "rVert" |
+        "Longleftrightarrow" | "setminus" | "pmod" | "bigcup" | "bigcap" | "boxed" |
+        "lceil" | "rceil" | "lfloor" | "rfloor" | "addcontentsline" |
         "title" | "author" | "date" | "today" | "and" | "maketitle" | "thanks" |
         "part" | "chapter" | "section" | "subsection" | "subsubsection" | "paragraph" |
         "subparagraph" | "appendix" | "tableofcontents" | "frontmatter" | "mainmatter" |
@@ -124,6 +142,7 @@ fn resource(path: &str, image: bool, files: &BTreeMap<&str, &[u8]>) -> bool {
 
 fn ordinary(mut s: &str, files: &BTreeMap<&str, &[u8]>) -> bool {
     if s.contains("^^") || s.contains('\0') || s.trim_start_matches('\u{feff}').starts_with("%&") { return false; }
+    let source = s;
     while let Some(i) = s.find(['\\','%']) {
         s = &s[i..];
         if s.starts_with('%') {
@@ -133,6 +152,7 @@ fn ordinary(mut s: &str, files: &BTreeMap<&str, &[u8]>) -> bool {
         if let Some(rest) = s.strip_prefix(EMPTY_SHEET) { s = rest; continue; }
         // Lineae asks if Lua is defined here. It never executes Lua.
         if let Some(rest) = s.strip_prefix(CTEX_PROBE) {
+            if !source[..source.len()-s.len()].ends_with(['\r','\n']) && source.len() != s.len() { return false; }
             if !rest.is_empty() && !rest.starts_with(['\r','\n']) { return false; }
             s = rest;
             continue;
@@ -154,7 +174,21 @@ fn ordinary(mut s: &str, files: &BTreeMap<&str, &[u8]>) -> bool {
             "IfFontExistsTF" => installed_fallback(&mut s),
             "setCJKmainfont" | "setCJKsansfont" | "setCJKmonofont" => fallback_range(&mut s),
             "begin" | "end" => literal(&mut s).is_some_and(environment),
-            "pagestyle" | "thispagestyle" => matches!(literal(&mut s), Some("plain" | "empty" | "headings")),
+            "pagestyle" | "thispagestyle" => matches!(literal(&mut s), Some("plain" | "empty" | "headings" | "fancy")),
+            "newtheorem" => {
+                s = s.strip_prefix('*').unwrap_or(s);
+                literal(&mut s).is_some_and(theorem)
+            }
+            // URL arguments can change how TeX reads %, so consume the
+            // literal argument before looking for comments again.
+            "href" | "url" | "nolinkurl" => literal(&mut s).is_some_and(|url|
+                ["https://", "http://", "mailto:"].iter().any(|prefix| url.starts_with(prefix))
+                && !url.contains(['\\', '{', '\n', '\r'])),
+            // Only presentation hooks. Keep scanning the replacement body.
+            "renewcommand" => matches!(literal(&mut s), Some(r"\arraystretch" | r"\proofname" |
+                r"\headrulewidth" | r"\footrulewidth" | r"\labelenumi" | r"\labelenumii" |
+                r"\labelenumiii" | r"\labelenumiv" | r"\labelitemi" | r"\labelitemii" |
+                r"\labelitemiii" | r"\labelitemiv")),
             "input" | "include" => literal(&mut s).is_some_and(|path| resource(path, false, files)),
             "includegraphics" => options(&mut s) && literal(&mut s).is_some_and(|path| resource(path, true, files)),
             "attribute" | "mathsurround" => s.as_bytes().first().is_some_and(|c| c.is_ascii_digit() || *c == b'='),
@@ -172,7 +206,7 @@ pub(super) fn ordinary_update<'a>(source: &str, files: impl Iterator<Item=(&'a s
 
 pub(super) fn automatic<'a>(source: &str, files: impl Iterator<Item=(&'a str,&'a [u8])>) -> bool {
     let files: BTreeMap<_, _> = files.collect();
-    ordinary(source, &files) && files.iter().all(|(path, bytes)| match path.rsplit('.').next() {
+    ordinary(source, &files) && files.iter().all(|(path, bytes)| match path.rsplit_once('.').map(|(_, ext)| ext) {
         Some("tex") => std::str::from_utf8(bytes).is_ok_and(|s| ordinary(s, &files)),
         Some("png" | "jpg" | "jpeg" | "pdf") => true,
         _ => false,
@@ -197,6 +231,9 @@ mod tests {
         assert!(single(&typed));
         assert!(single(r#"\IfFontExistsTF{SimSun}{\setCJKmainfont[CharRange={"3400,"9F98}]{SimSun}}{}"#));
         assert!(single(r"\begingroup\mathsurround=0pt\attribute123=8 $x$\endgroup"));
+        assert!(single(r"\newtheorem*{lemma}{引理}\begin{lemma}正文\end{lemma}
+            \renewcommand{\arraystretch}{1.2}\definecolor{leaf}{HTML}{447722}
+            \url{https://example.org/abc%20test}\textcolor{leaf}{Link}"));
     }
 
     #[test]
@@ -204,6 +241,8 @@ mod tests {
         for input in [r"\directlua{}", r"\latelua{}", r"\write18{}", r"\csname unknown\endcsname",
             r"\input{../other}", r"\input{no-file.tex}", r"\usepackage{custom}", r"\begin{luacode}",
             r"\section{Title \directlua{}}", r"\% \directlua{}", "% ignored\r\\directlua{}",
+            r"\url{https://example.org/abc%20test}\directlua{}",
+            r"\renewcommand{\arraystretch}{\directlua{}}", r"\renewcommand{\input}{x}",
             "^^", r"\documentclass{custom}", r"\usepackage[\directlua{}]{ctex}",
             r"\IfFontExistsTF{SimSun}{}{\directlua{}}", r"\setCJKmainfont{local.otf}"] {
             assert!(!single(input), "{input}");
