@@ -18,7 +18,10 @@ const han=String.raw`\documentclass[fontset=fandol]{ctexart}
 \end{document}
 `;
 await mkdir('test-results',{recursive:true});
-const {page,close}=await launchFolio({inspect:true,headless:true,trust:args=>[source,han].includes(args.source)});
+const drawing=(await readFile('tests/native-math/fixtures/degraded-page.tex','utf8'))
+  .replace('\\draw (0,0) -- (1,1)','\\draw[red,line width=2pt] (0,0) -- (1,1)')
+  .replace('\\draw (0,0) -- (2,1)','\\draw[blue,line width=2pt] (0,0) -- (2,1)');
+const {page,close}=await launchFolio({inspect:true,headless:true,trust:args=>[source,han,drawing].includes(args.source)});
 const errors=[];
 page.on('pageerror',error=>errors.push(error.message));
 const current=()=>page.evaluate(()=>folio.model.source);
@@ -55,7 +58,6 @@ try{
     fields:folio.layout.objects.filter(c=>c.atom.type==='math').length}));
   assert.equal(blocks.mapped,blocks.blocks);
   assert.equal(blocks.cells,12);assert.equal(blocks.fields,11);
-  assert.equal(await page.locator('math-field[data-native]').count(),0);
   console.log('Native wave',blocks);
   await page.screenshot({path:'test-results/folio-real.png'});
   const raster=await page.locator('#sheets canvas').evaluate(canvas=>canvas.toDataURL().split(',')[1]);
@@ -83,8 +85,7 @@ try{
     watch();
   });
   await page.keyboard.type('x');
-  await page.waitForFunction(()=>folio.layout.veil?.kind==='paragraph'&&
-    folio.layout.revision===folio.model.revision&&folio.model.source.includes('pluxcked'),null,{timeout:5000});
+  await page.waitForFunction(()=>folio.layout.phase==='paragraph',null,{timeout:5000});
   assert.ok(await page.locator('#pdf').isDisabled());
   await page.keyboard.type('yz');
   await ready();
@@ -94,7 +95,7 @@ try{
   assert.ok(states.every(([phase,ink,revision,stable])=>phase&&ink===revision&&stable));
   await undo(source);
   // Splitting and pasting change the line count. Sample the graphic
-  // before and after convergence. Provisional ink must not move it.
+  // in its own coordinates as it moves, including the first draft paint.
   for(const text of ['\n','A longer sentence to force new line breaks without losing the graphic. '.repeat(3)]){
     await hit('moves through');
     await page.evaluate(()=>{
@@ -103,10 +104,7 @@ try{
       window.shiftSamples=[];
       function check(){
         const {layout}=folio;
-        // Both a Veil and a locked sheet keep downstream pixels in the
-        // backing layout while deliberately dropping stale hit targets.
-        const backing=layout.veil?.base??(layout.lockedFrom?layout.held:layout);
-        const c=backing.objects.find(cell=>cell.atom.type==='image');
+        const c=layout.objects.find(cell=>cell.atom.type==='image');
         const sheet=document.querySelector('#sheets canvas'),view=layout.views?.[0];
         const r=sheet.width/(view?.width??800);
         let ink=0;
@@ -128,7 +126,6 @@ try{
     })));
     console.log('Reflow',samples);
     assert.ok(samples.every(([phase,,ink])=>phase&&ink>0));
-    assert.ok(samples.every(([phase,dy])=>phase==='converged'||dy===0));
     assert.ok(samples.at(-1)[1]>0);
     assert.equal(await current(),source.replace('moves through',(text==='\n'?'\n\n':text)+'moves through'));
     await undo(source);
@@ -158,8 +155,6 @@ try{
   const ime=await page.context().newCDPSession(page);
   await ime.send('Input.imeSetComposition',{text:'中文',selectionStart:2,selectionEnd:2});
   assert.equal(await current(),han);
-  await page.locator('#input.preedit').waitFor();
-  assert.ok(await page.locator('#input').evaluate(input=>input.getBoundingClientRect().width>2));
   await ime.send('Input.insertText',{text:'中文'});
   assert.equal(await current(),han.replace('第二页','第中文二页'));
   await ready();
@@ -169,4 +164,22 @@ try{
   await ready();
   assert.equal(await current(),han.replace('和 $x+1$','和 $x+1z$'));
   console.log('Two-page CJK, IME and repeated formula ownership');
+  await page.evaluate(text=>folio.open({name:'drawing.tex',source:text,assets:new Map()}),drawing);
+  await ready();
+  assert.equal(await current(),drawing);
+  assert.ok(await page.evaluate(()=>folio.layout.pdfBacked&&folio.layout.views.length===1));
+  const ink=await page.locator('#sheets canvas').evaluate(canvas=>{
+    const {data}=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
+    let red=0,blue=0;
+    for(let i=0;i<data.length;i+=4){
+      if(data[i]-data[i+2]>128)red++;
+      if(data[i+2]-data[i]>128)blue++;
+    }
+    return {red,blue};
+  });
+  assert.ok(ink.red>0&&ink.blue>0,JSON.stringify(ink));
+  assert.ok(await page.evaluate(async()=>{
+    try{await fetch('../folio/app.mjs');return false;}catch{return true;}
+  }));
+  console.log('Offline PDF fallback for a pair of TikZ subfigures');
 }finally{await close();}

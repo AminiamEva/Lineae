@@ -5,7 +5,7 @@ import {spawn,execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {createInterface} from 'node:readline';
 import {existsSync,statSync} from 'node:fs';
-import {mkdir,mkdtemp,readFile,realpath,stat,writeFile,rm} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,stat,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname,resolve,join,isAbsolute,basename,delimiter} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -94,58 +94,19 @@ function fonts(root,env){
       throw Error('Not a captured OpenType file');
     return data;
   }
-  function typeOneEntry(mapEntry){
-    if(!mapEntry)return;
-    const files=mapEntry.replace(/"[^"]*"/g,' ').split(/\s+/).filter(f=>f.startsWith('<'))
-      .map(f=>f.replace(/^[<[]+/,'')).filter(f=>texName.test(f));
-    const file=files.find(f=>/\.pf[ab]$/.test(f)),enc=files.find(f=>f.endsWith('.enc'));
-    if(file)return {mapEntry,file,enc};
-  }
-  // kpsewhich startup can be much slower than reading a font. Resolve
-  // captured Type 1 names in bounded batches, retaining paths only inside
-  // this session. Font data still loads on demand with its original limits.
-  const paths=new Map();
-  async function resolveFaces(entries,names){
-    const bin=join(env.RTEX_TEXLIVE_BIN,tool('kpsewhich'));
-    const {stdout}=await run(bin,['--',...names],{env,cwd:root,windowsHide:true,timeout:15000});
-    const files=stdout.trim().split(/\r?\n/);
-    // A missing name can shift every following result. Never guess.
-    if(files.length!==names.length||files.some((path,i)=>!isAbsolute(path)||basename(path)!==names[i]))
-      return;
-    for(let i=0;i<files.length;i++)entries.set(names[i],files[i]);
-  }
-  async function readMap(){
-    const records=new Map();
-    for(const line of (await kpse('pdftex.map',8*mib)).toString().split(/\r?\n/)){
-      if(!line||line.length>4096)continue;
-      const name=line.trimStart().split(/\s/,1)[0];
-      if(!records.has(name))records.set(name,line);
-    }
-    const names=new Set();
-    for(const [key,name] of registered){
-      if(!key.startsWith('tfm:'))continue;
-      const face=typeOneEntry(records.get(name));
-      if(!face)continue;
-      names.add(face.file);
-      if(face.enc)names.add(face.enc);
-      if(names.size>=48)break;
-    }
-    // Older distributions may only support one argument. Fall back to
-    // individual resolution if the batch is unsupported or incomplete.
-    if(names.size>1)await resolveFaces(paths,[...names]).catch(()=>{});
-    return records;
-  }
   async function getTypeOneFont(key){
     const name=registered.get(key);
     if(!name||!key.startsWith('tfm:'))throw Error('Unknown captured Type 1 key');
-    map??=readMap();
-    const face=typeOneEntry((await map).get(name));
-    if(!face)throw Error('No Type 1 map entry for '+name);
-    const read=(file,limit)=>paths.has(file)?bytes(paths.get(file),limit):kpse(file,limit);
-    const {file,enc,mapEntry}=face;
-    const data=await read(file,2*mib);
+    map??=kpse('pdftex.map',8*mib).then(data=>data.toString().split(/\r?\n/));
+    const mapEntry=(await map).find(line=>line.length<=4096&&line.trimStart().split(/\s/,1)[0]===name);
+    if(!mapEntry)throw Error('No Type 1 map entry for '+name);
+    const files=mapEntry.replace(/"[^"]*"/g,' ').split(/\s+/).filter(f=>f.startsWith('<'))
+      .map(f=>f.replace(/^[<[]+/,'')).filter(f=>texName.test(f));
+    const file=files.find(f=>/\.pf[ab]$/.test(f)),enc=files.find(f=>f.endsWith('.enc'));
+    if(!file)throw Error('Missing captured Type 1 font file');
+    const data=await kpse(file,2*mib);
     if(!(data[0]===128&&data[1]===1)&&data.toString('ascii',0,2)!=='%!')throw Error('Invalid Type 1 file');
-    return {bytes:data,mapEntry,encoding:enc?(await read(enc,256*1024)).toString():null};
+    return {bytes:data,mapEntry,encoding:enc?(await kpse(enc,256*1024)).toString():null};
   }
   return {register,getFont,getTypeOneFont};
 }
@@ -156,18 +117,14 @@ async function within(promise,ms,operation){
   try{return await Promise.race([promise,deadline]);}finally{clearTimeout(timer);}
 }
 
-export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir()}){
+export async function startRtex({source,files=[],mainFile='main.tex',activeFile=mainFile,cwd=tmpdir()}){
   checkSource(source);
   relative(mainFile);
   const {exe,bin,texdir}=rtexRuntime();
-  const env={...process.env,LINEAE_PAGE_PREVIEW:"1",RTEX_TEXLIVE_BIN:bin,RTEX_TEXDIR:texdir};
+  const env={...process.env,RTEX_TEXLIVE_BIN:bin,RTEX_TEXDIR:texdir};
   const root=await mkdtemp(join(resolve(cwd),'folio-rtex-')),build=join(root,'build');
   let proc,exited,closing,stopped=false;
   function close(){return closing??=shutdown();}
-  async function removeScratch(){
-    if(dirname(root)===resolve(cwd)&&basename(root).startsWith('folio-rtex-'))
-      await rm(root,{recursive:true,force:true,maxRetries:4});
-  }
   async function shutdown(){
     stopped=true;
     if(proc){
@@ -177,23 +134,25 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
           if(win)await run('taskkill.exe',['/pid',String(proc.pid),'/T','/F'],{windowsHide:true}).catch(()=>{});
           else proc.kill('SIGKILL');
         }
-        try{await within(exited,4000,'process exit');}catch(error){
-          // A child may still hold the pipes. Only remove files after close.
-          void exited.then(removeScratch).catch(err=>console.warn('Delayed rtex cleanup failed',err));
-          throw error;
-        }
+        await within(exited,4000,'process exit');
       }
     }
-    await removeScratch();
+    if(dirname(root)===resolve(cwd)&&basename(root).startsWith('folio-rtex-'))
+      await rm(root,{recursive:true,force:true,maxRetries:4});
   }
   try{
     const staged=new Set();
-    let total=0;
+    let total=0,active=activeFile===mainFile?source:undefined;
     async function stage(path,data){
       const name=relative(path).toLowerCase();
       if(staged.has(name)||name==='build'||name.startsWith('build/'))throw Error('Duplicate or reserved project path');
       if(data instanceof Blob)data=new Uint8Array(await data.arrayBuffer());
       const bytes=Buffer.from(data);
+      if(path!==mainFile&&path===activeFile){
+        if(!/\.tex$/i.test(path))throw Error('The active file must be a TeX document');
+        active=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
+        checkSource(active);
+      }
       total+=bytes.length;
       if(bytes.length>16*mib||total>64*mib||staged.size>=512)throw Error('Project exceeds rtex limits');
       staged.add(name);
@@ -204,12 +163,13 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
     await stage(mainFile,source);
     for(const entry of files instanceof Map||Array.isArray(files)?files:Object.entries(files))
       await stage(...(Array.isArray(entry)?entry:[entry.path,entry.bytes]));
+    if(active===undefined)throw Error('The active TeX file is missing from the project');
     const resources=fonts(root,env);
     proc=spawn(exe,['serve','--no-picture-cache','--project',root,'--main='+mainFile,'--build',build,
       '--eligibility','allowlist','--compile-timeout-ms','30000','--pass-timeout-ms','60000'],
       {env,cwd:root,windowsHide:true,stdio:['pipe','pipe','pipe']});
     let tail='',fault,pending,waiting,notify,revision,last,serial=Promise.resolve();
-    let layout,diagnostics,exported,capture;
+    let layout,diagnostics,exported;
     const events=[];
     exited=new Promise(resolve=>proc.once('close',resolve));
     function fail(err){
@@ -238,15 +198,6 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
           else pending.reject(Error(pending.cmd+': '+line.slice(0,800)));
           pending=null;
           return;
-        }
-        if(msg.event==='LayoutUpdate'){
-          const v=msg.versions;
-          capture=null;
-          if(msg.compile?.state==='Ok'&&Number.isSafeInteger(v?.layout_version)&&
-             v.layout_version>=0&&typeof msg.pdf_fallback==='string'){
-            const path=join(build,'bg','layout-'+v.layout_version+'.pdf');
-            if(resolve(msg.pdf_fallback)===path)capture={...v,path};
-          }
         }
         resources.register(msg.dl);
         for(const page of msg.pages_changed??[])resources.register(page.dl);
@@ -291,18 +242,31 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
       return result;
     }
     revision=(await within(request('status'),45000,'status')).versions.source_revision;
-    async function apply(next,stream,onEvent){
+    async function apply(next,stream,onEvent,spanPaths=[activeFile]){
+      // The local streaming adapter sends only the main buffer. Explicit
+      // chapter probes use update() with the selected chapter's text.
+      if(stream&&activeFile!==mainFile)throw Error('The local stream requires the main TeX file');
       checkSource(next);
+      // A chapter is an attachment to the compiled entry. Request its
+      // own stops without ever splicing chapter text into the entry.
+      if(!Array.isArray(spanPaths)||spanPaths.length>512)throw Error('Invalid span paths');
+      const paths=[...new Set(spanPaths)];
+      for(const path of paths){
+        if(!staged.has(relative(path).toLowerCase())||path!==mainFile&&!/\.tex$/i.test(path))
+          throw Error('Requested source path is not staged');
+      }
       return enqueue(stream?'edit':'layout',async()=>{
-        if(!stream&&next===source&&last)return last;
+        if(!stream&&next===active&&last)return last;
         notify=null;
         let edit;
-        if(next!==source){
-          const reply=await request('edit',{path:mainFile,...splice(source,next)});
+        if(next!==active){
+          // Match desktop set_tex_buffer: only the entry uses a splice.
+          const reply=activeFile===mainFile?await request('edit',{path:mainFile,...splice(active,next)}):
+            await request('set_document',{path:activeFile,text:next});
           edit=reply.result;
           if(!Number.isSafeInteger(edit.source_revision)||edit.source_revision<=revision)
             throw Error('Invalid rtex edit revision');
-          source=next;revision=edit.source_revision;
+          active=next;revision=edit.source_revision;
           last=null;
           await request('request_layout');
         }
@@ -312,9 +276,13 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
             throw Error('rtex layout failed: '+JSON.stringify(diagnostics??frame.convergence).slice(-1600));
           if(!events.includes(frame))events.push(frame);
         }
-        const {spans}=await request('spans',{path:mainFile});
-        if(!Array.isArray(spans))throw Error('Invalid rtex span reply');
-        const result={events:events.splice(0),spans,revision,source,mainFile,edit};
+        const sourceSpans=Object.create(null);
+        for(const path of paths){
+          const {spans}=await request('spans',{path});
+          if(!Array.isArray(spans))throw Error('Invalid rtex span reply');
+          sourceSpans[path]=spans;
+        }
+        const result={events:events.splice(0),spans:sourceSpans[activeFile],sourceSpans,revision,source:active,mainFile,path:activeFile,edit};
         if(stream)notify=onEvent;
         else last=result;
         return result;
@@ -323,20 +291,7 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
     function update(next){return apply(next,false);}
     // Events accumulated through ACK appear in result.events exactly once.
     // Later packets go directly to onEvent, until the next edit takes over.
-    function edit(next,{onEvent}={}){return apply(next,true,onEvent);}
-    async function layoutPdf(expected,version){
-      const saved=capture;
-      const valid=()=>!stopped&&saved&&saved===capture&&revision===expected&&
-        saved.source_revision===expected&&saved.layout_version===version;
-      if(!valid())throw Object.assign(Error('Expired layout PDF'),{code:'pdf_missing'});
-      const canonical=await realpath(saved.path);
-      if(canonical!==join(await realpath(root),'build','bg','layout-'+version+'.pdf'))
-        throw Object.assign(Error('Invalid layout PDF path'),{code:'permission_denied'});
-      const pdf=await bytes(canonical,64*mib);
-      if(!valid())throw Object.assign(Error('Layout changed'),{code:'revision_mismatch'});
-      if(pdf.toString('ascii',0,5)!=='%PDF-')throw Error('Invalid layout PDF');
-      return pdf;
-    }
+    function edit(next,{onEvent,spanPaths}={}){return apply(next,true,onEvent,spanPaths);}
     function exportPdf(expected){
       return enqueue('export_pdf',async()=>{
         if(expected!=null&&expected!==revision)
@@ -354,6 +309,6 @@ export async function startRtex({source,files=[],mainFile='main.tex',cwd=tmpdir(
         return pdf;
       });
     }
-    return {update,open:edit,edit,exportPdf,layoutPdf,close,getFont:resources.getFont,getTypeOneFont:resources.getTypeOneFont};
+    return {update,open:edit,edit,exportPdf,close,getFont:resources.getFont,getTypeOneFont:resources.getTypeOneFont};
   }catch(err){await close();throw err;}
 }

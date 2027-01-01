@@ -39,6 +39,14 @@ export function preserveSourceEndings(source) {
   return restoreEndings.of(sourceEndings(source));
 }
 
+// A single paper edit checks the host source before and after dispatch.
+// The immutable state includes ending-only effects even when doc is reused.
+const serialized = new WeakMap();
 export function sourceWithEndings(state) {
-  return serializeSource(state.doc.toString(), state.field(endingsField));
+  let text = serialized.get(state);
+  if (text === undefined) {
+    text = serializeSource(state.doc.toString(), state.field(endingsField));
+    serialized.set(state, text);
+  }
+  return text;
 }

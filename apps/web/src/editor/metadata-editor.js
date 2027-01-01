@@ -2,6 +2,7 @@ import {Editor,Node,Extension} from '@tiptap/core';
 import {Plugin,TextSelection} from '@tiptap/pm/state';
 import {Decoration,DecorationSet} from '@tiptap/pm/view';
 import {history,undo,redo} from '@tiptap/pm/history';
+import {minimalChange} from './source-eol.mjs';
 import {serialize} from './latex-codec.js';
 import {inlineContent} from '../../latex/blocks.mjs';
 import {textCommands} from '../../latex/inline.mjs';
@@ -26,6 +27,25 @@ function metadataContent(raw){
     return {type:'metadataDate',attrs:{source:date.attrs.source,sample:node.text},
       marks:node.marks.filter(mark=>mark!==date)};
   });
+}
+
+// Both ends of a canonical edit can differ from the original spelling.
+// Prefer a local replacement anchored by the unchanged prefix or suffix.
+// The caller checks the resulting projection before accepting the candidate.
+export function metadataPatch(raw,previous,next,verify,encode=text=>text){
+  const [{from,to,insert}]=minimalChange(previous,next);
+  if(previous===next)return raw;
+  const offsets=new Set();
+  if(raw.startsWith(previous.slice(0,to)))offsets.add(from);
+  if(raw.endsWith(previous.slice(from)))offsets.add(raw.length-previous.length+from);
+  const replacement=encode(insert);
+  for(const start of offsets){
+    const left=raw.slice(0,start),right=raw.slice(start+to-from);
+    const delimiter=/(?:^|[^\\])(?:\\\\)*\\[A-Za-z]+$/.test(left)&&/^[\p{L} ]/u.test(replacement+right)?'{}':'';
+    const candidate=left+delimiter+replacement+right;
+    if(verify(candidate))return candidate;
+  }
+  return null;
 }
 
 // A title is an inline fragment, not a second document body. Reuse the body
@@ -85,7 +105,7 @@ export function createMetadataEditor({className,extensions,openCompletion,formul
   element.className=className+' metadata-editor';
   editor.options.element=element;
   element.editor=editor;element.spellcheck=false;
-  const source=()=>serialize({type:'metadata',content:editor.getJSON().content[0].content?.map((node,index,children)=>{
+  const source=(doc=editor.state.doc)=>serialize({type:'metadata',content:doc.toJSON().content[0].content?.map((node,index,children)=>{
     if(node.type!=='metadataDate')return node;
     let source=node.attrs.source;
     if(/[a-zA-Z]$/.test(source)&&/^[a-zA-Z ]/.test(children[index+1]?.text??''))source+='{}';
@@ -95,7 +115,15 @@ export function createMetadataEditor({className,extensions,openCompletion,formul
   function flush(){
     element.querySelectorAll('math-field').forEach(field=>field.dispatchEvent(new Event('lineae-flush-math-input')));
     if(!editor.isEditable||!initial||editor.state.doc.eq(initial))return;
-    const value=source();
+    const canonical=source(),previous=source(initial);
+    const value=raw===previous ? canonical : metadataPatch(raw,previous,canonical,candidate=>{
+      const content=metadataContent(candidate);
+      if(!content)return false;
+      try{
+        const parsed=editor.schema.nodeFromJSON({type:'paragraph',content});
+        return parsed.eq(editor.state.doc.firstChild);
+      }catch{return false;}
+    })??canonical;
     if(commit(value)!==false){raw=value;initial=editor.state.doc;}
   }
   function blur(){

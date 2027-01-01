@@ -1,6 +1,6 @@
 import {sourceStructure,literalEnvironmentClose} from './source-structure.mjs';
 import {tableStyleParts,serializeTableStyle} from './table-styles.mjs';
-import {captionCommandAt, labelCommandAt} from './caption-model.mjs';
+import {captionCommandAt, labelCommandAt, captionSource, labelSource} from './caption-model.mjs';
 import {algorithm2eOptionProfile} from './algorithm2e-profile.mjs';
 
 function skipTrivia(source,index) {
@@ -769,14 +769,15 @@ export function sizeCommand(value) {
   return null;
 }
 
-function captionCommand(attrs) {
-  const caption = attrs.caption ?? null;
-  const short = attrs.shortCaption || null;
-  if (caption === null && !short) return null;
-  const command = attrs.captionCommand === '\\topcaption' ? '\\topcaption' : '\\caption';
-  return command + (command === '\\caption' && attrs.captionStarred ? '*' : '') +
-    (short ? '[' + short + ']' : '') + '{' + (caption ?? '') + '}';
+export function tableCaptionSource(attrs,raw='') {
+  const short=attrs.shortCaption??null;
+  if(attrs.caption==null&&(attrs.captionEnabled===false||short===null&&!attrs.captionStarred))return null;
+  const command=attrs.captionCommand==='\\topcaption'?'\\topcaption':'\\caption';
+  return captionSource(raw,{command,star:command==='\\caption'&&attrs.captionStarred,
+    short,body:attrs.caption??''});
 }
+
+export {labelSource};
 
 // Rebuild the float from the wrapper bytes recorded at import, replacing only
 // the command spans driven by attrs; the caller supplies the canonical
@@ -785,14 +786,18 @@ export function serializeSourceFloat(attrs, tabular) {
   const saved = attrs.floatSource;
   if (!saved) return null;
   const edits = [];
-  const caption = captionCommand(attrs);
+  const caption = tableCaptionSource(attrs);
+  const eol=saved.body.includes('\r\n')?'\r\n':'\n';
   const has = command => saved.commands.some(entry => entry.command === command);
   for (const command of saved.commands) {
     const raw = saved.body.slice(command.from, command.to);
     const tail = /(\r\n|\r(?!\n)|\n)[ \t]*$/.exec(raw)?.[0] ?? '';
     let text = null;
-    if (command.command === 'caption') text = caption === null ? '' : caption + tail;
-    else if (command.command === 'label') text = attrs.label ? '\\label{' + attrs.label + '}' + tail : '';
+    if (command.command === 'caption') {
+      text=tableCaptionSource(attrs,raw)??'';
+      if(caption!==null&&attrs.label&&!has('label'))
+        text+=(tail?'':eol)+labelSource('',attrs.label)+tail;
+    } else if(command.command==='label')text=attrs.label?labelSource(raw,attrs.label):'';
     else if (command.command === 'centering') text = attrs.centered ? '\\centering' + tail : '';
     else if (command.command === 'arraystretch')
       text = attrs.arrayStretch == null || Number(attrs.arrayStretch) === 1
@@ -810,7 +815,7 @@ export function serializeSourceFloat(attrs, tabular) {
     additions.push('\\renewcommand{\\arraystretch}{' + attrs.arrayStretch + '}\n');
   if (attrs.centered && !has('centering')) additions.push('\\centering\n');
   if (caption !== null && !has('caption')) additions.push(caption + '\n');
-  if (attrs.label && !has('label')) additions.push('\\label{' + attrs.label + '}\n');
+  if (attrs.label && !has('label') && (!has('caption')||caption===null)) additions.push('\\label{' + attrs.label + '}\n');
   let open = saved.open;
   if (saved.placementFrom != null) {
     open = attrs.placement == null

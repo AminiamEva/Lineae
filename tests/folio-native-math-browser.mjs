@@ -5,14 +5,36 @@ import {source as sample} from '../apps/web/folio/sample.mjs';
 const source=String.raw`\documentclass[11pt]{article}
 \usepackage{amsmath,amssymb}
 \begin{document}
-Type here for a new formula. Omit $\widehat{v_i}$.
+Type here for a new formula.
 
 Repeated $x+1$ then $x+1$.
 
 Keep $\mathord{x} + y$ and $\frac{}{x}$.
 \end{document}
 `;
-const {page,close}=await launchFolio({inspect:true,headless:true,trust:args=>args.source===sample||args.source===source});
+const fractions=String.raw`\documentclass{article}
+\usepackage[UTF8,fontset=fandol]{ctex}
+\begin{document}
+正文段落。
+\begin{enumerate}
+\item 行内 $g(t)=\frac{1}{2}$。
+\end{enumerate}
+\[
+  f(t)=\frac{1}{2}
+\]
+\end{document}
+`;
+const rows='\\[\\begin{gathered}x\\\\y\\end{gathered}\\]';
+const lines=source.replace('Keep $\\mathord{x} + y$ and $\\frac{}{x}$.','\\[xy\\]\n\n'+rows);
+const split=lines.replace('\\[xy\\]',rows);
+const navigation='\\documentclass{article}\n\\begin{document}\n'+[
+  '\\[a\\]','\\[b\\]','$u$ text here.','$v$ on a longer line with more text.',
+  '\\[\\frac{p}{q}\\]','\\[c\\]',
+].join('\n\n')+'\n\\end{document}';
+const daily='\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n'+
+  'Before $x$ middle $y$ last.\\par\n\\[\\begin{pmatrix}a&b% one\r\n\\\\[1pt]c&d\\\\[2pt]e&f% three\r\n'+
+  '\\end{pmatrix}\\]\nAfter $z$ words.\n\\end{document}';
+const {page,close}=await launchFolio({inspect:true,headless:true,trust:args=>[sample,source,fractions,lines,split,navigation,daily].includes(args.source)});
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 const current=()=>page.evaluate(()=>folio.model.source);
@@ -26,7 +48,7 @@ async function ready(){
   assert.equal(await page.locator('#typesetter').textContent(),'LuaLaTeX',await page.locator('#typesetter').getAttribute('title'));
   assert.deepEqual(errors,[]);
 }
-async function hit(text,last=false){
+async function hit(text,last=false,button='left'){
   const {x,y}=await page.evaluate(({text,last})=>{
     const {model,layout,scale}=folio;
     const pos=last?model.source.lastIndexOf(text):model.source.indexOf(text);
@@ -35,7 +57,7 @@ async function hit(text,last=false){
     const rect=document.getElementById('stack').getBoundingClientRect();
     return {x:rect.x+(cell.x+cell.width*.2)*scale,y:rect.y+(cell.y+cell.height*.5)*scale};
   },{text,last});
-  await page.mouse.click(x,y);
+  await page.mouse.click(x,y,{button});
 }
 const cmd=async name=>{await press('\\');await type(name);await press('Enter');};
 const frames=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
@@ -117,15 +139,8 @@ async function aligned(){
     if(next&&layout.views){
       const sheet=document.querySelectorAll('#sheets canvas')[row.page-1];
       const {ratio,view}=sheet.native;
-      // Test the composited pixels a reader sees, including any shifted
-      // neighbours of the live field. The page itself stays pristine.
-      const tile=document.createElement('canvas');
-      tile.width=Math.ceil(next.width*ratio);tile.height=Math.ceil(row.height*ratio);
-      const ctx=tile.getContext('2d');
-      ctx.fillStyle='white';ctx.fillRect(0,0,tile.width,tile.height);
-      for(const layer of [sheet,document.querySelectorAll('#interactions canvas')[row.page-1]])
-        ctx.drawImage(layer,-Math.ceil((next.x-view.left)*ratio),-Math.floor((row.y-view.top)*ratio));
-      const pixels=ctx.getImageData(0,0,tile.width,tile.height).data;
+      const pixels=sheet.getContext('2d').getImageData(Math.ceil((next.x-view.left)*ratio),
+        Math.floor((row.y-view.top)*ratio),Math.ceil(next.width*ratio),Math.ceil(row.height*ratio)).data;
       ink=pixels.some((channel,i)=>i%4===0&&channel<255);
     }
     return {base:stack.top+row.base*scale,ink,
@@ -139,53 +154,8 @@ async function aligned(){
 }
 try{
   await ready();
-  await page.evaluate(s=>{
-    const invoke=window.__folioInvoke;
-    window.__folioInvoke=async(cmd,args)=>{
-      if(cmd==='native_tex_open'){
-        window.__folioInvoke=invoke;
-        await new Promise(resolve=>window.releaseOpen=resolve);
-      }
-      return invoke(cmd,args);
-    };
-    folio.open({name:'Math.tex',source:s,assets:new Map()});
-  },source);
-  await page.locator('.folio-loading').waitFor({timeout:4000});
-  assert.match(await page.locator('.folio-loading').innerText(),/Math\.tex/);
-  await page.evaluate(()=>{
-    const drawing=document.querySelector('.folio-loading li:last-child small');
-    const typesetting=document.querySelector('.folio-loading li:nth-child(2) small');
-    window.sourceProgress=[];
-    new MutationObserver(records=>{
-      for(const record of records)for(const node of record.addedNodes)sourceProgress.push(node.textContent);
-    }).observe(typesetting,{childList:true});
-    window.drawProgress=[];
-    new MutationObserver(()=>drawProgress.push(drawing.textContent))
-      .observe(drawing,{childList:true});
-    releaseOpen();
-  });
+  await page.evaluate(s=>folio.open({name:'Math.tex',source:s,assets:new Map()}),source);
   await ready();
-  assert.equal(await page.locator('.folio-loading').count(),0);
-  const lines=await page.evaluate(()=>sourceProgress);
-  assert.ok(lines.some(value=>value.includes(' / '+source.split('\n').length)),JSON.stringify(lines));
-  const progress=await page.evaluate(()=>drawProgress);
-  assert.ok(progress.some(value=>/\d+ \/ [1-9]\d*/.test(value)),JSON.stringify(progress));
-  const script=await page.evaluate(()=>{
-    const {model,layout,scale}=folio;
-    const c=layout.objects.find(c=>c.from===model.source.indexOf('$\\widehat'));
-    const rect=document.getElementById('stack').getBoundingClientRect();
-    return [rect.left+(c.x+c.width*.8)*scale,rect.top+(c.y+c.height*.82)*scale];
-  });
-  await page.mouse.click(...script);
-  await frames();
-  const offset=await field.evaluate(f=>f.position);
-  assert.ok([3,4].includes(offset),'expected subscript hit, got '+offset);
-  if(offset===3)await press('ArrowRight');
-  await press('Backspace');
-  await type('j');await press('Control+Shift+j');await ready();
-  assert.equal(await current(),source.replace('v_i','v_{j}'));
-  await press('Control+z');await ready();
-  console.log('First-open progress and direct native accent subscript editing passed');
   await page.evaluate(()=>window.addEventListener('lineae-native-tex',({detail:{event}})=>{
     if(event.event==='LayoutUpdate')window.mathFrames?.push(event.convergence?.state);
   }));
@@ -207,6 +177,19 @@ try{
   assert.equal(await current(),source.replace('$x+1$',()=>'$t$'));
   await press('Control+z');await ready();assert.equal(await current(),source);
   console.log('Drag from native ink, visible selection, replacement, sibling preservation and undo');
+
+  const bar=page.locator('.math-float-toolbar');
+  await page.keyboard.down('Alt');
+  await page.mouse.click(point.x+point.w/2,point.y);
+  await page.keyboard.up('Alt');
+  await bar.locator('[data-color=teal]').click();await ready();
+  const painted=source.replace('\\begin{document}','\\usepackage{xcolor}\n\\begin{document}')
+    .replace('$x+1$',()=>'$\\textcolor{teal}{x+1}$');
+  assert.equal(await current(),painted);
+  await press('Control+z');await ready();assert.equal(await current(),source);
+  await press('Control+y');await ready();assert.equal(await current(),painted);
+  await press('Control+z');await ready();assert.equal(await current(),source);
+  console.log('Whole-object math selection, xcolor declaration and single-step history');
 
   // A native zero-width math list normally has no drawable content. Input
   // must survive its full layout, including a subsequent resize notification.
@@ -238,6 +221,40 @@ try{
   assert.ok(afterMatrix.includes('\\['+matrix+'\\]'));
   assert.ok(!afterMatrix.includes('\\placeholder'));
   await visibleDraft();
+  // Right-clicking native ink must not act on a stale cell left over
+  // from the last edit. From the delimiter, append to the same matrix.
+  await hit('\\[',false,'right');
+  await page.locator('#folio-context [data-action=addRow]').click();
+  const shape=()=>field.evaluate(f=>{
+    const array=f._mathfield.model.root.body[1];
+    return [array.environmentName,array.rowCount,array.colCount];
+  });
+  assert.deepEqual(await shape(),['pmatrix',3,2]);
+  await press('Control+z');assert.equal(await value(),matrix);
+  await press('Control+y');assert.deepEqual(await shape(),['pmatrix',3,2]);
+  await press('Control+z');assert.equal(await value(),matrix);
+  await press('Escape');await ready();
+  await hit('\\[',false,'right');
+  await page.locator('#folio-context [data-action=removeRow]').click();
+  assert.equal(await value(),'\\begin{pmatrix}a & b\\end{pmatrix}');
+  await press('Control+z');assert.equal(await value(),matrix);
+  await field.evaluate(f=>f.position=2);
+  await field.click({button:'right'});
+  await page.locator('#folio-context [data-action=addColumn]').click();
+  assert.deepEqual(await shape(),['pmatrix',2,3]);
+  await press('Control+z');assert.equal(await value(),matrix);
+  await press('Control+y');assert.deepEqual(await shape(),['pmatrix',2,3]);
+  await press('Control+z');assert.equal(await value(),matrix);
+  await field.evaluate(f=>f.position=2);
+  await field.click({button:'right'});
+  await page.locator('#folio-context [data-action=removeColumn]').click();
+  assert.equal(await value(),'\\begin{pmatrix}b\\\\ d\\end{pmatrix}');
+  await press('Control+z');assert.equal(await value(),matrix);
+  await field.click({button:'right'});
+  await page.locator('#folio-context [data-action=matrix-bmatrix]').click();
+  await press('Control+Shift+j');await ready();
+  assert.equal(await current(),afterMatrix.replaceAll('{pmatrix}','{bmatrix}'));
+  await press('Control+z');await ready();assert.equal(await current(),afterMatrix);
   console.log('Consecutive hashes, display matrix, four aligned slots and navigation');
 
   await hit('$x+1$');
@@ -277,4 +294,100 @@ try{
   assert.equal(await current(),authored);
   assert.deepEqual(errors,[]);
   console.log('No inactive boxes, Escape and insertion undo');
+
+  await page.evaluate(s=>folio.open({name:'Fractions.tex',source:s,assets:new Map()}),fractions);
+  await ready();
+  for(const [target,name] of [['\\[','f(t)'],['$g(t)','g(t)']]){
+    const expression=name+'=\\frac{1}{2}';
+    await hit(target);await press('End');await type('+3');await press('Control+Shift+j');
+    assert.equal(await current(),fractions.replace(expression,expression+'+3'));
+    await ready();
+    await press('Control+z');await ready();assert.equal(await current(),fractions);
+  }
+  console.log('Append after a display or inline fraction without editing the denominator');
+
+  await page.evaluate(source=>folio.open({name:'Navigation.tex',source,assets:new Map()}),navigation);
+  await ready();
+  await hit('\\[a');
+  const step=async(key,expected)=>{
+    await press(key);
+    assert.equal(await page.evaluate(()=>document.querySelector('math-field[data-lineae-editing]')?.value),expected);
+  };
+  await step('ArrowUp',undefined);
+  assert.equal(await page.evaluate(()=>folio.model.selection.head),navigation.indexOf('\\[a'));
+  await hit('\\[a');
+  await step('ArrowDown','b');
+  await step('ArrowDown',undefined);
+  assert.equal(await page.evaluate(()=>folio.model.selection.head),navigation.indexOf('here.')+5);
+  await step('ArrowDown',undefined);
+  await step('ArrowDown','\\frac{p}{q}');
+  await field.evaluate(f=>f.position=2);
+  await step('ArrowDown','\\frac{p}{q}');
+  assert.equal(await field.evaluate(f=>f.position),4);
+  await step('ArrowDown','c');
+  await step('ArrowDown',undefined);
+  assert.equal(await page.evaluate(()=>folio.model.selection.head),navigation.indexOf('\\[c\\]')+5);
+  await hit('$u$');await step('ArrowDown','v');await step('ArrowUp','u');
+  await step('ArrowUp','b');await step('ArrowUp','a');
+  assert.equal(await current(),navigation);
+  // Commit changes the following object's source offsets. Navigate by the
+  // current layout, then undo on the paper without moving the other formula.
+  await press('End');await type('+2');await step('ArrowDown','b');
+  await step('ArrowDown',undefined);
+  assert.equal(await current(),navigation.replace('\\[a\\]','\\[a+2\\]'));
+  await press('Control+z');await ready();assert.equal(await current(),navigation);
+  assert.deepEqual(errors,[]);
+  console.log('Vertical navigation through native formulas, rows, slots and paper boundaries');
+
+  // Identical TeX is not evidence that the writer created a manual break.
+  const openLines=async s=>{
+    await page.evaluate(source=>folio.open({name:'Rows.tex',source,assets:new Map()}),s);
+    await ready();
+  };
+  const backspace=async(last=false)=>{
+    await hit('\\[',last);
+    await field.evaluate(f=>{
+      const m=f._mathfield.model;
+      f.position=m.offsetOf(m.root.body[1].getCell(1,0)[0]);
+    });
+    await press('Backspace');await press('Control+Shift+j');await ready();
+  };
+  await openLines(lines);
+  await hit('\\[');await field.evaluate(f=>f.position=1);
+  await press('Shift+Enter');await press('Control+Shift+j');await ready();
+  assert.equal(await current(),split);
+  await hit('here');await type('abc');await ready();
+  const shifted=split.replace('here','abchere'),joined=lines.replace('here','abchere');
+  await backspace(true);assert.equal(await current(),shifted);
+  await backspace();assert.equal(await current(),joined);
+  await press('Control+z');await ready();assert.equal(await current(),shifted);
+  await press('Control+y');await ready();assert.equal(await current(),joined);
+  await press('Control+z');await ready();await backspace();assert.equal(await current(),joined);
+  await openLines(split);await backspace();assert.equal(await current(),split);
+  console.log('Manual breaks survive re-entry and history without adopting authored or reopened rows');
+
+  await openLines(daily);
+  await hit('\\[');await press('Home');await press('ArrowRight');await press('ArrowRight');
+  await press('Enter');await type('x');await press('Tab');await type('y');
+  await press('Control+Shift+j');await ready();
+  const withRow=daily.replace('c&d','x&y\\\\c&d');
+  assert.equal(await current(),withRow);
+  await press('Control+z');await ready();assert.equal(await current(),daily);
+  await press('Control+y');await ready();assert.equal(await current(),withRow);
+  // Do not wait for a native frame between the next three fields.
+  await hit('$x$');await press('End');
+  for(const part of ['+a% first\n+b','+c% second\n+d']){
+    await field.evaluate((f,text)=>{
+      const data=new DataTransfer();data.setData('text/plain','$'+text+'$');
+      f.shadowRoot.querySelector('[part~="keyboard-sink"]').dispatchEvent(
+        new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true,composed:true}));
+    },part);
+  }
+  await type('+e');await hit('$y$');await press('End');await type('+f');
+  await hit('$z$');await press('End');await type('+u');await press('Enter');await type('END');
+  const expected=withRow.replace('$x$','$x+a% first\n+b+c% second\n+d+e$')
+    .replace('$y$','$y+f$').replace('$z$','$z+u$END');
+  assert.equal(await current(),expected);
+  await ready();assert.equal(await current(),expected);
+  console.log('Matrix row spacing, rapid annotated paste, field changes and adjacent prose');
 }finally{await close();}

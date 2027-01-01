@@ -24,8 +24,9 @@ function groupRootIndices(latex) {
 
 // MathLive placeholders belong to the live field, never to a TeX patch.
 export function withoutPlaceholders(latex) {
-  const clean=latex.replace(/\\placeholder\{[^{}]*\}/g, '');
-  return clean.includes('\\sqrt[')?groupRootIndices(clean):clean;
+  const clean=latex.replace(/%[^\r\n]*|\\placeholder\{[^{}]*\}|\\[\s\S]/g,
+    token=>token.startsWith('\\placeholder{')?'':token);
+  return clean.includes('\\sqrt')?groupRootIndices(clean):clean;
 }
 // TeX reads two adjacent dollar signs as a display opener. A space inside
 // empty inline dollar math produces no ink and keeps both delimiters editable.

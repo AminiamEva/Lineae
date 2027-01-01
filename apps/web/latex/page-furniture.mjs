@@ -1,7 +1,8 @@
 ﻿import { namedFontSizes,typesetProfile } from './typeset-layout.mjs';
 import {packageDeclarations,readOptionList} from './packages.mjs';
 import {classMatch,optionSpans,withClassOptions} from './columns.mjs';
-import {groupEnd,staticCommands,documentOpening} from './source-structure.mjs';
+import {eolAt} from './eol.mjs';
+import {groupEnd,staticCommands,documentOpening,skipTrivia} from './source-structure.mjs';
 import {decodeDateTimeToken,expandDateTimeMacros,normalizeClock,readDateTimeProfile,tokenizeDateTimeMacros} from './date-time.mjs';
 
 const PAGE_TOKEN = '@@lineae-page@@';
@@ -34,6 +35,7 @@ export function furnitureTextKey(preamble){
 
 function pageText(value) {
   let text = String(value ?? '')
+    .replace(/\\[\s\S]|%[^\r\n]*(?:\r\n?|\n)?[ \t]*/g, token => token[0] === '%' ? '' : token)
     .replace(/\\pageref\s*\{\s*LastPage\s*\}/g, LASTPAGE_TOKEN)
     .replace(/\\thepage\b/g, PAGE_TOKEN)
     .replace(/\\pagemark\b/g, PAGE_TOKEN)
@@ -61,10 +63,18 @@ function pageText(value) {
 // shortcut: one mark pair per document, extend when offsets reach pagination.
 export function explicitMarks(body = '') {
   const text = String(body);
-  const both = /\\markboth\s*\{((?:[^{}]|\{[^{}]*\})*)\}\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(text);
-  if (both) return {left: pageText(both[1]), right: pageText(both[2])};
-  const one = /\\markright\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(text);
-  return one ? {left: '', right: pageText(one[1])} : null;
+  for (const token of staticCommands(text)) {
+    if (!/^\\mark(?:both|right)$/.test(token.value)) continue;
+    const first=skipTrivia(text,token.end);
+    const end=text[first]==='{'?groupEnd(text,first):-1;
+    if(end<0)continue;
+    const mark=pageText(text.slice(first+1,end-1));
+    if(token.value==='\\markright')return {left:'',right:mark};
+    const second=skipTrivia(text,end);
+    const close=text[second]==='{'?groupEnd(text,second):-1;
+    if(close>=0)return {left:mark,right:pageText(text.slice(second+1,close-1))};
+  }
+  return null;
 }
 
 function emptySlots() {
@@ -88,16 +98,20 @@ function emptyState() {
   };
 }
 
-function commandSlots(codes) {
-  const values = String(codes ?? '').split(',').map(code => code.trim().toUpperCase()).filter(Boolean);
-  if (!values.length) return [{slot: 'center', parity: 'both'}];
-  const result = [];
-  for (const code of values) {
-    const slot = code.includes('L') ? 'left' : code.includes('R') ? 'right' : code.includes('C') ? 'center' : null;
-    if (!slot) continue;
-    result.push({slot, parity: code.includes('E') ? 'even' : code.includes('O') ? 'odd' : 'both'});
+function* commandSlots(command, codes) {
+  // A missing selector dimension means all values, e.g. [E] on all even slots.
+  const regions = command === 'fancyhf' ? REGIONS : [command.endsWith('head') ? 'header' : 'footer'];
+  for (const code of String(codes ?? '').toUpperCase().split(',')) {
+    if (!/^[\sLCRHEOF]*$/.test(code)) continue;
+    const parity = code.includes('E') === code.includes('O') ? 'both' : code.includes('E') ? 'even' : 'odd';
+    for (const region of regions) {
+      if (/[HF]/.test(code) && !code.includes(region[0].toUpperCase())) continue;
+      for (const slot of SLOTS) {
+        if (/[LCR]/.test(code) && !code.includes(slot[0].toUpperCase())) continue;
+        yield {region, slot, parity};
+      }
+    }
   }
-  return result;
 }
 
 function assignSlot(region, slot, parity, value) {
@@ -107,40 +121,49 @@ function assignSlot(region, slot, parity, value) {
 
 function namedStyleBlocks(text) {
   const blocks = [];
-  const pattern = /\\fancypagestyle\s*\{([^}]*)\}\s*(?:\[[^\]]*\]\s*)?\{/g;
-  for (let match; (match = pattern.exec(text));) {
-    let depth = 0;
-    let index = pattern.lastIndex - 1;
-    for (; index < text.length; index++) {
-      if (text[index] === '\\') { index++; continue; }
-      if (text[index] === '{') depth++;
-      else if (text[index] === '}' && --depth === 0) break;
+  for (const token of staticCommands(text)) {
+    if (token.value !== '\\fancypagestyle') continue;
+    const start = skipTrivia(text, token.end);
+    const end = text[start] === '{' ? groupEnd(text, start) : -1;
+    if (end < 0) continue;
+    let at = skipTrivia(text, end);
+    if (text[at] === '[') {
+      const optionEnd = groupEnd(text, at);
+      if (optionEnd < 0) continue;
+      at = skipTrivia(text, optionEnd);
     }
-    if (depth !== 0) continue;
-    blocks.push({ name: match[1].trim(), start: match.index, end: index + 1, body: text.slice(pattern.lastIndex, index) });
-    pattern.lastIndex = index + 1;
+    const close = text[at] === '{' ? groupEnd(text, at) : -1;
+    if (close < 0) continue;
+    blocks.push({name:text.slice(start+1,end-1).trim(),start:token.index,end:close,body:text.slice(at+1,close-1)});
   }
   return blocks;
 }
 
 function assignCommands(text, state) {
   let footerTouched = false;
-  const commandPattern = /\\(fancyhead|fancyfoot|fancyhf|lhead|chead|rhead|lfoot|cfoot|rfoot)\s*(?:\[([^\]]*)\])?\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g;
-  for (const match of text.matchAll(commandPattern)) {
-    const [, command, codes, raw] = match;
-    if (command === 'fancyhf') {
-      state.header = emptySlots();
-      state.footer = emptySlots();
-      footerTouched = true;
-      continue;
+  for (const token of staticCommands(text)) {
+    if (!/^\\(?:fancy(?:head|foot|hf)|[lcr](?:head|foot))$/.test(token.value)) continue;
+    const command=token.value.slice(1);
+    let at=skipTrivia(text,token.end),codes;
+    if(text[at]==='['){
+      const end=groupEnd(text,at);
+      if(end<0)continue;
+      codes=text.slice(at+1,end-1);
+      at=skipTrivia(text,end);
     }
-    const region = command.startsWith('fancyhead') || command.endsWith('head') ? state.header : state.footer;
-    if (region === state.footer) footerTouched = true;
-    const slots = !codes && /^fancy(?:head|foot)$/.test(command)
-      ? SLOTS.map(slot => ({slot, parity: 'both'})) : commandSlots(codes ?? command[0].toUpperCase());
-    for (const {slot, parity} of slots) {
-      if (parity !== 'both') state.oddEven = true;
-      assignSlot(region, slot, parity, pageText(raw));
+    const end=text[at]==='{'?groupEnd(text,at):-1;
+    if(end<0)continue;
+    const raw=text.slice(at+1,end-1);
+    const short = !command.startsWith('fancy');
+    for (const {region,slot,parity} of commandSlots(command, short ? command[0] : codes)) {
+      if (region === 'footer') footerTouched = true;
+      if (short && codes !== undefined) {
+        state[region][slot] = {odd:pageText(raw),even:pageText(codes)};
+        state.oddEven = true;
+      } else {
+        if (parity !== 'both') state.oddEven = true;
+        assignSlot(state[region], slot, parity, pageText(raw));
+      }
     }
   }
   return footerTouched;
@@ -301,7 +324,19 @@ function scrlayerCommands(text, state) {
   state.footerEnabled = hasContent(state.footer);
 }
 
-const managedBlock = /^% lineae:furniture:start\r?\n[\s\S]*?^% lineae:furniture:end(?:\r?\n|$)/m;
+const managedBlock = /^% lineae:furniture:start(?:\r\n|\r|\n)[\s\S]*?^% lineae:furniture:end(?:\r\n|\r|\n|$)/m;
+
+function readRuleWidths(source,rules) {
+  for(const token of staticCommands(source)){
+    if(token.value==='\\renewcommand'){
+      const match=/^\\renewcommand\s*\{?\\(head|foot)rulewidth\}?\s*\{([^}]*)\}/.exec(source.slice(token.index,token.end));
+      if(match)rules[match[1]+'Width']=match[2].trim();
+    }else if(/^\\(?:head|foot)rulewidth$/.test(token.value)){
+      const width=/^\s*=\s*([^;\r\n%]+)/.exec(source.slice(token.end));
+      if(width)rules[token.value.slice(1,5)+'Width']=width[1].trim();
+    }
+  }
+}
 
 export function readPageFurniture(preamble = '', body = '', engine) {
   const state = emptyState();
@@ -320,49 +355,60 @@ export function readPageFurniture(preamble = '', body = '', engine) {
   if(custom)Object.assign(state,custom);
   else state.style = style === 'lineaeSection' ? 'fancy' : style;
   state.emptyPage = hasPackage(source,'emptypage');
+  // Named styles run at shipout, after all global preamble assignments.
+  readRuleWidths(source,state.rules);
   for(const block of named){
     if(block.name==='lineaeSection')continue;
     const namedState=emptyState();
     namedState.style='fancy';
     namedState.oddEven=Boolean(profile.twoside);
+    readFancy(namedState);
     assignCommands(block.body,namedState);
-    const width=body=>/\\renewcommand\s*\{?\\headrulewidth\}?\s*\{([^}]*)\}/.exec(body)?.[1]?.trim();
-    namedState.rules.headWidth=width(block.body)??state.rules.headWidth;
-    namedState.rules.footWidth=/\\renewcommand\s*\{?\\footrulewidth\}?\s*\{([^}]*)\}/.exec(block.body)?.[1]?.trim()??'0pt';
+    namedState.rules={...state.rules};
+    readRuleWidths(block.body,namedState.rules);
     namedState.headerEnabled=hasContent(namedState.header)||namedState.rules.headWidth!=='0pt';
     namedState.footerEnabled=hasContent(namedState.footer)||namedState.rules.footWidth!=='0pt';
     state.namedStyles[block.name]=namedState;
   }
   // \thispagestyle only affects the current page; only a declaration at the
   // very start of the body describes page one.
-  state.firstPage = /^\s*\\thispagestyle\s*\{([^}]+)\}/.exec(String(body))?.[1]?.trim()
-    || /\\thispagestyle\s*\{([^}]+)\}/.exec(source)?.[1]?.trim() || '';
-  if (state.firstPage) {
-    const custom = named.find(block => block.name === state.firstPage);
-    if (custom) {
-      const probe = emptyState();
-      assignCommands(custom.body, probe);
-      const filled = REGIONS.some(region => SLOTS.some(slot => probe[region][slot].odd || probe[region][slot].even));
-      if (!filled && state.firstPage !== 'plain') state.firstPage = 'empty';
+  state.firstPage = /^\\thispagestyle\s*\{([^}]+)\}/.exec(String(body).slice(skipTrivia(String(body),0)))?.[1]?.trim()
+    || '';
+  if (!state.firstPage) {
+    for (const token of staticCommands(source)) {
+      if (token.value === '\\thispagestyle') {
+        state.firstPage = /^\{([^}]+)\}/.exec(source.slice(skipTrivia(source,token.end)))?.[1]?.trim() || '';
+      }
     }
+  }
+  if (state.firstPage) {
+    const custom = state.namedStyles[state.firstPage];
+    if (custom && !custom.headerEnabled && !custom.footerEnabled && state.firstPage !== 'plain') state.firstPage = 'empty';
   }
   state.maketitle = /\\maketitle\b/.test(source);
   state.scope = style === 'lineaeSection' || /\\fancypagestyle\s*\{lineaeSection\}/.test(source) ? 'section' : 'document';
-  state.rules.headWidth = /\\renewcommand\s*\{?\\headrulewidth\}?\s*\{([^}]*)\}/.exec(source)?.[1]?.trim()
-    || /\\headrulewidth\s*=\s*([^;\n]+)/.exec(source)?.[1]?.trim()
-    || state.rules.headWidth;
-  state.rules.footWidth = /\\renewcommand\s*\{?\\footrulewidth\}?\s*\{([^}]*)\}/.exec(source)?.[1]?.trim()
-    || /\\footrulewidth\s*=\s*([^;\n]+)/.exec(source)?.[1]?.trim()
-    || state.rules.footWidth;
   const headHex = /\\headrule[^%\n]*\\color(?:\[HTML\])?\{#?([\da-f]{6})\}/i.exec(source)?.[1];
   const footHex = /\\footrule[^%\n]*\\color(?:\[HTML\])?\{#?([\da-f]{6})\}/i.exec(source)?.[1];
   if (headHex) state.rules.headColor = '#' + headHex.toLowerCase();
   if (footHex) state.rules.footColor = '#' + footHex.toLowerCase();
 
-  if (state.style === 'fancy') {
-    if (!assignCommands(source, state)) assignSlot(state.footer, 'center', 'both', PAGE_TOKEN);
-    state.headerEnabled = hasContent(state.header) || Number.parseFloat(state.rules.headWidth) > 0;
-    state.footerEnabled = hasContent(state.footer) || Number.parseFloat(state.rules.footWidth) > 0;
+  function readFancy(target) {
+    assignSlot(target.footer, 'center', 'both', PAGE_TOKEN);
+    assignCommands(source, target);
+    target.headerEnabled = hasContent(target.header) || Number.parseFloat(target.rules.headWidth) > 0;
+    target.footerEnabled = hasContent(target.footer) || Number.parseFloat(target.rules.footWidth) > 0;
+  }
+  // A single page may request fancy even when another style runs elsewhere.
+  if (state.style !== 'fancy' && !state.namedStyles.fancy && hasPackage(source,'fancyhdr')) {
+    const fancy = {...emptyState(), style:'fancy', rules:{...state.rules}};
+    readFancy(fancy);
+    state.namedStyles.fancy = fancy;
+  }
+  const active = Object.hasOwn(state.namedStyles,style) && state.namedStyles[style];
+  if (active) {
+    for (const key of ['style','oddEven','header','footer','headerEnabled','footerEnabled','rules']) state[key] = active[key];
+  } else if (state.style === 'fancy') {
+    readFancy(state);
   } else if (state.style === 'plain') {
     assignSlot(state.footer, 'center', 'both', PAGE_TOKEN);
     state.footerEnabled = true;
@@ -405,7 +451,11 @@ export function readPageFurniture(preamble = '', body = '', engine) {
   const serialized = /^% lineae:furniture:state (.+)$/m.exec(String(preamble).match(managedBlock)?.[0] ?? '')?.[1];
   if (serialized) {
     try {
-      const {enabled, drafts} = JSON.parse(serialized);
+      const {enabled, drafts, scope, oddEven} = JSON.parse(serialized);
+      if (state.style === 'plain' || state.style === 'empty') {
+        if (scope === 'section') state.scope = 'section';
+        if (oddEven === true) state.oddEven = true;
+      }
       for (const [region, prefix] of [['header','head'],['footer','foot']]) {
         if (typeof enabled?.[region] === 'boolean') state[region+'Enabled'] = enabled[region];
         const draft = drafts?.[region];
@@ -414,6 +464,8 @@ export function readPageFurniture(preamble = '', body = '', engine) {
           const value = draft.slots?.[slot]?.[parity];
           if (typeof value === 'string') state[region][slot][parity] = value;
         }
+        if (!state[region+'Enabled'] && (state.style === 'plain' || state.style === 'empty') &&
+          SLOTS.some(slot => state[region][slot].odd !== state[region][slot].even)) state.oddEven = true;
         if (typeof draft.width === 'string') state.rules[prefix+'Width'] = draft.width;
         if (typeof draft.color === 'string') state.rules[prefix+'Color'] = draft.color;
       }
@@ -436,6 +488,8 @@ function ruleCommand(region, width, color) {
 
 function latexField(value) {
   return String(value ?? '')
+    .replace(/@@lineae-date:[^@]*@@|\\[\s\S]|\$(?:\\.|[^$\\])*\$|[%&#_$]/g,
+      token=>token.length===1?'\\'+token:token)
     .replaceAll(PAGE_TOKEN, '\\thepage')
     .replaceAll(LASTPAGE_TOKEN, '\\pageref{LastPage}')
     .replaceAll(LEFTMARK_TOKEN, '\\leftmark')
@@ -444,7 +498,11 @@ function latexField(value) {
     .replace(/@@lineae-date:[^@]*@@/g, token => decodeDateTimeToken(token) ?? token);
 }
 
-function titlepsField(value){return latexField(String(value??'').replaceAll(PAGE_TOKEN,'\\usepage'));}
+function titlepsField(value){
+  return latexField(String(value??'').replaceAll(PAGE_TOKEN,'\\usepage')
+    .replace(/@@lineae-titleps-(chapter|section|subsection)(-number)?@@/g,
+      (_,level,number)=>'\\'+(number?'the'+level:level+'title')));
+}
 
 function titlepsCommand(region,state){
   const slots=state[region];
@@ -510,6 +568,16 @@ function hasPackage(preamble, packageName) {
   return packageDeclarations(preamble).some(record=>record.name===packageName&&!record.opaque);
 }
 
+function insertFurniture(text,lines){
+  const begin=documentOpening(text);
+  // Keep indentation with the original opening line.
+  const line=begin<0?text.length:Math.max(text.lastIndexOf('\r',begin-1),text.lastIndexOf('\n',begin-1))+1;
+  const at=begin<0?text.length:/^[ \t]*$/.test(text.slice(line,begin))?line:begin;
+  const eol=eolAt(text,at);
+  const block=[START,...lines,END,''].join(eol);
+  return text.slice(0,at)+(at&&!/[\r\n]/.test(text[at-1])?eol:'')+block+text.slice(at);
+}
+
 export function writePageFurniture(preamble = '', state = {}, engine) {
   const current = state;
   const normalized = {
@@ -527,12 +595,8 @@ export function writePageFurniture(preamble = '', state = {}, engine) {
   const {headerEnabled, footerEnabled} = normalized;
   const defaultFooter = footerEnabled && centeredPage(normalized.footer) && normalized.rules.footWidth === '0pt';
   const style = !headerEnabled && defaultFooter ? 'plain' : !headerEnabled && !footerEnabled ? 'empty' : 'fancy';
-  if(engine==='xelatex'&&normalized.style==='titleps'&&(hasPackage(text,'titleps')||hasPackage(text,'titlesec'))){
+  if((engine==='xelatex'||engine==='lualatex')&&normalized.style==='titleps'&&(hasPackage(text,'titleps')||hasPackage(text,'titlesec'))){
     text=ensureTwoside(text,normalized.oddEven);
-    const eol=/\r\n/.test(text)?'\r\n':'\n';
-    for(const block of namedStyleBlocks(text)){
-      if(block.name==='lineaeTitleps')text=text.slice(0,block.start)+text.slice(block.end);
-    }
     const body=[];
     if(headerEnabled){
       body.push(titlepsCommand('header',normalized));
@@ -542,12 +606,13 @@ export function writePageFurniture(preamble = '', state = {}, engine) {
       body.push(titlepsCommand('footer',normalized));
       if(normalized.rules.footWidth!=='0pt')body.push('\\footrule');
     }
-    const declaration=body.length
-      ?'\\newpagestyle{lineaeTitleps}{'+eol+body.map(line=>'  '+line).join(eol)+eol+'}'+eol+'\\pagestyle{lineaeTitleps}'+eol
-      :'\\pagestyle{empty}'+eol;
-    if(/^\\begin\{document\}/m.test(text))
-      return text.replace(/^\\begin\{document\}/m,declaration+'\\begin{document}');
-    return text+eol+declaration;
+    // A document may already own the name (including earlier, unmarked
+    // editor output). Never delete that definition or declare it twice.
+    let name='lineaeTitleps';
+    for(let n=1;text.includes('{'+name+'}');n++)name='lineaeTitleps'+n;
+    return insertFurniture(text,body.length
+      ? ['\\newpagestyle{'+name+'}{',...body.map(line=>'  '+line),'}','\\pagestyle{'+name+'}']
+      : ['\\pagestyle{empty}']);
   }
   const lines = [];
   if (style === 'fancy') {
@@ -583,15 +648,19 @@ export function writePageFurniture(preamble = '', state = {}, engine) {
       drafts[region] = {slots: normalized[region], width, color};
     }
   }
-  if (style === 'fancy' || Object.keys(drafts).length) {
-    lines.push('% lineae:furniture:state ' + JSON.stringify({enabled: {header: headerEnabled, footer: footerEnabled}, drafts}));
+  // Plain/empty have no selectors to remember a deactivated named style.
+  // Keep old comments byte-stable when distinct draft slots imply parity.
+  const saved = {enabled: {header: headerEnabled, footer: footerEnabled}, drafts};
+  if (style !== 'fancy') {
+    if (normalized.scope === 'section') saved.scope = 'section';
+    if (normalized.oddEven && !Object.values(drafts).some(draft =>
+      SLOTS.some(slot => draft.slots[slot].odd !== draft.slots[slot].even))) saved.oddEven = true;
+  }
+  if (style === 'fancy' || Object.keys(drafts).length || saved.scope || saved.oddEven) {
+    lines.push('% lineae:furniture:state ' + JSON.stringify(saved));
   }
   if (!lines.length) return text;
-  const eol = /\r\n/.test(text) ? '\r\n' : '\n';
-  const block = [START, ...lines, END, ''].join(eol);
-  const begin = documentOpening(text);
-  const before = begin < 0 ? text : text.slice(0, begin);
-  return before + (before && !before.endsWith('\n') ? eol : '') + block + (begin < 0 ? '' : text.slice(begin));
+  return insertFurniture(text,lines);
 }
 
 export function pageFurnitureText(value, pageNumber, marks = {}) {

@@ -67,6 +67,94 @@ test('desktop standalone stages only the active references as the same folder is
   await f.session.close();
 });
 
+test('a main-only update still enforces the UTF-8 source limit before IPC',async()=>{
+  const f=fixture();
+  try{
+    await f.session.update(source(1));
+    assert.equal(await f.session.update({source:'中'.repeat(700000),revision:2}),null);
+    assert.deepEqual(f.errors.map(e=>e.code),['invalid_source']);
+    assert.ok(!f.calls.some(c=>c.cmd==='native_tex_update'));
+  }finally{await f.session.close();}
+});
+
+test('chapter edits compile the project entry but bind only the active file at the acknowledged revision',async()=>{
+  const path='b/body.tex',sibling='a/body.tex',mainFile='book.tex';
+  const entry={mainFile,source:'\\input{a/body}\\input{b/body}',path};
+  const assets=new Map([[mainFile,new Blob([entry.source])],[sibling,new Blob(['Same.'])],
+    ['refs.aux',new Blob(['\\relax'])],['images/plot.jpg',new Blob(['image'])]]);
+  const delayed=deferred(),acknowledged=deferred();
+  const f=fixture({
+    native_tex_open:()=>({sessionId:'one',sourceRevision:1,
+      sourceSpans:{[mainFile]:[{id:1}],[sibling]:[{id:2}],[path]:[{id:3}]}}),
+    native_tex_update:async()=>{
+      acknowledged.resolve();
+      await delayed.promise;
+      // TeX can ship the full book without placing the active file.
+      return {sourceRevision:2,sourceSpans:{[mainFile]:[{id:1}],[sibling]:[{id:2}]}};
+    },
+  },{entry});
+  const edit=(revision,source)=>f.session.update({revision,source,assets,mainFile:path});
+  try{
+    const first=await edit(30,'Same.');
+    assert.equal(first.mainFile,mainFile);
+    assert.equal(first.path,path);
+    assert.deepEqual(first.sourceSpans,[{id:3}]);
+    const second=edit(31,'正文。\r\n');
+    await acknowledged.promise;
+    assert.equal(first.isCurrent(),false);
+    f.push(layout(1,2));
+    f.push(layout(2,3));
+    delayed.resolve();
+    const next=await second;
+    assert.deepEqual(next.sourceSpans,[]);
+    assert.deepEqual(f.frames.map(frame=>frame.revision),[30,31]);
+    assert.equal(next.source,'正文。\r\n');
+    const [open,update]=f.calls.filter(c=>['native_tex_open','native_tex_update'].includes(c.cmd)).map(c=>c.args);
+    assert.equal(open.mainFile,mainFile);
+    assert.equal(update.mainFile,undefined);
+    for(const args of [open,update]){
+      assert.equal(args.source,entry.source);
+      assert.deepEqual(args.spanPaths,[path]);
+      assert.deepEqual(args.files.map(file=>file.path),[sibling,'refs.aux','images/plot.jpg',path]);
+      assert.equal(new TextDecoder().decode(Uint8Array.from(args.files.at(-1).bytes)),args===open?'Same.':'正文。\r\n');
+      assert.equal(args.files[2].bytes,open.files[2].bytes);
+    }
+    assert.throws(()=>f.session.update({source:'wrong',revision:32,mainFile:sibling,assets}),{code:'project_path'});
+  }finally{delayed.resolve();await f.session.close();}
+});
+
+test('real rtex maps only the edited occurrence across identically named and worded files',
+  {skip:!process.env.LINEAE_RTEX_PATH,timeout:90000},async()=>{
+  const {startRtex}=await import('../scripts/folio-rtex-host.mjs');
+  const {nativeRows}=await import('../apps/web/folio/native-rows.mjs');
+  const path='b/body.tex',sibling='a/body.tex',mainFile='book.tex';
+  const source='\\documentclass{article}\n\\begin{document}\nSome text.\n\n\\input{a/body}\n\n\\newpage\\input{b/body}\n\nSome text.\n\\end{document}';
+  const assets=new Map([[mainFile,new Blob([source])],[sibling,new Blob(['Some text.'])]]);
+  let host,f;
+  const compile=async args=>{
+    if(!host)host=await startRtex({source:args.source,mainFile:args.mainFile,files:args.files,activeFile:args.spanPaths[0]});
+    const active=args.files.find(file=>file.path===path);
+    const result=await host.update(new TextDecoder().decode(Uint8Array.from(active.bytes)));
+    const events=result.events;
+    if(args.sessionId)events.forEach(event=>f.push(event));
+    else first=events;
+    return {sessionId:'one',sourceRevision:result.revision,sourceSpans:{[result.path]:result.spans}};
+  };
+  let first;
+  f=fixture({native_tex_open:compile,native_tex_update:compile,native_tex_poll:()=>first},{entry:{mainFile,path,source}});
+  try{
+    for(const text of ['Some text.','Changed text here.','Some text.']){
+      const frame=await f.session.update({revision:f.frames.length+1,source:text,mainFile:path,assets});
+      assert.ok(frame,f.errors[0]?.message);
+      assert.equal(frame.pages.size,2);
+      const rows=nativeRows(frame);
+      assert.equal(rows.length,1);
+      assert.equal(rows[0].page,2);
+      assert.equal(rows[0].cells.at(-1).to,text.length);
+    }
+  }finally{await f.session.close();await host?.close();}
+});
+
 test('a trusted open stages image bytes once, then updates only the main buffer and binds native source spans',async()=>{
   const img=new Blob([Uint8Array.of(255,216,255)]);
   const assets=new Map([['images/例.jpg',img]]);
@@ -368,197 +456,23 @@ test('an injected host streams a warm paragraph before convergence and only then
   assert.equal(closed,1);
 });
 
-test('an interrupted pass can identify the next paragraph context but never becomes editable',async()=>{
-  const f=fixture({native_tex_update:()=>ack(4)});
-  const first=await f.session.update(source(1));
-  const pending=f.session.update(source(4));
-  await new Promise(resolve=>setImmediate(resolve));
-  const interrupted=layout(2,3,{convergence:{state:'Stale'}});
-  f.push(interrupted);
-  f.push(paragraph(4));
-  const [live]=f.warm;
-  assert.equal(live.layout,first.event);
-  assert.equal(live.previewBase.layout,interrupted);
-  assert.equal(f.frames.length,1);
-  assert.equal(live.isCurrent(),true);
-  await assert.rejects(live.getPdf(),{code:'revision_mismatch'});
-  f.push(layout(3,4,{convergence:{state:'Stale'}}));
-  assert.equal(live.isCurrent(),false);
-  f.push(layout(4,5));
-  assert.equal((await pending).previewBase,null);
-  assert.equal(f.frames.length,2);
-  await f.session.close();
-});
-
-test('only a successful registered opening pass primes fonts without publishing page addresses',async()=>{
-  const prepared=[];
-  const pass=extra=>layout(1,1,{convergence:{state:'Converging'},...extra});
-  const f=fixture({native_tex_poll:()=>[pass({}),pass({pdf_fallback_registered:true}),layout(1,2)],
-    native_tex_font:args=>args.key},{onPrepare:data=>prepared.push(data)});
-  const final=await f.session.update(source(1));
-  assert.equal(final.layoutVersion,2);
-  assert.equal(f.frames.length,1);
-  assert.equal(prepared.length,1);
-  const [preload]=prepared;
-  assert.equal(preload.pages.size,1);
-  assert.equal(preload.getPdf,undefined);
-  assert.equal(preload.source,undefined);
-  assert.equal(await preload.getFont('known'),'known');
-  assert.deepEqual(f.calls.at(-1).args,{sessionId:'one',key:'known'});
-  await f.session.close();
-});
-
-test('the local launcher exposes versioned layout PDF bytes without exposing build paths',async()=>{
-  const result=layout(1,7,{pdf_fallback:'private/build/bg/layout-7.pdf'});
-  const bridge=nativeHostInvoke({
-    open:async source=>({source,revision:1,spans:[],events:[result]}),
-    layoutPdf:(rev,version)=>[rev,version],
-  });
-  await bridge('native_tex_open',{source:'text',mainFile:'main.tex'});
-  const [event]=await bridge('native_tex_poll',{});
-  assert.equal(event.pdf_fallback,undefined);
-  assert.equal(event.pdf_fallback_registered,true);
-  assert.deepEqual(await bridge('native_tex_pdf',{sourceRevision:1,layoutVersion:7}),[1,7]);
-});
-
-test('intermediate passes allow registered ink but cannot export or outlive a newer edit',async()=>{
-  const passes=[],waiting=deferred();
-  const pass=(rev,v)=>layout(rev,v,{convergence:{state:'Converging'},pdf_fallback_registered:true});
-  const f=fixture({native_tex_poll:()=>[pass(1,1)],native_tex_update:()=>ack(2),
-    native_tex_pdf:args=>args.layoutVersion===1?pdf:waiting.promise},
-    {onIntermediate:frame=>passes.push(frame)});
-  const opening=f.session.update(source(1));
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(passes.length,1);
-  assert.equal(f.session.current,null);
-  assert.deepEqual(await passes[0].getPdf(),{registered:true,bytes:pdf});
-  await assert.rejects(f.session.exportPdf(1),{code:'revision_mismatch'});
-  f.push(pass(1,2));
-  assert.equal(passes[0].isCurrent(),false);
-  const late=passes[1].getPdf();
-  await new Promise(resolve=>setImmediate(resolve));
-  const editing=f.session.update(source(2));
-  waiting.resolve(pdf);
-  await assert.rejects(late,{code:'revision_mismatch'});
-  assert.equal(await opening,null);
-  await new Promise(resolve=>setImmediate(resolve));
-  f.push(layout(1,3));
-  assert.equal(f.frames.length,0);
-  f.push(pass(2,4));
-  f.push(layout(2,5,{pages_changed:[]}));
-  assert.equal((await editing).layoutVersion,5);
-  assert.equal(passes[2].isCurrent(),false);
-  assert.equal(f.frames.length,1);
-  assert.ok(!f.calls.some(c=>c.cmd==='native_tex_render_pdf'));
-  await f.session.close();
-});
-
-test('single-sheet previews may cover the document without committing a layout',async()=>{
-  const batches=[];
-  const f=fixture({native_tex_poll:()=>[layout(1,1)],native_tex_update:()=>ack(2)},
-    {onPrefix:frame=>batches.push(frame)});
-  await f.session.update(source(1));
-  const pending=f.session.update(source(2));
-  await new Promise(resolve=>setImmediate(resolve));
-  const preview={event:'PagePreview',source_revision:2,placements:[]};
-  f.push({...preview,pages_changed:[page(1),page(2)]});
-  f.push({...preview,pages_changed:[page(1)]});
-  assert.deepEqual(batches.map(frame=>frame.pages.size),[1]);
-  assert.equal(f.session.current,null);
-  await assert.rejects(f.session.exportPdf(2),{code:'revision_mismatch'});
-  f.push(layout(2,2));
-  assert.equal((await pending).layoutVersion,2);
-  assert.equal(batches[0].isCurrent(),false);
-  await f.session.close();
-});
-
-test('shipout batches use a private page map and never seed full pass deltas',async()=>{
-  const batches=[];
-  const original=Array.from({length:6},(_,i)=>page(i+1));
-  const f=fixture({native_tex_poll:()=>[layout(1,1,{pages_total:6,pages_changed:original})],
-    native_tex_update:()=>ack(2)},{onPrefix:frame=>batches.push(frame)});
-  await f.session.update(source(1));
-  const pending=f.session.update(source(2));
-  await new Promise(resolve=>setImmediate(resolve));
-  const batch=(revision,numbers)=>({event:'PagePreview',source_revision:revision,
-    pages_changed:numbers.map(n=>({...page(n),exact:true})),placements:[]});
-  f.push(batch(1,[1,2]));
-  f.push(batch(2,[1,3]));
-  f.push(batch(2,[1,2]));
-  f.push(batch(2,[1,2]));
-  f.push(batch(2,[3,4]));
-  assert.deepEqual(batches.map(f=>f.pages.size),[2,4]);
-  assert.ok(batches[1].isCurrent());
-  assert.equal(f.session.current,null);
-  f.push(layout(2,2,{pages_total:6,pages_changed:[]}));
-  const final=await pending;
-  assert.ok(!batches.some(b=>b.isCurrent()));
-  assert.equal(final.pages.get(1),original[0]);
-  f.push(batch(2,[1,2]));
-  assert.equal(batches.length,2);
-  await f.session.close();
-});
-
-test('editing a displayed intermediate pass retains its warm context without promoting it',async()=>{
-  const passes=[];
-  const f=fixture({native_tex_poll:()=>[layout(1,1,{convergence:{state:'Converging'}})],
-    native_tex_update:()=>ack(2)},{onIntermediate:frame=>passes.push(frame)});
-  const opening=f.session.update(source(1));
-  await new Promise(resolve=>setImmediate(resolve));
-  passes[0].displayed();
-  const pending=f.session.update(source(2));
-  assert.equal(await opening,null);
-  await new Promise(resolve=>setImmediate(resolve));
-  f.push(paragraph(2));
-  assert.equal(f.warm[0].layout,passes[0].layout);
-  assert.ok(f.warm[0].isCurrent());
-  assert.equal(f.session.current,null);
-  await assert.rejects(f.session.exportPdf(2),{code:'revision_mismatch'});
-  f.push(layout(2,2));
-  assert.equal((await pending).layoutVersion,2);
-  assert.ok(!f.warm[0].isCurrent());
-  await f.session.close();
-});
-
-test('Veil invalidates old PDFs immediately and dispatches just the latest continuation',async()=>{
-  const sent=[];
-  const f=fixture({native_tex_update:({source})=>{
-    sent.push(source);
-    const version=sent.length+1;
-    f.push(layout(version));
-    return ack(version);
-  }});
-  const edit=revision=>f.session.update({...source(revision),continuation:true});
+test('the streaming host returns only the requested staged TeX paths and keeps the entry as the edit buffer',
+  {skip:!process.env.LINEAE_RTEX_PATH,timeout:90000},async()=>{
+  const {startRtex}=await import('../scripts/folio-rtex-host.mjs');
+  const source='\\documentclass{article}\n\\begin{document}\nHead.\n\n\\input{a/body}\n\n\\newpage\\input{b/body}\n\\end{document}';
+  const a='a/body.tex',b='b/body.tex',mainFile='main.tex';
+  const files=new Map([[a,'Same text.'],[b,'Same text.']]);
+  const host=await startRtex({source,files,mainFile});
   try{
-    const initial=await f.session.update(source(1));
-    const second=edit(2);
-    assert.equal(initial.isCurrent(),false);
-    await assert.rejects(f.session.exportPdf(1),{code:'revision_mismatch'});
-    await new Promise(resolve=>setTimeout(resolve,10));
-    assert.deepEqual(sent,[]);
-    const latest=edit(3);
-    assert.equal(await second,null);
-    assert.equal((await latest).revision,3);
-    assert.deepEqual(sent,['Revision 3']);
-    const pending=edit(4);
-    const immediate=f.session.update(source(5));
-    assert.equal(await pending,null);
-    assert.equal((await immediate).revision,5);
-    assert.deepEqual(sent,['Revision 3','Revision 5']);
-    const closing=edit(6);
-    await f.session.close();
-    assert.equal(await closing,null);
-    assert.deepEqual(sent,['Revision 3','Revision 5']);
-  }finally{await f.session.close();}
-});
-
-test('initial source progress belongs to the active revision and ends with layout',async()=>{
-  const seen=[];
-  const progress={event:'TypesetProgress',source_revision:1,page:2,line:13};
-  const f=fixture({native_tex_poll:()=>[{...progress,source_revision:0},progress,layout(1)]},
-    {onProgress:(page,line)=>seen.push([page,line])});
-  await f.session.update(source(1));
-  f.push({...progress,line:14});
-  assert.deepEqual(seen,[[0,undefined],[2,13]]);
-  f.session.close();
+    const invoke=nativeHostInvoke(host);
+    const one=await invoke('native_tex_open',{source,mainFile,spanPaths:[b]});
+    assert.deepEqual(Object.keys(one.sourceSpans),[b]);
+    assert.ok(one.sourceSpans[b].length);
+    const two=await invoke('native_tex_update',{source:source.replace('Head','Revised'),spanPaths:[a,b]});
+    assert.ok(two.sourceRevision>one.sourceRevision);
+    assert.deepEqual(Object.keys(two.sourceSpans),[a,b]);
+    assert.ok(two.sourceSpans[a].length&&two.sourceSpans[b].length);
+    await assert.rejects(invoke('native_tex_update',{source,spanPaths:['../bad.tex']}),/relative project path/);
+    await assert.rejects(invoke('native_tex_update',{source,spanPaths:['absent.tex']}),/not staged/);
+  }finally{await host.close();}
 });

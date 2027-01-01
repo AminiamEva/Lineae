@@ -5,6 +5,11 @@ import {dependencyCommands} from './dependency-commands.mjs';
 const relative = value => value.startsWith('./') ? value.slice(2) : value;
 const hasSuffix = value => /\.[^/]+$/.test(value);
 const isTexInput = command => command === 'input' || command === 'include';
+export function primaryReferenceName(value,command) {
+  if (isTexInput(command) && !value.endsWith('.tex')) return value+'.tex';
+  if (command==='bibliography' && !value.endsWith('.bib')) return value+'.bib';
+  return value;
+}
 // Normalized project-relative path for a literal reference. With ownerPath the
 // reference resolves against the owning file's directory; without it, the
 // project root. Returns null for absolute paths and .. escapes above the root.
@@ -12,11 +17,8 @@ export function referenceFilePath(ownerPath, value, command) {
   let path = relative(value);
   if (!path || /[\\:\u0000-\u001f{}#%<>]/.test(path) || path.startsWith('/')) return null;
   if (command === 'externaldocument' || command === 'zexternaldocument') path += '.aux';
-  else if (isTexInput(command) && !path.endsWith('.tex')) path += '.tex';
-  else if (!hasSuffix(path)) {
-    if (command === 'subfile' || command === 'subfiles') path += '.tex';
-    if (command === 'bibliography') path += '.bib';
-  }
+  else if ((command === 'subfile' || command === 'subfiles') && !hasSuffix(path)) path += '.tex';
+  else path=primaryReferenceName(path,command);
   if (ownerPath) {
     const dir = ownerPath.includes('/') ? ownerPath.slice(0, ownerPath.lastIndexOf('/') + 1) : '';
     path = dir + path;
@@ -40,23 +42,23 @@ export function referenceFilePaths(ownerPath,value,command) {
 }
 
 export function dependencyMatchesPath(command,value,path) {
-  if (isTexInput(command)) return referenceFilePaths(null,value,command).includes(path);
+  if (isTexInput(command) || command==='subfile' || command==='bibliography') return referenceFilePaths(null,value,command).includes(path);
   const candidate = relative(value);
-  if (!hasSuffix(candidate)) {
-    if (command === 'bibliography') return candidate + '.bib' === path;
-    if (command === 'includegraphics') return path.replace(/\.[^/.]+$/,'') === candidate;
-  }
+  if (command === 'includegraphics' && !hasSuffix(candidate)) return path.replace(/\.[^/.]+$/,'') === candidate;
   return candidate === path;
 }
 export function dependencySpelling(command,value,path) {
   let spelling = path;
-  if (isTexInput(command) && !value.endsWith('.tex') && path.endsWith('.tex')) spelling = path.slice(0,-4);
-  else if (!hasSuffix(relative(value))) {
-    if (command === 'bibliography' && path.endsWith('.bib')) spelling = path.slice(0,-4);
-    if (command === 'includegraphics') spelling = path.replace(/\.[^/.]+$/,'');
-  }
+  if ((isTexInput(command)||command==='subfile') && !value.endsWith('.tex') && path.endsWith('.tex')) spelling = path.slice(0,-4);
+  else if (command==='bibliography' && !value.endsWith('.bib') && path.endsWith('.bib')) spelling=path.slice(0,-4);
+  else if (command==='includegraphics' && !hasSuffix(relative(value))) spelling=path.replace(/\.[^/.]+$/,'');
   return (value.startsWith('./') ? './' : '') + spelling;
 }
+// A macro or grouping token following the prefix makes the filename dynamic.
+export function bareInputPath(source,at) {
+  return /^[^\s\\{}%#~"]+(?=\s|%|$)/.exec(source.slice(at))?.[0];
+}
+
 export function dependencyRanges(command,value,offset,start) {
   const pieces = command === 'bibliography' ? Array.from(value.matchAll(/[^,]+/g)) : [{0:value,index:0}];
   return pieces.flatMap(piece => {
@@ -75,8 +77,8 @@ export function packageReferenceIssue(path) {
   return null;
 }
 
-export function* packageReferences(tex,onlyStatic=false) {
-  if (!/\\(?:usepackage|RequirePackage)\b/.test(tex)) return;
+export function* packageReferences(tex,onlyStatic=false,includeClasses=false) {
+  if (!/\\(?:usepackage|RequirePackage|documentclass|LoadClass|LoadClassWithOptions)\b/.test(tex)) return;
   const source=maskOpaqueSource(tex);
   const commands=onlyStatic?staticCommands(source):sourceStructure(source);
   const trivia=/(?:\s+|%[^\r\n]*)*/y;
@@ -87,7 +89,10 @@ export function* packageReferences(tex,onlyStatic=false) {
   }
   for (const token of commands) {
     if (!onlyStatic && token.value==='\\begin{document}') break;
-    if (token.kind!=='command'||!/^\\(?:usepackage|RequirePackage)$/.test(token.value)) continue;
+    if (token.kind!=='command') continue;
+    if (token.value==='\\endinput' && token.topLevel) break;
+    const isClass=includeClasses && /^\\(?:documentclass|LoadClass|LoadClassWithOptions)$/.test(token.value);
+    if (!isClass && !/^\\(?:usepackage|RequirePackage)$/.test(token.value)) continue;
     let start=argumentAfter(token.end);
     if (source[start]==='[') {
       const end=groupEnd(source,start);
@@ -101,17 +106,17 @@ export function* packageReferences(tex,onlyStatic=false) {
       const path=match[0].trim();
       if (!path) continue;
       const from=start+1+match.index+match[0].search(/\S/);
-      yield {path,from,to:from+path.length};
+      yield {path,from,to:from+path.length,...(isClass&&{isClass})};
     }
   }
 }
 
 export function attachedPackagePaths(tex,ownerPath,assets) {
   const paths=new Set();
-  for (const {path} of packageReferences(tex,true)) {
+  for (const {path,isClass} of packageReferences(tex,true,true)) {
     if (packageReferenceIssue(path)) continue;
     // The kernel appends the package extension even when the name has a dot.
-    const file=path.replace(/\s+/g,'')+'.sty';
+    const file=path.replace(/\s+/g,'')+(isClass?'.cls':'.sty');
     const local=referenceFilePath(ownerPath,file);
     if (!local) continue;
     const root=referenceFilePath(null,file);
@@ -139,6 +144,9 @@ const LUATEX_DRIVER_TYPES = new Set(['pdf','png','jpg','mps','jbig2']);
 const XETEX_RASTER_EXTENSIONS = new Set(['.png','.jpg','.jpeg','.bmp','.jp2','.jpf']);
 const XETEX_RASTER_MIME = new Set(['image/png','image/jpeg','image/jpg','image/pjpeg','image/bmp','image/x-ms-bmp']);
 export const BROWSER_IMAGE_EXTENSIONS = Object.freeze(['.png','.jpg','.jpeg','.webp','.gif','.avif']);
+// Metadata has no active driver. Keep ambiguous bases unresolved instead of
+// choosing by directory enumeration order or silently picking an engine.
+export const graphicSuffixes = new Set([...XETEX_DEFAULT_EXTENSIONS,...LUATEX_DEFAULT_EXTENSIONS,...BROWSER_IMAGE_EXTENSIONS,'.svg']);
 const BROWSER_IMAGE_MIME = new Set(['image/png','image/jpeg','image/jpg','image/pjpeg',
   'image/webp','image/gif','image/avif']);
 
@@ -237,7 +245,7 @@ function literalRulePart(value) {
   return !/[\\#{}~]/.test(value);
 }
 
-function projectGraphicsDirectory(entry,ownerPath) {
+export function projectGraphicsDirectory(entry,ownerPath) {
   if(!entry||/^[\\/]|^[A-Za-z]:/.test(entry))return null;
   const dir=ownerPath?.includes('/')?ownerPath.slice(0,ownerPath.lastIndexOf('/')+1):'';
   const parts=[];
@@ -254,7 +262,7 @@ function projectGraphicsDirectory(entry,ownerPath) {
 // entries are ordered and resolved relative to the referencing file, matching
 // TeX's current-directory-first search. A non-literal declaration is reported
 // instead of being replaced by a guess.
-export function graphicsReferenceConfiguration(preamble='',{engine='xelatex',ownerPath=null}={}) {
+export function graphicsReferenceConfiguration(preamble='',{engine='xelatex',ownerPath=null,fragment=''}={}) {
   const text=String(preamble??'');
   const packages=declaredPackages(text);
   const graphics=graphicsConfiguration(text,{engine});
@@ -271,7 +279,9 @@ export function graphicsReferenceConfiguration(preamble='',{engine='xelatex',own
   let extensions=[...(lua?LUATEX_DEFAULT_EXTENSIONS:XETEX_DEFAULT_EXTENSIONS)],extensionsDynamic=false;
   const rules=lua?luatexDefaultRules():xetexDefaultRules();
   let rulesDynamic=false;
-  for(const declaration of graphicsDeclarationGroups(text,{engine})){
+  const declarations=graphicsDeclarationGroups(text);
+  if(fragment)declarations.push(...graphicsDeclarationGroups(fragment));
+  for(const declaration of declarations){
     if(declaration.name==='graphicspath'){
       const parsed=parseGraphicsPathArgument(declaration.groups[0]);
       graphicspathDynamic=parsed.dynamic;

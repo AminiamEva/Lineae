@@ -1,3 +1,5 @@
+import {bracedGroup,unwrapParagraphWrappers} from './paragraph-wrappers.mjs';
+export {unwrapParagraphWrappers};
 import {printEnd} from './package-print.mjs';
 import {bibliographyParts} from './inline-bibliography.mjs';
 import {literalGeometryScope} from './geometry.mjs';
@@ -15,11 +17,11 @@ import {
   listStyleForLabel, listLabel, bulletLabel, bulletMarker, parseEnumitemOptions,
   enumitemModel, parseEnumitemDeclarations, enumitemHierarchy, enumitemShortLabel,
   parseEnumerateTemplate, listConfiguration, mathBulletMarker, pifontSymbolCode,
-  parseListLengthDeclarations,
+  parseListCounter, parseListLengthDeclarations,
 } from './list-numbering.mjs';
 import {groupEnd,skipTrivia,sourceStructure,staticCommands,algorithmEnd,BLOCK_3E_BLOCK_ENVIRONMENTS,BLOCK_3E_ENVIRONMENT_INFO,BLOCK_3E_UNRESOLVED_ENVIRONMENTS,literalEnvironmentOpening,literalEnvironmentClose} from './source-structure.mjs';
 import {mathSpan} from './math-delimiters.mjs';
-import {parseDocument} from './document.mjs';
+import {isMagazineFragment,parseDocument} from './document.mjs';
 import {headingAt} from './headings.mjs';
 import {parseTableFloat,floatTypeConfiguration} from './table-floats.mjs';
 import {captionCommandAt,labelCommandAt} from './caption-model.mjs';
@@ -52,6 +54,17 @@ export const paragraphIndentPrefix = /^\\(noindent|indent)(?![A-Za-z])[ \t]*(?:(
 
 let namedSizes = namedFontSizes('');
 export function setNamedFontSizes(sizes) { namedSizes = sizes; }
+
+// A preset rewrites the preamble on save. Use it only when all the
+// authored vertical boundaries match, including interior and double rules.
+function importedBorderMode({rows,trailing,partialRules,columnLayout}){
+  if(partialRules||!rows[0].rules.includes('\\hline')||!trailing.includes('\\hline'))return null;
+  if(trailing.length>1||rows.some(row=>row.rules.length>1))return null;
+  const edges=columnLayout.boundaries;
+  if(rows.every(row=>row.rules.includes('\\hline')))
+    return edges.every(edge=>edge.rules===1)?'grid':'horizontal';
+  return edges.every((edge,i)=>edge.rules===(i===0||i===edges.length-1?1:0))?'outer':'ends';
+}
 
 function importedTableCells(row,specs,layout) {
   return row.cells.map((cell,index) => {
@@ -1581,8 +1594,8 @@ function splitListOptions(raw, environment = 'enumerate', config = {}) {
       const marker = bulletMarker(option.value);
       if (marker != null) { result.label = option.value; result.marker = marker; continue; }
     } else if (option.key === 'start' && environment === 'enumerate' &&
-        /^[+-]?\d+$/.test(option.value ?? '')) {
-      result.start = Number(option.value);
+        parseListCounter(option.value).kind === 'literal') {
+      result.start = parseListCounter(option.value).value;
       continue;
     } else if (option.value === null && environment === 'enumerate' &&
         config.shortlabels && !BARE_ENUMITEM_KEYS.has(option.key)) {
@@ -2870,90 +2883,6 @@ export function listParagraphRanges(source,options={}) {
   return list?ranges.map(range=>({...range,container:list.type})):[];
 }
 
-function bracedGroup(text,start) {
-  if (text[start] !== '{') return null;
-  let depth = 0;
-  for (let index = start; index < text.length; index++) {
-    if (text[index] === '\\') { index++; continue; }
-    if (text[index] === '{') depth++;
-    else if (text[index] === '}') {
-      depth--;
-      if (!depth) return {inner:text.slice(start + 1,index),end:index + 1};
-    }
-  }
-  return null;
-}
-
-function unwrapParagraphBorder(text) {
-  if (!text.startsWith('{\\fbox{')) return null;
-  const fbox = bracedGroup(text,6);
-  if (!fbox || fbox.end !== text.length - 1) return null;
-  const prefix = '\\parbox{\\linewidth}{';
-  if (!fbox.inner.startsWith(prefix)) return null;
-  const body = bracedGroup(fbox.inner,prefix.length - 1);
-  if (!body || body.end !== fbox.inner.length) return null;
-  return {inner:body.inner,from:7+prefix.length,attrs:{border:true}};
-}
-
-function unwrapParagraphShading(text) {
-  if (!text.startsWith('{\\colorbox{')) return null;
-  const color = bracedGroup(text,10);
-  if (!color) return null;
-  const parbox = bracedGroup(text,color.end);
-  if (!parbox || parbox.end !== text.length - 1) return null;
-  const prefix = '\\parbox{\\linewidth}{';
-  if (!parbox.inner.startsWith(prefix)) return null;
-  const body = bracedGroup(parbox.inner,prefix.length - 1);
-  if (!body || body.end !== parbox.inner.length) return null;
-  return {inner:body.inner,from:color.end+1+prefix.length,attrs:{shading:color.inner.trim()}};
-}
-
-function unwrapParagraphSpacing(text) {
-  if (!text.startsWith('{\\vspace*{')) return null;
-  const before = bracedGroup(text,9);
-  if (!before) return null;
-  const marker = '\\par\\vspace*{';
-  const at = text.lastIndexOf(marker);
-  if (at < before.end) return null;
-  const after = bracedGroup(text,at + marker.length - 1);
-  if (!after || after.end !== text.length - 1) return null;
-  const normalize = value => value.trim() === '0pt' ? null : value.trim();
-  return {
-    inner:text.slice(before.end,at),
-    from:before.end,
-    attrs:{spaceBefore:normalize(before.inner),spaceAfter:normalize(after.inner)},
-  };
-}
-
-function unwrapParagraphLineSpacing(text) {
-  const match = /^\{\\linespread\{([0-9.]+)\}\\selectfont ([\s\S]*)\\par\}$/.exec(text);
-  if (!match) return null;
-  const value = Number(match[1]);
-  if (!Number.isFinite(value) || value <= 0) return null;
-  return {inner:match[2],from:'{\\linespread{}\\selectfont '.length+match[1].length,attrs:{lineSpacing:value}};
-}
-
-function unwrapParagraphAlignment(text) {
-  const match = /^\{\\(raggedright|raggedleft|centering|justifying) ([\s\S]*)\\par\}$/.exec(text);
-  if (!match) return null;
-  const align = {raggedright:'left',raggedleft:'right',centering:'center',justifying:'justify'}[match[1]];
-  return {inner:match[2],from:match[1].length+3,attrs:{align}};
-}
-
-export function unwrapParagraphWrappers(block) {
-  let text = block.trim();
-  let attrs = {};
-  let from=block.length-block.trimStart().length;
-  for (;;) {
-    const wrapper = unwrapParagraphBorder(text) ?? unwrapParagraphShading(text) ??
-      unwrapParagraphSpacing(text) ?? unwrapParagraphLineSpacing(text) ?? unwrapParagraphAlignment(text);
-    if (!wrapper) break;
-    attrs = {...attrs,...wrapper.attrs};
-    from+=wrapper.from+wrapper.inner.length-wrapper.inner.trimStart().length;
-    text = wrapper.inner.trim();
-  }
-  return {text,attrs,from};
-}
 export function multicolParts(source){
   const parsed=parseMulticolumn(source);
   return parsed ? {...parsed,bodyFrom:parsed.bodyFrom} : null;
@@ -3341,11 +3270,7 @@ export function importBlock(block, options={}) {
       if (tabular.rows.some(row => row.cells.some(cell => !tableCellContent(cell,options)))) return rawNode(block);
       const booktabs = tabular.rows.some(row => row.rules.some(rule => /toprule|midrule|bottomrule/.test(rule))) ||
         tabular.trailing.some(rule => /toprule|midrule|bottomrule/.test(rule));
-      const ends = tabular.rows[0].rules.includes('\\hline') && tabular.trailing.includes('\\hline');
-      const all = ends && tabular.rows.every(row=>row.rules.includes('\\hline'));
-      const vertical = tabular.columns.startsWith('|') && tabular.columns.endsWith('|');
-      const borderMode = tabular.partialRules ? null : all && vertical ? 'grid' : all ? 'horizontal'
-        : ends && vertical ? 'outer' : ends ? 'ends' : null;
+      const borderMode = importedBorderMode(tabular);
       return {
         type: 'table',
         attrs: {
@@ -3422,11 +3347,7 @@ export function importBlock(block, options={}) {
     if (table.rows.some(row => row.cells.some(cell => !tableCellContent(cell,options)))) return rawNode(block);
     const booktabs = table.rows.some(row => row.rules.some(rule => /toprule|midrule|bottomrule/.test(rule))) ||
       table.trailing.some(rule => /toprule|midrule|bottomrule/.test(rule));
-    const ends = table.rows[0].rules.includes('\\hline') && table.trailing.includes('\\hline');
-    const all = ends && table.rows.every(row=>row.rules.includes('\\hline'));
-    const vertical = table.columns.startsWith('|') && table.columns.endsWith('|');
-    const borderMode = table.partialRules ? null : all && vertical ? 'grid' : all ? 'horizontal'
-      : ends && vertical ? 'outer' : ends ? 'ends' : null;
+    const borderMode = importedBorderMode(table);
     return {
       type: 'table',
       attrs: { atomicTabular:true, columns: table.columns, booktabs, borderMode,
@@ -3831,7 +3752,9 @@ function segmentNodes(block,options,recordRange) {
     else if(structural)append(importBlock(value,options));
     else if(layout)append({type:'layoutCommand',attrs:{command:layout[0]}});
     else append(heading(title.name,title.star,title.short,title.title,title.label,title.labelSource,title.trivia) ?? rawNode(block.slice(token.index,title.end)),null,token.index);
-    cursor = end;
+    // A trailing comment after a heading belongs to the source, not to
+    // an extra page block (e.g. after the adjoining label was removed).
+    cursor = title && skipTrivia(block,end)===block.length ? block.length : end;
     // The line ending after a structural command belongs to the separator the
     // canonical serializer re-creates; leaving it on the remainder would
     // double it (and drift one byte) on full regeneration.
@@ -3843,6 +3766,7 @@ function segmentNodes(block,options,recordRange) {
 }
 
 export function importBlocks(block, options={}, recordRange) {
+  if (isMagazineFragment(block)) return [rawNode(block)];
   if((options.environmentDepth??0)>32)return [rawNode(block)];
   if(/^\s*\\newgeometry\b/.test(block)&&isUnicodeLatex(options.engine)){
     const scope=literalGeometryScope(block,options.environmentDefinitions);

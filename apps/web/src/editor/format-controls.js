@@ -2,8 +2,37 @@ import {t} from '../ui/i18n.mjs';
 import {openColorPalette} from '../ui/color-palette.js';
 import {FONT_FAMILIES,selectionTypography} from './selection-typography.js';
 
-export function installFormatControls(editor, parent, {isUnavailable = () => false,
+export function installFormatControls(editor, parent, {isUnavailable = () => false,isParked = () => false,
   applyStyle=patch=>editor.chain().focus().setMark('textStyle',patch).run()} = {}) {
+  let disposed = false;
+  const {synchronize,refreshDisabled}=createFormatControls(parent,{
+    read:()=>selectionTypography(editor),isUnavailable,isParked:()=>disposed||isParked(),applyStyle,
+  });
+  let frame;
+  function schedule() {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(synchronize);
+  }
+  refreshDisabled();
+  const onFocus = () => requestAnimationFrame(refreshDisabled);
+  document.addEventListener('focusin',onFocus,true);
+  document.addEventListener('focusout',onFocus,true);
+  editor.on('transaction',schedule);
+  const observer = new MutationObserver(schedule);
+  const page = editor.view.dom.closest('.document-page');
+  if (page) observer.observe(page,{attributes:true,attributeFilter:['style']});
+  editor.on('destroy',() => {
+    disposed = true;
+    observer.disconnect();
+    cancelAnimationFrame(frame);
+    document.removeEventListener('focusin',onFocus,true);
+    document.removeEventListener('focusout',onFocus,true);
+  });
+  synchronize();
+  return {synchronize,refreshDisabled};
+}
+
+export function createFormatControls(parent,{read,isUnavailable,isParked=()=>false,applyStyle,palette=openColorPalette,pickColor}) {
   const unavailable = () => Boolean(isUnavailable());
   const color = document.createElement('button');
   color.type = 'button';
@@ -19,9 +48,10 @@ export function installFormatControls(editor, parent, {isUnavailable = () => fal
   color.append(glyph);
   color.addEventListener('click',() => {
     if (unavailable()) return;
-    openColorPalette({
+    if (pickColor) return pickColor(color);
+    palette({
       anchor: color,
-      value: selectionTypography(editor).color,
+      value: read().color,
       allowAuto: true,
       onPick: (hex, name) => { if (!unavailable()) applyStyle({color:hex, colorName:name ?? null}); },
       onAuto: () => { if (!unavailable()) applyStyle({color:null, colorName:null}); },
@@ -50,18 +80,16 @@ export function installFormatControls(editor, parent, {isUnavailable = () => fal
       if (unavailable()) return;
       // Choosing the document's own size back means "no override": null keeps
       // the textStyle mark free of a redundant \fontsize.
-      const value = definition.attribute === 'fontSize' && menu.value === selectionTypography(editor).defaultFontSize
+      const value = definition.attribute === 'fontSize' && menu.value === read().defaultFontSize
         ? null : menu.value;
       applyStyle({[definition.attribute]:value});
     });
     menus.set(definition.attribute,menu);
     parent.append(menu);
   }
-  let disposed = false;
-  let frame;
   function synchronize() {
-    if (disposed||document.body.classList.contains('folio-desktop')) return;
-    const format = selectionTypography(editor);
+    if (isParked()) return;
+    const format = read();
     glyph.style.borderBottomColor = format.color;
     for (const [attribute,menu] of menus) {
       const value = format[attribute];
@@ -69,32 +97,12 @@ export function installFormatControls(editor, parent, {isUnavailable = () => fal
       menu.value = value;
     }
   }
-  function schedule() {
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(synchronize);
-  }
   function refreshDisabled() {
-    if(document.body.classList.contains('folio-desktop'))return;
+    if (isParked()) return;
     const blocked = unavailable();
     color.disabled = blocked;
     color.classList.toggle('is-unavailable',blocked);
     for (const menu of menus.values()) menu.disabled = blocked;
   }
-  refreshDisabled();
-  const onFocus = () => requestAnimationFrame(refreshDisabled);
-  document.addEventListener('focusin',onFocus,true);
-  document.addEventListener('focusout',onFocus,true);
-  editor.on('transaction',schedule);
-  const observer = new MutationObserver(schedule);
-  const page = editor.view.dom.closest('.document-page');
-  if (page) observer.observe(page,{attributes:true,attributeFilter:['style']});
-  editor.on('destroy',() => {
-    disposed = true;
-    observer.disconnect();
-    cancelAnimationFrame(frame);
-    document.removeEventListener('focusin',onFocus,true);
-    document.removeEventListener('focusout',onFocus,true);
-  });
-  synchronize();
-  return {synchronize,refreshDisabled};
+  return {synchronize,refreshDisabled,color,menus};
 }

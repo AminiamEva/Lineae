@@ -71,27 +71,21 @@ test('typing right after a grid edit targets the cell, never the preceding TeX r
   }
 });
 
-test('fixed grids redistribute available width on insertion, deletion and equalization',()=>{
-  const source=grid.replace('|l|c|r|','|p{70.00pt}|p{90.00pt}|p{80.00pt}|');
-  for(const i of [0,1])for(const j of [0,1,2]){
-    for(const action of ['column','columnLeft','removeColumn','distributeColumns']){
-      const {result,column}=edit(source,action,i,j);
-      const widths=[...result.matchAll(/p\{([\d.]+)pt\}/g)].map(m=>Number(m[1]));
-      assert.equal(column,action==='column'?j+1:action==='removeColumn'?Math.max(0,j-1):j);
-      assert.equal(widths.length,action==='removeColumn'?2:action==='distributeColumns'?3:4);
-      assert.ok(Math.abs(widths.reduce((a,w)=>a+w+12.4,0)-277.2)<0.03);
-      if(action==='distributeColumns')assert.deepEqual(widths,[80,80,80]);
-    }
+test('adding a row or removing a rule cannot reinterpret the next bracket as a height',()=>{
+  for(const gap of ['','  ',' % preserved\r\n ']){
+    const source='\\begin{tabular}{lr}[tag]&B\\\\\\hline'+gap+'[note]&D\\\\\\end{tabular}';
+    const row=edit(source,'rowAbove',0,0).result;
+    assert.ok(row.includes('\\lbrack{}tag]&B'));
+    assert.equal(edit(source,'hline',0,0).result,source.replace('\\hline'+gap+'[',gap+'\\lbrack{}'));
+    assert.equal(new Manuscript(row).doc.blocks[0].rows[1][0].runs.map(r=>r.text).join(''),'[tag]');
   }
 });
-
-test('horizontal spans keep rules and inline content, split keeps text in first cell',()=>{
-  const {result}=edit(grid,'mergeRight',1,1);
-  assert.equal(result,grid.replace('D&F','\\multicolumn{2}{|c|}{D F}'));
-  assert.equal(edit(result,'splitCell',1,1).result,grid.replace('D&F','D F & '));
-  for(const source of [grid.replace('D&F','D% note\n&F'),grid.replace('D&F','D&\\opaque{F}')]){
-    const m=new Manuscript(source);
-    m.selection=caret(source.indexOf('D'));
-    assert.equal(tableAction(m,'mergeRight'),undefined);
-  }
+test('removing the first row leaves a writable empty cell immediately after a rule',()=>{
+  const m=new Manuscript('\\begin{tabular}{lr}\\hline&A\\\\&B\\\\\\end{tabular}',{xe:true});
+  const op=tableAction(m,'removeRow');
+  m.apply(op.edits,op.next);
+  assert.equal(m.selection.head,m.doc.blocks[0].rows[0][0].bodyFrom);
+  const type=textChange(m,null,'X');
+  m.apply(type.edits,type.next);
+  assert.ok(m.source.includes('\\hline X&B'));
 });

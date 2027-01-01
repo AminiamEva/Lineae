@@ -2,7 +2,6 @@
   "private": true,
   "scripts": {
     "build:folio": "node scripts/build-folio.mjs",
-    "prestart:folio:native": "node scripts/install-pdfjs.mjs",
     "start:folio:native": "npm run build:folio && node scripts/folio-native.mjs",
     "start:folio": "npm run build:folio && node scripts/serve.mjs apps/web 8051",
     "templates:thumbnails": "node scripts/template-thumbnails.mjs",

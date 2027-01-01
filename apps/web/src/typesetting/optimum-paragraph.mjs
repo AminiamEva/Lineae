@@ -9,9 +9,6 @@ export function optimumParagraph(items,widths,options={}){
   const breaks=items.flatMap((item,i)=>(item.type==='glue'&&items[i-1]?.type==='box'||item.type==='penalty'&&(item.cost??0)<10000)?[i]:[]);
   // TeX resolves equal-demerits paths in favour of the later breakpoint.
   const laterPath=(a,b)=>{for(let x=a,y=b;x&&y;x=x.previous,y=y.previous)if(x.index!==y.index)return x.index>y.index;return false;};
-  // An interactive caller can cap work across passes and use a bounded
-  // local fallback. Document layout has no budget unless explicitly set.
-  let attempts=0;
   function solve(tolerance,hyphenate,emergency,finalPass=false){
     let active=[{index:-1,next:0,line:0,fitness:1,cost:0,previous:null,hyphen:false,forced:false}],final=[];
     for(const end of breaks){
@@ -19,8 +16,6 @@ export function optimumParagraph(items,widths,options={}){
       if(item.hyphen&&!item.explicit&&!hyphenate)continue;
       const best=new Map();
       let survivors=active.length;
-      attempts+=active.length;
-      if(attempts>o.maxAttempts)return null;
       for(const previous of active){
         const start=previous.next;if(start>end)continue;
         const natural=sums[0][end]-sums[0][start]+(item.type==='penalty'?item.width:0);

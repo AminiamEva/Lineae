@@ -1,4 +1,4 @@
-import {hit,W} from './layout.mjs';
+import {hit} from './layout.mjs';
 
 const words=new Intl.Segmenter('zh',{granularity:'word'});
 // ICU splits several common editing and mathematical terms (e.g. 光/标,
@@ -179,7 +179,7 @@ function draw(root,rects){
   });
 }
 
-export function createFocus({cm,paper,stack,read}){
+export function createFocus({cm,paper,stack,pages,read}){
   const view=cm.view,host=view.dom.parentElement;
   const pageLayer=layer(stack),codeLayer=layer(host),events=new AbortController();
   let enabled=true,queued=false,frame=0,pointer=null,previous,dirty=true;
@@ -199,8 +199,8 @@ export function createFocus({cm,paper,stack,read}){
             next=focusAt(layout,pos,char.side);
           }
         }else{
-          const rect=stack.getBoundingClientRect(),scale=rect.width/W;
-          if(scale)next=focusHit(layout,(x-rect.left)/scale,(y-rect.top)/scale);
+          const point=pages.point({clientX:x,clientY:y});
+          next=focusHit(layout,point.x,point.y);
         }
       }
       next??=focusAt(layout,active?.from??m.selection.head,affinity);
@@ -209,7 +209,7 @@ export function createFocus({cm,paper,stack,read}){
     dirty=false;
     previous=next;
     const boxes=next?sourceBoxes(cm,next.ranges,host,p=>draft&&p>=active.bodyTo?p+delta:p):[];
-    draw(pageLayer,next?.rects??[]);
+    draw(pageLayer,next?.rects.map(r=>({...r,y:pages.displayY(r.y)}))??[]);
     draw(codeLayer,boxes);
   }
   // The cursor is published by the input handler. Flush both outlines after

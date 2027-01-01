@@ -34,11 +34,7 @@ try{
     const frames=[];
     const sample=()=>{
       const {layout:l,model:m}=folio;
-      // Pending keyboard addresses describe the caret, not the pixels.
-      // Inspect the retained page plus any native paragraph replacement.
-      const preview=l.preview?.lines??[];
-      const visible=(l.held??l).lines.filter(row=>!preview.some(p=>p.block.from===row.block.from));
-      const lines=visible.concat(preview).filter(x=>x.from>=last.from).sort((a,b)=>a.from-b.from);
+      const lines=l.lines.filter(x=>x.from>=last.from);
       const state=[l.phase,l.revision,m.revision,hash()===expected,paper.scrollTop,
         ...lines.map(x=>[x.block.from,x.from,x.stops[0].x,x.base])];
       if(JSON.stringify(state)!==JSON.stringify(frames.at(-1)))frames.push(state);

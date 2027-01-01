@@ -1,22 +1,17 @@
+import {gridControl} from './grid-controls.mjs';
 import {fontSizes} from './prose.mjs';
 
 // The standalone controls and the desktop ribbon describe the same selection.
 export function selectionStyle(block,run,pending){
-  const marks=[...(run?.marks??[]),...pending];
-  const size=marks.findLast(mark=>mark.startsWith('size:'));
-  const color=marks.findLast(mark=>mark.startsWith('color:'));
-  const highlight=marks.findLast(mark=>mark.startsWith('highlight:'));
   const state={
-    size:size?Number(size.slice(5)):null,
-    fontFamily:marks.findLast(mark=>['roman','sans','mono'].includes(mark))??null,
-    color:color?color.slice(6):null,
-    highlight:highlight?highlight.slice(10):null,
     style:block?.type==='heading'?['chapter','section','subsection','subsubsection','heading4'][block.level]:'paragraph',
     itemize:block?.type==='list'&&!block.ordered,
     enumerate:block?.type==='list'&&!!block.ordered,
   };
+  const alignment=({left:'flushleft',right:'flushright',center:'center',justify:'justify'})[block?.paragraphAttrs?.align]
+    ??block?.wrapper??block?.container?.name;
   for(const key of ['flushleft','center','flushright','justify','quote'])
-    state[key]=block?.type==='paragraph'&&(block.wrapper??'justify')===key;
+    state[key]=block?.type==='paragraph'&&(['center','flushleft','flushright','quote'].includes(alignment)?alignment:'justify')===key;
   for(const key of ['bold','italic','underline','strike','mono','smallcaps','superscript','subscript','box'])
     state[key]=pending.includes(key)||!!run?.marks?.includes(key);
   return state;
@@ -194,6 +189,14 @@ export function controls(action,t){
       for(const key of ({math:['palette','fraction','root','superscript','subscript','int','sum','prod','matrix','cases','addRow','addColumn','removeRow','removeColumn'],table:['row','column','removeRow','removeColumn','inline'],image:['replace','remove']}[state]??[]))add(context,key);
       normal.style.display=state?'none':'flex';
       previous=state;
+    }
+    if(state==='table'||style.disabled){
+      style.disabled=!!m.selection.grid;
+      for(const [key,button] of buttons)if(!gridControl(key))button.disabled=style.disabled;
+    }
+    if(state==='table'){
+      buttons.get('column').disabled=block.hasCline;
+      buttons.get('removeColumn').disabled=block.hasCline||block.rows[0].length<2;
     }
     if(math)refresh.matrix(inArray);
     const selected=selectionStyle(block,run,pending);

@@ -1,7 +1,7 @@
 import {eolAt} from './eol.mjs';
 import {sourceStructure,staticCommands,documentOpening} from './source-structure.mjs';
 import {group,trivia,clean,environmentEnd} from './tblr.mjs';
-import {captionCommandAt, labelCommandAt} from './caption-model.mjs';
+import {captionCommandAt, labelCommandAt, captionSource, labelSource} from './caption-model.mjs';
 import {packageConfiguration} from './packages.mjs';
 import {floatrowConfiguration, floatrowSeparator} from './floatrow.mjs';
 
@@ -324,6 +324,20 @@ function figureParts(source,types=null,{sideways=false}={}) {
     cursor=trivia(source,cursor);
   }
   if(cursor!==closing.start)return null;
+  if(spans.image&&!spans.align){
+    const wrappers=[...sourceStructure(source)].filter(token=>
+      /^\\(?:begin|end)\{(?:center|flushleft|flushright)\}$/.test(token.value));
+    const [open,close]=wrappers;
+    if(wrappers.length===2&&open.kind==='begin'&&close.kind==='end'&&
+        open.end<=spans.image.from&&close.index>=spans.image.to){
+      const name=open.value.slice(7,-1);
+      if(close.value==='\\end{'+name+'}'){
+        attrs.align={center:'center',flushleft:'left',flushright:'right'}[name];
+        attrs.centered=attrs.align==='center';
+        commands.alignmentEnvironment=wrappers;
+      }
+    }
+  }
   if(!spans.path){
     if(!attrs.captionEnabled||float.base!=='figure'||float.sideways||float.sidecap)return null;
     attrs.path='';
@@ -424,13 +438,14 @@ function wrapSourceParts(source,types=null) {
   const imageAt=inner.indexOf(imageSource);
   if(imageAt<0||inner.indexOf(imageSource,imageAt+1)>=0)return null;
   const caption=scan.caption,alignment=alignmentFrom(scan,inner);
-  const attrs={...image.attrs,...baseAttrs(),figure:false,centered:alignment==='center',align:alignment,
+  const attrs={border:false,borderWidth:'0.4pt',borderColor:'#000000',background:null,flipH:false,flipV:false,
+    cropLeft:null,cropBottom:null,cropRight:null,cropTop:null,
+    ...image.attrs,...baseAttrs(),figure:false,centered:alignment==='center',align:alignment,
     caption:caption?.value??null,captionEnabled:Boolean(caption),
     captionNumbered:caption?caption.numbered:true,captionShort:caption?.short??null,
     captionCommand:caption?.command??null,
     captionPosition:caption?.topcaption||(scan.captionRange&&scan.captionRange.from<imageAt)?'above':'below',
-    label:scan.label?.value??null,border:false,borderWidth:'0.4pt',borderColor:'#000000',
-    background:null,flipH:false,flipV:false,cropLeft:null,cropBottom:null,cropRight:null,cropTop:null};
+    label:scan.label?.value??null};
   const spans={},commands={};
   spans.wrapWidth=wrap.ranges.width;
   spans.position=wrap.ranges.position;
@@ -461,19 +476,49 @@ function wrapSourceParts(source,types=null) {
   return {attrs,spans,commands,wrap,close:wrap.close,placementEnd:innerFrom};
 }
 
+// The caption and its short title form one command. Insert the label
+// after the counter step, even when both are added in one transaction.
+function patchFigureCaption(source,parsed,target,edits,eol){
+  const before=parsed.attrs,{caption,label}=parsed.commands;
+  const toggled=target.captionEnabled!==undefined&&target.captionEnabled!==before.captionEnabled;
+  if(toggled)target.caption=target.captionEnabled?target.caption??'':null;
+  target.captionEnabled=target.caption!=null;
+  if(!target.captionEnabled){
+    target.captionShort=null;
+    target.captionNumbered=true;
+  }
+  const raw=range=>range?source.slice(range.from,range.to):'';
+  const moving=target.captionEnabled&&caption&&target.captionPosition!==before.captionPosition;
+  const above=target.captionPosition==='above';
+  const at=above?parsed.spans.image?.from:parsed.close;
+  if(moving&&(!parsed.spans.image||before.captionCommand==='\\topcaption'))return false;
+  const next=target.captionEnabled?captionSource(raw(caption),{
+    command:before.captionCommand??'\\caption',star:target.captionNumbered===false,
+    short:target.captionShort,body:target.caption}):'';
+  const nextLabel=target.label!=null?labelSource(raw(label),target.label):'';
+  const moveLabel=label&&moving&&!above&&label.from<at;
+  const insert=(position,text)=>{
+    const pad=/(?:^|\r?\n)([ \t]*)$/.exec(source.slice(0,position))?.[1];
+    edits.push({from:position,to:position,value:pad==null?eol+text+eol:text+eol+pad});
+  };
+  if(caption&&next!==raw(caption)||moving)edits.push({...caption,value:moving?'':next});
+  if(label&&(moveLabel||nextLabel!==raw(label)))edits.push({...label,value:moveLabel?'':nextLabel});
+  const addLabel=nextLabel&&(!label||moveLabel);
+  if(next&&(!caption||moving)){
+    if(at==null)return false;
+    const position=!caption&&label&&label.from<at?label.from:at;
+    insert(position,next+(addLabel?eol+nextLabel:''));
+  }else if(addLabel)insert(parsed.close,nextLabel);
+  return true;
+}
+
 function serializeSourceWrapFigure(attrs) {
   const source=attrs.figureSource;
   const parsed=wrapSourceParts(source,attrs.floatType?new Set([attrs.floatType]):null);
   if(!parsed||!attrs.wrap)return null;
   if((attrs.wrapKind??'wrapfigure')!==parsed.attrs.wrapKind)return null;
   if((attrs.wrapFloatType??attrs.floatType??null)!==(parsed.attrs.wrapFloatType??parsed.attrs.floatType??null))return null;
-  if((attrs.captionPosition&&attrs.captionPosition!==parsed.attrs.captionPosition)||
-     (attrs.captionCommand!==undefined&&attrs.captionCommand!==parsed.attrs.captionCommand)||
-     (attrs.captionNumbered!==undefined&&attrs.captionNumbered!==parsed.attrs.captionNumbered))return null;
-  const caption=attrs.captionEnabled===false?null:
-    attrs.captionEnabled===true&&(attrs.caption===null||attrs.caption===undefined)?'':
-    (attrs.caption??null);
-  const target={...attrs,align:attrs.align??(attrs.centered?'center':null),caption};
+  const target={...attrs,align:attrs.align??(attrs.centered?'center':null)};
   const edits=[],eol=source.includes('\r\n')?'\r\n':'\n';
   const alignment={center:'\\centering',right:'\\raggedleft',left:'\\raggedright'};
   const floating=parsed.wrap.kind==='floatingfigure'||parsed.wrap.kind==='floatingtable';
@@ -534,33 +579,11 @@ function serializeSourceWrapFigure(attrs) {
       ?{from:at,to:at,value:text+eol+pad}
       :{from:at,to:at,value:eol+pad+text+eol+pad};
   };
-  const captionInserting=!parsed.spans.caption&&target.caption!==null;
-  const shortTitle=target.captionShort??null;
-  if(shortTitle!==(parsed.attrs.captionShort??null)){
-    if(shortTitle!==null&&typeof shortTitle!=='string')return null;
-    if(parsed.spans.captionShort){
-      edits.push({...parsed.spans.captionShort,value:shortTitle===null?'':'['+shortTitle+']'});
-    }else if(parsed.spans.captionInsert){
-      if(shortTitle!==null)
-        edits.push({from:parsed.spans.captionInsert.from,to:parsed.spans.captionInsert.from,
-          value:'['+shortTitle+']'});
-    }else if(!captionInserting&&shortTitle!==null)return null;
-  }
-  for(const key of ['caption','label','align']){
-    const value=target[key]??null;
-    if(value===parsed.attrs[key])continue;
-    if(value!==null&&typeof value!=='string')return null;
-    if(key==='align'&&value!==null&&!alignment[value])return null;
-    if(parsed.spans[key]){
-      edits.push({...((value===null)?parsed.commands[key]:parsed.spans[key]),
-        value:value===null?'':key==='align'?alignment[value]:value});
-    }else if(value!==null){
-      const text=key==='align'?alignment[value]:
-        key==='caption'?'\\caption'+(captionInserting&&shortTitle!==null&&!parsed.spans.captionShort
-          ?'['+shortTitle+']':'')+'{'+value+'}':
-        '\\'+key+'{'+value+'}';
-      edits.push(commandAt(key==='align'?(parsed.spans.image?.from??parsed.close):parsed.close,text));
-    }
+  if(!patchFigureCaption(source,parsed,target,edits,eol))return null;
+  if(target.align!==parsed.attrs.align){
+    const value=alignment[target.align]??'';
+    if(parsed.spans.align)edits.push({...parsed.spans.align,value});
+    else if(value)edits.push(commandAt(parsed.spans.image?.from??parsed.close,value));
   }
   const result=edits.sort((a,b)=>b.from-a.from).reduce((text,edit)=>
     text.slice(0,edit.from)+edit.value+text.slice(edit.to),source);
@@ -586,11 +609,6 @@ export function serializeSourceFigure(attrs) {
     ?(figureParts(source,types,{sideways})??figurePartsFlexible(source,types,{sideways})):null;
   if(!parsed || !attrs.figure)return null;
   if(attrs.wrap)return null;
-  if((attrs.captionPosition && attrs.captionPosition!==parsed.attrs.captionPosition) ||
-     (attrs.captionCommand!==undefined && attrs.captionCommand!==parsed.attrs.captionCommand) ||
-     (attrs.captionNumbered!==undefined && attrs.captionNumbered!==parsed.attrs.captionNumbered) ||
-     (attrs.caption===parsed.attrs.caption && attrs.captionEnabled!==undefined &&
-       attrs.captionEnabled!==parsed.attrs.captionEnabled))return null;
   const target={...attrs,placement:attrs.fixed && !attrs.placement ? 'H' : attrs.placement,align:attrs.align??(attrs.centered?'center':null)};
   const edits=[],eol=source.includes('\r\n')?'\r\n':'\n';
   const alignment={center:'\\centering',right:'\\raggedleft',left:'\\raggedright'};
@@ -599,36 +617,27 @@ export function serializeSourceFigure(attrs) {
     if(image===null)return null;
     if(image!==parsed.attrs.imageSource)edits.push({...parsed.spans.image,value:image});
   }else if(attrs.path!==parsed.attrs.path)return null;
-  // The optional short title is a separate source range; editing the body or
-  // the label never rewrites it and vice versa.
-  const shortTitle=target.captionShort??null;
-  if(shortTitle!==(parsed.attrs.captionShort??null)) {
-    if(shortTitle!==null && typeof shortTitle!=='string')return null;
-    if(parsed.spans.captionShort) {
-      edits.push({...parsed.spans.captionShort,value:shortTitle===null?'':'['+shortTitle+']'});
-    } else if(shortTitle!==null) {
-      const at=parsed.spans.captionInsert?.from ?? (parsed.spans.caption?.from??1)-1;
-      if(!Number.isFinite(at))return null;
-      edits.push({from:at,to:at,value:'['+shortTitle+']'});
-    }
-  }
-  for(const key of ['placement','caption','label','align']) {
+  if(!patchFigureCaption(source,parsed,target,edits,eol))return null;
+  for(const key of ['align','placement']) {
     const value=target[key]??null;if(value===parsed.attrs[key])continue;
     if(value!==null && typeof value!=='string')return null;
     if(key==='align' && value!==null && !alignment[value])return null;
-    if(parsed.spans[key]) {
+    if(key==='align'&&parsed.commands.alignmentEnvironment){
+      const name={center:'center',right:'flushright',left:'flushleft'}[value];
+      for(const token of parsed.commands.alignmentEnvironment)
+        edits.push({from:token.index,to:token.end,value:name?'\\'+token.kind+'{'+name+'}':''});
+    }else if(parsed.spans[key]) {
       edits.push({...((value===null)?parsed.commands[key]:parsed.spans[key]),value:value===null?'':key==='align'?alignment[value]:value});
     } else if(value!==null) {
-      const at=key==='placement'?parsed.placementEnd:parsed.close;
-      const insert=key==='placement'?'['+value+']':
-        eol+(key==='align'?alignment[value]:'\\'+key+'{'+value+'}')+eol;
+      const at=key==='placement'?parsed.placementEnd:(parsed.spans.image?.from??parsed.close);
+      const insert=key==='placement'?'['+value+']':eol+alignment[value]+eol;
       edits.push({from:at,to:at,value:insert});
     }
   }
   const result=edits.sort((a,b)=>b.from-a.from).reduce((s,e)=>s.slice(0,e.from)+e.value+s.slice(e.to),source);
   const check=figureParts(result,types,{sideways})??figurePartsFlexible(result,types,{sideways});
   if(!check)return null;
-  const keys=['placement','path','caption','label','align','captionShort'];
+  const keys=['placement','path','caption','label','align','captionShort','captionNumbered'];
   if(keys.some(key=>check.attrs[key] !== (target[key]??null)))return null;
   for(const key of ['width','height','totalheight','scale','angle','origin','graphboxAlign'])
     if(Object.hasOwn(attrs,key)&&(check.attrs[key]??null)!==(attrs[key]??null))return null;
@@ -646,9 +655,9 @@ function keyvalEntries(source,from,to) {
   const entries=[];
   let start=from,depth=0;
   const push=end=>{
-    const raw=source.slice(start,end),trimmed=raw.trim();
+    const offset=trivia(source,start);
+    const trimmed=source.slice(offset,end).trimEnd();
     if(!trimmed)return;
-    const offset=start+raw.indexOf(trimmed);
     const equal=trimmed.indexOf('=');
     const key=(equal<0?trimmed:trimmed.slice(0,equal)).trim();
     const keyFrom=offset;
@@ -661,7 +670,7 @@ function keyvalEntries(source,from,to) {
       while(valueEnd>valueStart&&/\s/.test(source[valueEnd-1]))valueEnd--;
       if(source[valueStart]==='{') {
         const inner=group(source,valueStart);
-        if(inner&&trivia(source,inner.end)===valueEnd){
+        if(inner&&inner.end<=valueEnd&&trivia(source,inner.end)>=valueEnd){
           valueStart++;valueEnd=inner.end-1;
         }
       }
@@ -687,7 +696,7 @@ function keyvalEntries(source,from,to) {
 // pixels (XeTeX reads PNG/JPEG at 96 dpi), so keeping the box layer in px lets
 // the NodeView consume the same numbers the PDF probe reports.
 const TEX_UNIT_PX = Object.freeze({
-  px:1, bp:96/72, pt:96/72.27, pc:16, 'in':96, cm:96/2.54, mm:96/25.4,
+  px:1, bp:96/72, pt:96/72.27, pc:12*96/72.27, 'in':96, cm:96/2.54, mm:96/25.4,
 });
 const SPACE_LENGTHS = Object.freeze({
   textwidth:'textwidth', linewidth:'linewidth', columnwidth:'columnwidth',
@@ -756,7 +765,7 @@ export function texLengthToPx(value, context = {}) {
 
 function parseBool(value, fallback=true) {
   if(value===null||value===undefined||value==='')return fallback;
-  return !/^(?:false|no|0|off)$/i.test(String(value).trim());
+  return !/^(?:false|no|0|off)$/i.test(stripOuterGroup(clean(String(value))));
 }
 
 function parseAngle(value) {
@@ -940,7 +949,7 @@ function parseIncludeGraphicsCommand(source, from = 0) {
     start,end,cursorFrom:start,cursorTo:end,commandSource,
     optionsFrom,optionsTo,optionsRaw,classic:false,
     path:argument.value,pathFrom:cursor+1,pathTo:end-1,
-    attrs:parseGraphicsOptions(optionsRaw,optionsRaw),
+    attrs:{...(command[1]&&{clip:true}),...parseGraphicsOptions(optionsRaw,optionsRaw)},
   };
 }
 
@@ -1127,7 +1136,13 @@ function applyGraphbox(attrs, box, context) {
 
 function applyAdjustbox(attrs, box, context) {
   const options=attrs.adjustboxOptions??[];
-  if(!options.length)return {...box,unsupported:[]};
+  // Keep ink separate from the occupied box. Only explicit scaling
+  // changes the pixel size; trim and padding translate its origin.
+  let scaleX=1,scaleY=1,offsetLeft=0,offsetTop=0;
+  const scale=(x,y)=>{
+    width*=x;height*=y;depth*=y;
+    scaleX*=x;scaleY*=y;offsetLeft*=x;offsetTop*=y;
+  };
   let {width,height,depth}=box;
   const unsupported=[];
   const lengths=(value,defaultUnit='bp')=>geometryLengths(value,context,defaultUnit);
@@ -1140,6 +1155,7 @@ function applyAdjustbox(attrs, box, context) {
       if(!list||list.length!==4){unsupported.push(entry.key);continue;}
       const [left,bottom,right,top]=lengths(list);
       if([left,bottom,right,top].some(value=>value===null)){unsupported.push(entry.key);continue;}
+      offsetLeft+=left;offsetTop+=entry.key==='viewport'?height-top:top;
       if(entry.key==='viewport'){
         width=Math.max(0,right-left);height=Math.max(0,top-bottom);
         depth=Math.max(0,-bottom);
@@ -1155,7 +1171,7 @@ function applyAdjustbox(attrs, box, context) {
     if(key==='scale'){
       const factors=parseScaleFactors(entry.value);
       if(!factors){unsupported.push(key);continue;}
-      width*=factors.x;height*=factors.y;depth*=factors.y;
+      scale(factors.x,factors.y);
     } else if(key==='valign'){
       const position=String(entry.value??'').trim();
       const total=height+depth;
@@ -1192,11 +1208,13 @@ function applyAdjustbox(attrs, box, context) {
       const grows=key.startsWith('min');
       if((grows&&current<target)||(!grows&&current>target)){
         const factor=target/current;
-        width*=factor;height*=factor;depth*=factor;
+        scale(factor,factor);
       }
     } else if(key==='lmargin'||key==='rmargin'||key==='tmargin'||key==='bmargin'){
       const value=geometryLength(entry.value,context,key==='tmargin'||key==='bmargin'?'pt':'bp');
       if(value===null){unsupported.push(key);continue;}
+      if(key==='lmargin')offsetLeft-=value;
+      if(key==='tmargin')offsetTop-=value;
       if(key==='lmargin'||key==='rmargin')width+=value;
       else if(key==='tmargin')height+=value;
       else depth+=value;
@@ -1206,14 +1224,15 @@ function applyAdjustbox(attrs, box, context) {
       if(!list){unsupported.push(key);continue;}
       const [left,bottom,right,top]=lengths(list);
       if([left,bottom,right,top].some(value=>value===null)){unsupported.push(key);continue;}
-      if(['hmargin','margin','margin*','padding','padding*'].includes(key))width+=left+right;
+      if(key!=='vmargin'){width+=left+right;offsetLeft-=left;}
+      if(key!=='hmargin')offsetTop-=top;
       if(['vmargin','margin','margin*','padding','padding*'].includes(key))height+=top;
       if(['vmargin','margin','margin*','padding','padding*'].includes(key))depth+=bottom;
     } else if(ADJUSTBOX_DECORATION_KEYS.has(key)){
       unsupported.push(key);
     }
   }
-  return {width,height,depth,unsupported};
+  return {width,height,depth,unsupported,scaleX,scaleY,offsetLeft,offsetTop};
 }
 
 // The shared graphics box geometry. `intrinsic` is the natural image size in
@@ -1228,8 +1247,10 @@ export function imageBoxGeometry(attrs = {}, intrinsic = {}, context = {}) {
   let baseWidth=naturalWidth,baseHeight=naturalHeight,baseDepth=naturalDepth;
   const graphics=attrs.graphicsOptions??[];
   const option=key=>[...graphics].reverse().find(entry=>entry.key===key)?.value??null;
+  // graphicx assigns both keys to the same viewport operation.
+  const cropKey=graphics.findLast(entry=>entry.key==='trim'||entry.key==='viewport')?.key;
   const trimRaw=attrs.trim??option('trim');
-  const viewportRaw=attrs.viewport??option('viewport');
+  const viewportRaw=cropKey==='trim'?null:attrs.viewport??option('viewport');
   const bbRaw=attrs.bb??option('bb');
   let cropBox=null;
   if(bbRaw){
@@ -1279,7 +1300,14 @@ export function imageBoxGeometry(attrs = {}, intrinsic = {}, context = {}) {
   let box={width:baseWidth,height:baseHeight,depth:baseDepth};
   let pendingWidth=null,pendingHeight=null,pendingTotal=false,tempswa=false;
   let rotationAngle=0,rotationOrigin=null,rotationBounds=null;
-  const scaleBox=(current,sx,sy)=>({width:current.width*sx,height:current.height*sy,depth:current.depth*sy});
+  // Before the first rotation, size the bitmap directly. Later operations
+  // act on the rotated box, so compose them in CSS (top-left) coordinates.
+  let scaleX=1,scaleY=1,matrix=null;
+  const scaleBox=(current,sx,sy)=>{
+    if(matrix)matrix=matrix.map((v,i)=>v*(i%2?sy:sx));
+    else {scaleX*=sx;scaleY*=sy;}
+    return {width:current.width*sx,height:current.height*sy,depth:current.depth*sy};
+  };
   const applyPending=(current,allowKeep)=>{
     if(pendingWidth===null&&pendingHeight===null)return current;
     let sx=1,sy=1;
@@ -1307,16 +1335,20 @@ export function imageBoxGeometry(attrs = {}, intrinsic = {}, context = {}) {
       const angle=parseAngle(entry.value)??0;
       const origin=normalizeOrigin(attrs.origin??option('origin'));
       const rotated=rotateGeometry(box.width,box.height,box.depth,angle,origin);
+      if(angle){
+        const rad=angle*Math.PI/180,cos=Math.cos(rad),sin=Math.sin(rad);
+        const [a,b,c,d,x,y]=matrix??[1,0,0,1,0,0];
+        const tx=-Math.min(0,box.width*cos)-Math.min(0,(box.height+box.depth)*sin);
+        const ty=Math.max(0,box.width*sin)-Math.min(0,(box.height+box.depth)*cos);
+        matrix=[a*cos+b*sin,b*cos-a*sin,c*cos+d*sin,d*cos-c*sin,x*cos+y*sin+tx,y*cos-x*sin+ty];
+      }
       box={width:rotated.width,height:rotated.height,depth:rotated.depth};
       rotationAngle=angle;rotationOrigin=origin;rotationBounds=rotated.rotatedBounds;
     }
   }
   box=applyPending(box,!tempswa);
-  const scaleX=baseWidth>0?box.width/baseWidth:1;
-  const scaleY=baseHeight>0?box.height/baseHeight:1;
   const graphbox=applyGraphbox(attrs,box,context);
   box={width:graphbox.width,height:graphbox.height,depth:graphbox.depth};
-  const preAdjust={...box};
   const hasCrop=['cropLeft','cropBottom','cropRight','cropTop']
     .some(key=>attrs[key]!==null&&attrs[key]!==undefined);
   const adjustboxOptions=attrs.adjustboxOptions?.length?[...attrs.adjustboxOptions]:[];
@@ -1341,25 +1373,22 @@ export function imageBoxGeometry(attrs = {}, intrinsic = {}, context = {}) {
     if(values.length===4&&values.every(Number.isFinite))
       offsetLeft=values[0]*scaleX,offsetTop=values[3]*scaleY;
   }
-  const factorX=preAdjust.width>0?box.width/preAdjust.width:1;
-  const factorY=preAdjust.height>0?box.height/preAdjust.height:1;
-  renderWidth*=factorX;renderHeight*=factorY;offsetLeft*=factorX;offsetTop*=factorY;
-  if(hasCrop||attrs.adjustboxOptions?.some(entry=>entry.key==='trim')){
-    const value=hasCrop?trimValue(attrs):attrs.adjustboxOptions.find(entry=>entry.key==='trim')?.value;
-    const list=normalizeTrim(value);
-    const values=list?geometryLengths(list,context):[];
-    if(values.length===4&&values.every(Number.isFinite))
-      offsetLeft+=values[0]*factorX,offsetTop+=values[3]*factorY;
+  const {scaleX:factorX,scaleY:factorY}=adjusted;
+  if(matrix){
+    matrix=matrix.map((value,i)=>value*(i%2?factorY:factorX));
+    const [a,b,c,d]=matrix;
+    matrix[4]-=a*offsetLeft+c*offsetTop;
+    matrix[5]-=b*offsetLeft+d*offsetTop;
+    offsetLeft=offsetTop=0;
+    rotationBounds={left:0,top:0,width:Math.abs(a)*baseWidth*scaleX+Math.abs(c)*baseHeight*scaleY,
+      height:Math.abs(b)*baseWidth*scaleX+Math.abs(d)*baseHeight*scaleY};
+  }else{
+    renderWidth*=factorX;renderHeight*=factorY;
+    offsetLeft*=factorX;offsetTop*=factorY;
   }
+  offsetLeft+=adjusted.offsetLeft;offsetTop+=adjusted.offsetTop;
   const angle=rotationAngle||parseAngle(attrs.angle??option('angle'))||0;
   const origin=rotationOrigin??normalizeOrigin(attrs.origin??option('origin'));
-  if(rotationBounds)
-    rotationBounds={left:rotationBounds.left*factorX,top:rotationBounds.top*factorY,
-      width:rotationBounds.width*factorX,height:rotationBounds.height*factorY};
-  if(!rotationBounds&&angle){
-    const rotated=rotateGeometry(box.width,box.height,box.depth,angle,origin);
-    rotationBounds=rotated.rotatedBounds;
-  }
   rotationBounds??={left:0,top:0,width:box.width,height:box.height};
   const unsupported=[...(adjusted.unsupported??[])];
   if(attrs.graphicsOpaqueKeys?.length)unsupported.push(...attrs.graphicsOpaqueKeys);
@@ -1369,7 +1398,7 @@ export function imageBoxGeometry(attrs = {}, intrinsic = {}, context = {}) {
     complete:unsupported.length===0&&[box.width,box.height,box.depth].every(Number.isFinite),
     natural:{width:naturalWidth,height:naturalHeight,depth:naturalDepth},
     box:{...box},
-    render:{width:renderWidth,height:renderHeight,offsetLeft,offsetTop},
+    render:{width:renderWidth,height:renderHeight,offsetLeft,offsetTop,matrix},
     width:box.width,height:box.height,depth:box.depth,totalHeight,
     baseline:box.depth,lineHeight:totalHeight,
     rotated:{angle,origin,bounds:rotationBounds},
@@ -1391,7 +1420,6 @@ export const imageGeometry = imageBoxGeometry;
 function patchKeyvalEntries(source, from, to, targets) {
   const entries=keyvalEntries(source,from,to);
   const edits=[];
-  let changed=false;
   const lastEntry=key=>[...entries].reverse().find(entry=>entry.key===key)??null;
   const valueCore=entry=>{
     let from=entry.valueFrom,to=entry.valueTo;
@@ -1409,28 +1437,29 @@ function patchKeyvalEntries(source, from, to, targets) {
       const core=valueCore(entry);
       edits.push({from:core.from,to:core.to,value});
     }else edits.push({from:entry.from,to:entry.to,value:entry.key+'='+value});
-    changed=true;
   };
-  const insert=(key,value)=>{
-    const text=key+(value===null?'':'='+value);
-    const at=entries.length?to:from;
-    const prefix=entries.length&&source[to-1]!==','?',':'';
-    edits.push({from:at,to:at,value:prefix+text});
-    changed=true;
-  };
-  const remove=entry=>{
-    let removeFrom=entry.from,removeTo=entry.to;
-    if(source[removeTo]===',')removeTo++;
-    else if(removeFrom>from&&source[removeFrom-1]===',')removeFrom--;
-    edits.push({from:removeFrom,to:removeTo,value:''});changed=true;
-  };
+  const additions=[];
   for(const [key,target] of targets){
-    if(target===undefined)continue;
+    if(target==null)continue;
     const entry=lastEntry(key);
-    if(target===null){if(entry)remove(entry);continue;}
-    if(entry)replace(entry,target);else insert(key,target);
+    if(entry)replace(entry,target);
+    else additions.push(key+(target===''?'':'='+target));
   }
-  if(!changed)return source;
+  // Drop every occurrence when clearing a key. A shared separator belongs
+  // to just one deletion, even if the final two options both disappear.
+  const removed=entry=>targets.get(entry.key)===null;
+  let kept=false;
+  for(const [index,entry] of entries.entries()){
+    if(!removed(entry)){kept=true;continue;}
+    let start=entry.from,end=entry.to;
+    if(kept&&start>from&&source[start-1]===',')start--;
+    else if(!kept&&end<to&&source[end]===',')end++;
+    edits.push({from:start,to:end,value:''});
+  }
+  if(additions.length){
+    const comma=kept&&source[to-1]!==','?',':'';
+    edits.push({from:to,to,value:comma+additions.join(',')});
+  }
   return edits.sort((a,b)=>b.from-a.from).reduce((text,edit)=>
     text.slice(0,edit.from)+edit.value+text.slice(edit.to),source);
 }
@@ -1446,7 +1475,7 @@ function listValue(value) {
   return Array.isArray(value)?value.join(' '):value;
 }
 
-export function serializeGraphicsCommand(commandSource, attrs) {
+function serializeGraphicsCommand(commandSource, attrs) {
   const parsed=parseIncludeGraphicsCommand(commandSource,0);
   if(!parsed||parsed.classic||parsed.cursorTo!==commandSource.length)return null;
   const optionsFrom=parsed.optionsFrom??(parsed.pathFrom-1);
@@ -1467,12 +1496,20 @@ export function serializeGraphicsCommand(commandSource, attrs) {
   target('origin',Object.hasOwn(attrs,'origin')?attrs.origin:undefined);
   if(Object.hasOwn(attrs,'clip'))target('clip',attrs.clip===true?'':attrs.clip===false?null:undefined);
   if(Object.hasOwn(attrs,'keepAspect')&&attrs.keepAspect!==null&&attrs.keepAspect!==undefined)
-    // Keep the panel's unchecked state stable when the source had no flag.
-    target('keepaspectratio',attrs.keepAspect===false?'false':'');
+    target('keepaspectratio',attrs.keepAspect===false?null:'');
   target('trim',Object.hasOwn(attrs,'trim')?listValue(attrs.trim):undefined);
   target('viewport',Object.hasOwn(attrs,'viewport')?listValue(attrs.viewport):undefined);
   target('bb',Object.hasOwn(attrs,'bb')?listValue(attrs.bb):undefined);
   if(Object.hasOwn(attrs,'graphboxAlign'))target('align',attrs.graphboxAlign);
+  // Unedited values retain their source spelling, including explicit
+  // false flags, comments, and grouping.
+  for(const [key,value] of targets){
+    const field=key==='keepaspectratio'?'keepAspect':key==='align'?'graphboxAlign':key;
+    const original=parsed.attrs[field];
+    if(original===undefined)continue;
+    if(GRAPHICS_FLAG_KEYS.has(key)?original===(value===''):listValue(original)===value)
+      targets.delete(key);
+  }
   let result=patchKeyvalEntries(commandSource,optionsFrom,optionsTo,targets);
   if(!hasOptions&&targets.size&&[...targets.values()].some(value=>value!==null&&value!==undefined)){
     const inserted=[...targets].filter(([,value])=>value!==null&&value!==undefined)
@@ -1499,7 +1536,7 @@ function patchAdjustboxOptions(source, from, to, attrs) {
   const target=(key,value)=>{if(value!==undefined)targets.set(key,value===null?null:String(value));};
   const crop=trimValue(attrs);
   if(crop!==null)target('trim',crop);
-  target('clip',Object.hasOwn(attrs,'clip')?(attrs.clip===false?null:''):undefined);
+  if(attrs.adjustboxClip!=null)target('clip',attrs.adjustboxClip?'':null);
   if(attrs.adjustboxScale)target('scale','{'+attrs.adjustboxScale.x+'}{'+attrs.adjustboxScale.y+'}');
   for(const [key,field] of [['max width','adjustboxMaxWidth'],['min width','adjustboxMinWidth'],
     ['max height','adjustboxMaxHeight'],['min height','adjustboxMinHeight'],
@@ -1547,7 +1584,7 @@ function serializeImageExpression(source, attrs) {
     const contentStart=options?trivia(text,options.end):-1;
     const content=options?group(text,contentStart):null;
     if(!options||!content||trivia(text,content.end)!==text.length)return null;
-    const inner=serializeImageExpression(content.value,attrs);
+    const inner=serializeImageExpression(content.value,{...attrs,cropLeft:null,cropRight:null,cropBottom:null,cropTop:null});
     if(inner===null)return null;
     const patchedOptions=patchAdjustboxOptions(text,cursor+1,options.end-1,attrs);
     const delta=patchedOptions.length-text.length;
@@ -2234,7 +2271,7 @@ function parameterGroup(source,cursor,open,close) {
 // The wrap environments share the wrapfig line-count/placement/overhang/width
 // grammar. wrapfloat inserts the declared float type before it; floatflt uses
 // a single optional r/l/p/v letter and a required width.
-export function wrapEnvironmentParts(text) {
+function wrapEnvironmentParts(text) {
   const opening=/^\s*\\begin\{([A-Za-z@][A-Za-z0-9@*._-]*)\}/.exec(text);
   if(!opening||!WRAP_ENVIRONMENTS.has(opening[1]))return null;
   const name=opening[1];
@@ -2571,7 +2608,7 @@ function serializeGraphic(attrs) {
   if (crop) graphic = '\\adjustbox{' + crop + '}{' + graphic + '}';
   if (attrs.border) {
     const framed = /^#[\da-f]{6}$/i.test(attrs.borderColor ?? '') && attrs.borderColor.toLowerCase() !== '#000000'
-      ? '\\fcolorbox[HTML]{' + attrs.borderColor.slice(1).toUpperCase() + '}{white}{' + graphic + '}'
+      ? '\\fcolorbox[HTML]{' + attrs.borderColor.slice(1).toUpperCase() + '}{FFFFFF}{' + graphic + '}'
       : '\\fbox{' + graphic + '}';
     graphic = attrs.borderWidth && attrs.borderWidth !== '0.4pt'
       ? '{\\setlength{\\fboxrule}{' + attrs.borderWidth + '}' + framed + '}'

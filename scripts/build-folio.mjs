@@ -38,6 +38,10 @@ if (!families.has('KaTeX_Main')) throw new Error('Missing MathLive fonts');
 // standalone paths. Keep weights, the optical size adjustments and mappings
 // in the shipping stylesheet rather than maintaining another copy of them.
 const rules = await text(web + 'pages.css');
+// The embedded editor uses the same math selection controls. Include only
+// their rules, since the main application stylesheet also lays out the body.
+for (const [rule] of rules.matchAll(/^\.(?:math-float-toolbar|mft-)[^{}]*\{[^{}]*\}/gm))
+  css += rule + '\n';
 const faces = new Set();
 for (const [rule] of rules.matchAll(/@font-face\s*\{[^{}]*\}/g)) {
   const file = /url\("\.\/(assets\/fonts\/[^"]+)"\)/.exec(rule)?.[1];
@@ -55,7 +59,7 @@ if (portable) await pack(Object.keys(metafile.inputs));
 async function pack(inputs) {
   const entries = [];
   const copy = async (path, name = path) => entries.push([name, new Blob([await readFile(path)])]);
-  for (const path of ['folio/folio.js', 'folio/folio.css', 'folio/formula.css', 'folio/focus.css', 'folio/find.css',
+  for (const path of ['folio/folio.js', 'folio/folio.css', 'folio/formula.css', 'folio/xe-table-tools.css', 'folio/focus.css', 'folio/find.css',
     'assets/brand/lineae-icon.svg', 'assets/brand/theme.css', 'vendor/mathlive/mathlive.min.js'])
     await copy(web + path, path);
 
@@ -139,6 +143,7 @@ async function standalone(html, entries) {
 // packages with their notices. Never include a user's TeX tree or browser data.
 async function nativeArchive(html,entries){
   if(process.platform!=='win32'||process.arch!=='x64')throw Error('Expected Windows x64.');
+  await import('./install-pdfjs.mjs');
   const resources='apps/desktop/src-tauri/resources/rtex';
   const source=process.env.LINEAE_RTEX_PATH?resolve(dirname(process.env.LINEAE_RTEX_PATH),'..'):resources;
   await access(resolve(source,'bin','rtex.exe'));
@@ -160,9 +165,8 @@ async function nativeArchive(html,entries){
       else if(item.isDirectory())await tree(child,key);
     }
   }
-  await import('./install-pdfjs.mjs');
-  await tree(web+'vendor/pdfjs');
   for(const name of ['playwright','playwright-core'])await tree('node_modules/'+name);
+  await tree(web+'vendor/pdfjs');
   await include(resolve(source,'LICENSE'),resources+'/LICENSE');
   await tree(resolve(source,'bin'),resources+'/bin');
   await tree(resolve(source,'share'),resources+'/share');

@@ -1,17 +1,21 @@
 import {colorContext, colorHex, texColor} from './colors.mjs';
 import {packageConfiguration} from './packages.mjs';
 
-const cache = new Map();
+// Consecutive formulas share a preamble. Do not retain every previous edit.
+let latest;
 
 // Resolve xcolor/color names (including \definecolor, \colorlet and
 // name!percent!name mixes) to the CSS hex MathLive needs. MathLive keeps the
 // authored name in verbatimColor, so the LaTeX source is never rewritten.
 export function xcolorMaps(preamble = '') {
   const key = String(preamble ?? '');
-  if (cache.has(key)) return cache.get(key);
+  if (latest?.preamble === key) return latest;
   let packages = [];
   try {
-    packages = packageConfiguration(key).packages ?? [];
+    packages = packageConfiguration(key).packages.map(pkg => ({
+      name: pkg.name,
+      options: pkg.effectiveOptions.map(option => option.semantic),
+    }));
   } catch {}
   // The editor adds xcolor for \textcolor/\colorbox, so the editing palette
   // must resolve the same names even before a package declaration is visible.
@@ -29,7 +33,6 @@ export function xcolorMaps(preamble = '') {
       return null;
     }
   };
-  const result = {preamble: key, context, resolve};
-  cache.set(key, result);
-  return result;
+  latest = {preamble: key, context, resolve};
+  return latest;
 }

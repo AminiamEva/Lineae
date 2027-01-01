@@ -148,7 +148,7 @@ export function isCompleteMathSelection(latex, from, to) {
     if (arity) {
       let index = command[0].length;
       while (index < trimmed.length && /\s/.test(trimmed[index])) index++;
-      if (command[1] === 'sqrt' && trimmed[index] === '[') {
+      if (['sqrt', 'textcolor', 'colorbox'].includes(command[1]) && trimmed[index] === '[') {
         const close = trimmed.indexOf(']', index);
         if (close < 0) return false;
         index = close + 1;
@@ -315,6 +315,103 @@ export function selectionHoverVisibility(bar, isOverSelection, show) {
   };
 }
 
+// Share controls and TeX transforms. The owner supplies its own selection,
+// focus management and history, so this layer never requires an editor view.
+export function mathStyleControls(bar,applyLatex,partial,applySelectionStyle,t,resize=setMathSize) {
+  // ---- toolbar content (built once per language) ----
+  function buildBar() {
+    bar.replaceChildren();
+    const mk = (cls, label, onclick, title) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = cls; b.textContent = label;
+      b.title = title || label; b.setAttribute('aria-label', b.title);
+      b.addEventListener('mousedown', e => e.preventDefault());
+      b.addEventListener('click', onclick);
+      return b;
+    };
+    // color grid (Word-like swatches, LaTeX official base colors)
+    const grid = document.createElement('div');
+    grid.className = 'mft-colors';
+    for (const { name: c, hex } of LATEX_COLOR_SWATCHES) {
+      const s = document.createElement('button');
+      s.type = 'button'; s.className = 'mft-swatch'; s.dataset.color = c;
+      s.style.background = hex;
+      s.title = `${c} ${hex}`; s.setAttribute('aria-label', `\\textcolor{${c}}`);
+      s.addEventListener('mousedown', e => e.preventDefault());
+      s.addEventListener('click', () => partial()
+        ? applySelectionStyle({ color: c })
+        : applyLatex(l => setMathColor(l, c)));
+      grid.append(s);
+    }
+    const custom = document.createElement('button');
+    custom.type = 'button'; custom.className = 'mft-color-custom';
+    custom.title = t('调色盘…', 'Custom…'); custom.setAttribute('aria-label', custom.title);
+    const customInput = document.createElement('input');
+    customInput.type = 'color'; customInput.hidden = true;
+    custom.addEventListener('mousedown', e => e.preventDefault());
+    custom.addEventListener('click', () => customInput.click());
+    customInput.addEventListener('change', () => {
+      const color = customInput.value;
+      if (partial()) applySelectionStyle({ color });
+      else applyLatex(l => setMathColor(l, color));
+    });
+    grid.append(custom, customInput);
+    bar.append(grid);
+    bar.append(mk('mft-btn', t('框', 'Box'), () => applyLatex(l => wrapMath(l, 'boxed')), t('加包围框 \\boxed', 'Add \\boxed frame')));
+    bar.append(mk('mft-btn mft-underline', t('下划线', 'U'), () => applyLatex(l => toggleWrapMath(l, 'underline')), t('下划线 \\underline（再次点击取消）', 'Underline \\underline (click again to remove)')));
+    const size = document.createElement('select');
+    size.className = 'mft-size';
+    for (const s of MATH_SIZES) { const o = document.createElement('option'); o.value = s; o.textContent = s.replace('style', ''); size.append(o); }
+    size.title = t('数学字号样式', 'Math size style');
+    size.addEventListener('change', () => applyLatex(l => resize(l, size.value)));
+    bar.append(size);
+    // fonts (conditional) — icon shows the letter A rendered in that alphabet
+    const fonts = document.createElement('div');
+    fonts.className = 'mft-fonts';
+    bar.append(fonts);
+    // accents dropdown grid
+    const accBtn = mk('mft-btn', t('重音 ▾', 'Accents ▾'), () => {}, t('数学重音', 'Math-mode accents'));
+    const accGrid = document.createElement('div');
+    accGrid.className = 'mft-accents';
+    for (const [cmd, glyph, mode] of MATH_ACCENTS) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'mft-accent';
+      b.innerHTML = `<span class="mft-glyph${mode === 'over' && cmd === 'overline' ? ' mft-over' : ''}">${glyph}</span>`;
+      b.title = '\\' + cmd; b.setAttribute('aria-label', '\\' + cmd);
+      b.addEventListener('mousedown', e => e.preventDefault());
+      b.addEventListener('click', () => { accGrid.hidden = true; applyLatex(l => wrapMath(l, cmd)); });
+      accGrid.append(b);
+    }
+    accGrid.hidden = true;
+    accBtn.addEventListener('click', () => { accGrid.hidden = !accGrid.hidden; });
+    bar.append(accBtn, accGrid);
+  }
+
+  function fillFonts(latex) {
+    const fonts = bar.querySelector('.mft-fonts');
+    fonts.replaceChildren();
+    const list = classifyContent(latex) === 'alpha' ? MATH_FONTS_ALPHA : MATH_FONTS_SYMBOL;
+    for (const [cmd, glyph] of list) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'mft-font'; b.textContent = glyph;
+      b.title = '\\' + cmd; b.setAttribute('aria-label', '\\' + cmd);
+      b.addEventListener('mousedown', e => e.preventDefault());
+      b.addEventListener('click', () => partial()
+        ? applySelectionStyle(mathFontStyles[cmd])
+        : applyLatex(l => wrapMath(l, cmd)));
+      fonts.append(b);
+    }
+    const clear = document.createElement('button');
+    clear.type = 'button'; clear.className = 'mft-font mft-clear'; clear.textContent = '×';
+    clear.title = t('清除字体样式', 'Clear font style');
+    clear.setAttribute('aria-label', clear.title);
+    clear.addEventListener('mousedown', e => e.preventDefault());
+    clear.addEventListener('click', () => applyLatex(l => clearMathFont(l)));
+    fonts.append(clear);
+  }
+  return {buildBar,fillFonts};
+}
+
 export function installMathFloatToolbar({ editor }) {
   const bar = document.createElement('div');
   bar.className = 'math-float-toolbar';
@@ -380,98 +477,7 @@ export function installMathFloatToolbar({ editor }) {
     return true;
   };
 
-  // ---- toolbar content (built once per language) ----
-  function buildBar() {
-    bar.replaceChildren();
-    const mk = (cls, label, onclick, title) => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = cls; b.textContent = label;
-      b.title = title || label; b.setAttribute('aria-label', b.title);
-      b.addEventListener('mousedown', e => e.preventDefault());
-      b.addEventListener('click', onclick);
-      return b;
-    };
-    // color grid (Word-like swatches, LaTeX official base colors)
-    const grid = document.createElement('div');
-    grid.className = 'mft-colors';
-    for (const { name: c, hex } of LATEX_COLOR_SWATCHES) {
-      const color = hex.toLowerCase();
-      const s = document.createElement('button');
-      s.type = 'button'; s.className = 'mft-swatch'; s.dataset.color = c;
-      s.style.background = hex;
-      s.title = `${c} ${hex}`; s.setAttribute('aria-label', `\\textcolor{${c}}`);
-      s.addEventListener('mousedown', e => e.preventDefault());
-      s.addEventListener('click', () => current?.partial
-        ? applySelectionStyle({ color: c })
-        : applyLatex(l => setMathColor(l, c)));
-      grid.append(s);
-    }
-    const custom = document.createElement('button');
-    custom.type = 'button'; custom.className = 'mft-color-custom';
-    custom.title = t('调色盘…', 'Custom…'); custom.setAttribute('aria-label', custom.title);
-    const customInput = document.createElement('input');
-    customInput.type = 'color'; customInput.hidden = true;
-    custom.addEventListener('mousedown', e => e.preventDefault());
-    custom.addEventListener('click', () => customInput.click());
-    customInput.addEventListener('change', () => {
-      const color = customInput.value;
-      if (current?.partial) applySelectionStyle({ color });
-      else applyLatex(l => setMathColor(l, color));
-    });
-    grid.append(custom, customInput);
-    bar.append(grid);
-    bar.append(mk('mft-btn', t('框', 'Box'), () => applyLatex(l => wrapMath(l, 'boxed')), t('加包围框 \\boxed', 'Add \\boxed frame')));
-    bar.append(mk('mft-btn mft-underline', t('下划线', 'U'), () => applyLatex(l => toggleWrapMath(l, 'underline')), t('下划线 \\underline（再次点击取消）', 'Underline \\underline (click again to remove)')));
-    const size = document.createElement('select');
-    size.className = 'mft-size';
-    for (const s of MATH_SIZES) { const o = document.createElement('option'); o.value = s; o.textContent = s.replace('style', ''); size.append(o); }
-    size.title = t('数学字号样式', 'Math size style');
-    size.addEventListener('change', () => applyLatex(l => setMathSize(l, size.value)));
-    bar.append(size);
-    // fonts (conditional) — icon shows the letter A rendered in that alphabet
-    const fonts = document.createElement('div');
-    fonts.className = 'mft-fonts';
-    bar.append(fonts);
-    // accents dropdown grid
-    const accBtn = mk('mft-btn', t('重音 ▾', 'Accents ▾'), () => {}, t('数学重音', 'Math-mode accents'));
-    const accGrid = document.createElement('div');
-    accGrid.className = 'mft-accents';
-    for (const [cmd, glyph, mode] of MATH_ACCENTS) {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'mft-accent';
-      b.innerHTML = `<span class="mft-glyph${mode === 'over' && cmd === 'overline' ? ' mft-over' : ''}">${glyph}</span>`;
-      b.title = '\\' + cmd; b.setAttribute('aria-label', '\\' + cmd);
-      b.addEventListener('mousedown', e => e.preventDefault());
-      b.addEventListener('click', () => { accGrid.hidden = true; applyLatex(l => wrapMath(l, cmd)); });
-      accGrid.append(b);
-    }
-    accGrid.hidden = true;
-    accBtn.addEventListener('click', () => { accGrid.hidden = !accGrid.hidden; });
-    bar.append(accBtn, accGrid);
-  }
-
-  function fillFonts(latex) {
-    const fonts = bar.querySelector('.mft-fonts');
-    fonts.replaceChildren();
-    const list = classifyContent(latex) === 'alpha' ? MATH_FONTS_ALPHA : MATH_FONTS_SYMBOL;
-    for (const [cmd, glyph] of list) {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'mft-font'; b.textContent = glyph;
-      b.title = '\\' + cmd; b.setAttribute('aria-label', '\\' + cmd);
-      b.addEventListener('mousedown', e => e.preventDefault());
-      b.addEventListener('click', () => current?.partial
-        ? applySelectionStyle(mathFontStyles[cmd])
-        : applyLatex(l => wrapMath(l, cmd)));
-      fonts.append(b);
-    }
-    const clear = document.createElement('button');
-    clear.type = 'button'; clear.className = 'mft-font mft-clear'; clear.textContent = '×';
-    clear.title = t('清除字体样式', 'Clear font style');
-    clear.setAttribute('aria-label', clear.title);
-    clear.addEventListener('mousedown', e => e.preventDefault());
-    clear.addEventListener('click', () => applyLatex(l => clearMathFont(l)));
-    fonts.append(clear);
-  }
+  const {buildBar,fillFonts}=mathStyleControls(bar,applyLatex,()=>current?.partial,applySelectionStyle,t);
 
   function position(el, rect) {
     el.hidden = false;

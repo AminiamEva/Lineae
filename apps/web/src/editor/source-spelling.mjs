@@ -44,7 +44,7 @@ export function proseSpelling(raw,target,children=[]) {
       token=physicalAtom;
       value=atom;
       end=tokens.lastIndex=index+token.length;
-      protectedRanges.push({from:index,to:end,atom:true});
+      protectedRanges.push({from:index,to:end,atom:true,...(atom==='\\\\\n'?{hardBreak:true}:{})});
       nextAtom++;
     }else if(token[0]==='%' || /^[\r\n]/.test(token)){
       if(token[0]!=='%'){

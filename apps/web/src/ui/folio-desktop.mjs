@@ -4,7 +4,7 @@ import {icon} from '../editor/icons.js';
 // The foreground editor owns input and undo. Mirror committed edits to the
 // existing source session, so locks, close prompts and disk saves all see the
 // same bytes. Returning to rich editing commits that session once.
-export function installDesktopFolio({preview,source,setSourceMode,getDocument,changed,save,replace,asset,report,t,onState}){
+export function installDesktopFolio({preview,source,setSourceMode,getDocument,changed,save,replace,asset,editDrawing,report,t,onState}){
   const toggle=document.querySelector('#native-tex-toggle');
   if(!toggle)return;
   const button=document.createElement('button');
@@ -12,8 +12,19 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
   button.setAttribute('role','switch');
   button.setAttribute('aria-checked','false');
   let session;
-  function layoutStatus({layout,state}){
-    if(!layout)return;
+  function layoutStatus({engine,layout,state}){
+    if(!layout||state.loading)return;
+    if(engine==='xe'){
+      // The adjacent engine selector already identifies a settled XeLaTeX
+      // page. This control can retry a native session, never enter Draft.
+      const retry=!state.native||state.phase==='error';
+      layout.hidden=!retry&&(!state.status||state.status==='XeLaTeX');
+      layout.disabled=!retry;
+      layout.textContent=retry?t('重试 XeLaTeX','Retry XeLaTeX'):state.status;
+      layout.title=retry?state.status??'':state.phase==='paragraph'?
+        t('XeTeX 已排版，PDF 正在更新','Live XeTeX layout. Updating PDF…'):'';
+      return;
+    }
     const glyph=state.phase==='error'?'warning':'layout';
     if(layout.dataset.icon!==glyph){
       layout.dataset.icon=glyph;
@@ -67,14 +78,23 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
       if(source.hidden){preview.resumeFromFolio();return;}
       if(source.split)source.setSplit(false);
       const frame=document.createElement('iframe');
-      own=session={frame,wasPaper,split,state:{view:wasPaper?'paper':split?'split':'source',loading:true}};
-      const data=await getDocument();
+      const engine=toggle.dataset?.engine==='lua'?'lua':'xe';
+      own=session={frame,wasPaper,split,engine,state:{view:wasPaper?'paper':split?'split':'source',loading:true}};
+      const data=await getDocument(engine);
       if(session!==own||own.closing)return;
       if(!data.current()||source.hidden||source.value!==data.source)throw Error(t('文档已变更。','The document changed.'));
       let previous=data.source;
       const host={
-        data:{...data,embedded:true,view:own.state.view},
-        runtime:{invoke:window.__TAURI__.core.invoke,listen:window.__TAURI__.event?.listen,
+        data:{...data,embedded:true,engine,view:own.state.view},
+        editDrawing:editDrawing&&(target=>{
+          const current=()=>session===own&&!own.closing&&data.current()&&!source.hidden&&source.value===previous;
+          return current()&&editDrawing({...target,replace:(...args)=>{
+            if(!current()||!target.replace(...args))return false;
+            frame.contentWindow.focus();
+            return true;
+          }});
+        }),
+        runtime:{invoke:window.__TAURI__.core.invoke,listen:window.__TAURI__.event?.listen,xeLive:engine==='xe',
           windowOwner:window.__LINEAE_TEX_WINDOW__},
         ready(client){
           if(session!==own||own.closing)return;
@@ -85,7 +105,8 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
           if(session!==own||own.closing||!own.client)return;
           const previousState=own.state;
           own.state=next;
-          if(previousState.status!==next.status||previousState.native!==next.native)layoutStatus(own);
+          if(previousState.status!==next.status||previousState.native!==next.native||previousState.phase!==next.phase)
+            layoutStatus(own);
           onState?.(next,previousState);
         },
         sync(text,change){
@@ -168,11 +189,5 @@ export function installDesktopFolio({preview,source,setSourceMode,getDocument,ch
       return result;
     }catch(error){report(error);return false;}
   }
-  // A delayed menu selection must not execute in the next document or
-  // against a selection made while the menu was open.
-  function capture(){
-    const own=session,current=own?.client?.captureTarget?.();
-    return (key,value)=>session===own&&!own?.closing&&current?.()?command(key,value):false;
-  }
-  return {finish,leave,command,capture,relocalize,get active(){return !!session;},get state(){return session?.state;}};
+  return {finish,leave,command,relocalize,get active(){return !!session;},get state(){return session?.state;}};
 }

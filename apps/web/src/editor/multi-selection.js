@@ -1,27 +1,29 @@
 import { Extension } from '@tiptap/core';
-import { DOMSerializer } from '@tiptap/pm/model';
+import { plainPaste } from './prose-input.js';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
 const key = new PluginKey('lineaeMultiSelection');
 
-function mergeRanges(ranges) {
-  const merged = [];
-  for (const range of ranges.filter(({from,to})=>from<to).sort((a,b)=>a.from-b.from)) {
-    const last=merged.at(-1);
-    if (last && range.from<=last.to) last.to=Math.max(last.to,range.to);
-    else merged.push({...range});
-  }
-  return merged;
+import {mergeRanges} from './selection-ranges.mjs';
+
+export function multipleRanges(state) {
+  const ranges=key.getState(state);
+  return ranges?.length>1 ? ranges : null;
 }
 
-function replaceRanges(view, ranges, text='', event) {
+export function replaceRanges(view, ranges, text='', event) {
   const transaction=view.state.tr;
   if(event)transaction.setMeta('uiEvent',event);
   for (const {from,to} of [...ranges].reverse()) transaction.delete(from,to);
-  const position=ranges[0].from;
-  if(text)transaction.insertText(text,position);
-  transaction.setSelection(TextSelection.near(transaction.doc.resolve(position+text.length)));
+  const position=transaction.mapping.map(ranges[0].from);
+  const start=transaction.steps.length;
+  if(text && event==='paste'){
+    const target=transaction.doc.resolve(position);
+    transaction.insert(position,plainPaste(view.state.schema,text,target.parent,target.marks()));
+  }else if(text)transaction.insertText(text,position);
+  const end=transaction.mapping.slice(start).map(position);
+  transaction.setSelection(TextSelection.near(transaction.doc.resolve(end)));
   view.dispatch(transaction.scrollIntoView());
 }
 
@@ -121,19 +123,22 @@ export const MultiSelection = Extension.create({
   },
 });
 
-function copyRanges(view,event,cut) {
-  const ranges=key.getState(view.state);
-  if(ranges.length<2 || !event.clipboardData)return false;
-  const {doc,schema}=view.state;
-  const serializer=DOMSerializer.fromSchema(schema);
-  const container=document.createElement('div');
+export function multipleContent(view,ranges) {
+  const container=document.createElement('div'),parts=[];
   for(const {from,to} of ranges) {
-    const part=document.createElement('div');
-    part.append(serializer.serializeFragment(doc.slice(from,to).content));
-    container.append(part);
+    const {dom,text}=view.serializeForClipboard(view.state.doc.slice(from,to));
+    container.append(dom);
+    parts.push(text);
   }
-  event.clipboardData.setData('text/html',container.innerHTML);
-  event.clipboardData.setData('text/plain',ranges.map(({from,to})=>doc.textBetween(from,to,'\n',node=>node.attrs.latex??'')).join('\n'));
+  return {html:container.innerHTML,text:parts.join('\n')};
+}
+
+function copyRanges(view,event,cut) {
+  const ranges=multipleRanges(view.state);
+  if(!ranges || !event.clipboardData)return false;
+  const {html,text}=multipleContent(view,ranges);
+  event.clipboardData.setData('text/html',html);
+  event.clipboardData.setData('text/plain',text);
   event.preventDefault();
   if(cut&&view.editable!==false&&!view.composing)replaceRanges(view,ranges,'','cut');
   return true;

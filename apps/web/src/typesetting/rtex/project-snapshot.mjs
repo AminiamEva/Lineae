@@ -1,11 +1,13 @@
-import {projectPath} from '../../project/paths.mjs';
+import {dependencyCommands} from '../../project/dependency-commands.mjs';
+import {readOptionList} from '../../../latex/packages.mjs';
+import {portablePathKey,projectPath} from '../../project/paths.mjs';
 import {
-  attachedPackagePaths, graphicsReferenceConfiguration, literalGraphicsReferences, resolveGraphicsReference,
+  attachedPackagePaths, graphicSuffixes, graphicsReferenceConfiguration, literalGraphicsReferences, resolveGraphicsReference,
 } from '../../project/reference-paths.mjs';
 import {documentResourceReferences,readsProjectReferences} from '../../project/resource-references.mjs';
 import {codeListing} from '../../../latex/code-listing.mjs';
 import {parseDocument} from '../../../latex/document.mjs';
-import {groupEnd,sourceStructure} from '../../../latex/source-structure.mjs';
+import {groupEnd,skipTrivia} from '../../../latex/source-structure.mjs';
 import {DEFAULT_DOCUMENT_SOURCE} from '../../editor/default-document.mjs';
 
 const encoder = new TextEncoder();
@@ -15,22 +17,21 @@ const encoder = new TextEncoder();
 // Resolve literal preamble declarations before choosing a fallback PDF.
 export function cropsOutputPage(source='') {
   if(!source.includes('standalone') && !source.includes('preview'))return false;
-  const trivia=/(?:\s+|%[^\r\n]*(?:\r\n|\r|\n|$))*/y;
-  function skip(at){trivia.lastIndex=at;trivia.exec(source);return trivia.lastIndex;}
-  for(const token of sourceStructure(source)){
+  for(const token of dependencyCommands(source)){
+    if(token.fromDefinition || !token.topLevel)continue;
     if(token.kind==='begin' && token.value==='\\begin{document}')break;
-    if(!token.topLevel || !['\\documentclass','\\usepackage','\\RequirePackage'].includes(token.value))continue;
-    let at=skip(token.end),options='';
+    if(!['\\documentclass','\\usepackage','\\RequirePackage'].includes(token.value))continue;
+    let at=skipTrivia(source,token.end),options='';
     if(source[at]==='['){
       const end=groupEnd(source,at);if(end<0)continue;
       options=source.slice(at+1,end-1);
-      at=skip(end);
+      at=skipTrivia(source,end);
     }
     if(source[at]!=='{')continue;
     const end=groupEnd(source,at);if(end<0)continue;
-    const packages=source.slice(at+1,end-1).split(',').map(name=>name.trim());
+    const packages=readOptionList(source.slice(at+1,end-1)).map(item=>item.semantic);
     if(token.value==='\\documentclass'?packages[0]==='standalone':
-      packages.includes('preview')&&!options.split(',').some(value=>value.trim()==='inactive'))return true;
+      packages.includes('preview')&&!readOptionList(options).some(item=>item.semantic==='inactive'))return true;
   }
   return false;
 }
@@ -45,6 +46,13 @@ const digestHex=async buffer=>hex(await crypto.subtle.digest('SHA-256',buffer));
 const endDocument='\\end{document}';
 const defaultEmptyBody=DEFAULT_DOCUMENT_SOURCE.slice(0,DEFAULT_DOCUMENT_SOURCE.indexOf(endDocument)).trimEnd();
 const defaultWritingPaper=DEFAULT_DOCUMENT_SOURCE.replace(endDocument,'\\thispagestyle{empty}\\null\n'+endDocument);
+
+// New documents can contain one extra paragraph separator after a view
+// change. Only the built-in preamble with an empty body owns this sheet.
+export function defaultPaperFor(source) {
+  return source.startsWith(defaultEmptyBody)&&source.slice(defaultEmptyBody.length).trim()===endDocument
+    ?defaultWritingPaper:source;
+}
 
 // An empty body can produce no TeX shipout. Supply writing paper only to
 // the renderer. Keep the signature, source bindings and saved bytes keyed
@@ -61,8 +69,8 @@ export function withEmptyWritingPaper(snapshot) {
   }))return snapshot;
   // The native host recognises its built-in writing sheet byte for byte.
   // Custom preambles can ship pages themselves and need the guarded form.
-  const isDefault=source.slice(0,end).trimEnd()===defaultEmptyBody&&source.slice(end).trimEnd()===endDocument;
-  const paper=isDefault?defaultWritingPaper:source.slice(0,end)+'\\ifnum\\ReadonlyShipoutCounter=0\\relax\\ifdim\\pagetotal=0pt\\relax'+
+  const staged=defaultPaperFor(source);
+  const paper=staged!==source?staged:source.slice(0,end)+'\\ifnum\\ReadonlyShipoutCounter=0\\relax\\ifdim\\pagetotal=0pt\\relax'+
     '\\ifvmode\\thispagestyle{empty}\\null\\fi\\fi\\fi'+document.eol+source.slice(end);
   const files=snapshot.files?.some(file=>file.path===snapshot.mainFile)
     ?snapshot.files.map(file=>file.path===snapshot.mainFile?{...file,bytes:Array.from(encoder.encode(paper))}:file)
@@ -74,51 +82,64 @@ export function withEmptyWritingPaper(snapshot) {
 // Stage only dependencies already present as immutable, selected File objects.
 export async function nativeAttachedSnapshot(source,attachments,{filename='main.tex',engine}={}) {
   const mainFile='main.tex',files=[],manifest=[];
-  const used=new Set(),portable=new Set();
+  const used=new Set(),portable=new Set([portablePathKey(mainFile)]);
   const known=new Map(attachments.filter(([path])=>{
     try{return path!==mainFile&&projectPath(path)===path;}
     catch{return false;}
   }));
-  const pending=known.size?[...documentResourceReferences(source,known,{mainFile,engine})]:[];
-  const addPackages=(text,ownerPath)=>{
+  const pending=[];
+  const graphics=known.size && (engine==='xelatex'||engine==='lualatex')
+    ?graphicsReferenceConfiguration(source,{engine,ownerPath:mainFile}):null;
+  function addReferences(text,ownerPath,options={}){
+    const pictures=new Set();
+    for(const reference of documentResourceReferences(text,known,{mainFile,engine,...options})){
+      if(reference.command==='includegraphics')pictures.add(reference.path);
+      else pending.push(reference);
+    }
+    if(options.auxiliaryRoot!==undefined)return;
     if(engine==='xelatex')for(const path of attachedPackagePaths(text,ownerPath,known))pending.push({path});
-  };
+    // epsfig and two-option graphics use the same driver as ordinary images.
+    if(graphics)for(const reference of literalGraphicsReferences(text))pictures.add(reference.path);
+    // Retain the main driver and extension order when a fragment overrides the graphics path.
+    const config=graphics && ownerPath!==mainFile && /\\(?:graphicspath|DeclareGraphicsExtensions|DeclareGraphicsRule)\b/.test(text)
+      ? graphicsReferenceConfiguration(source,{engine,ownerPath:mainFile,fragment:text}) : graphics;
+    for(const picture of pictures){
+      const resolution=resolveGraphicsReference(picture,{ownerPath:mainFile,config,assets:known});
+      if(resolution.status==='resolved' && (graphics || /\.[^/]+$/.test(picture) ||
+          graphicSuffixes.has(resolution.extension)))pending.push({command:'includegraphics',path:resolution.path});
+      else if(/\.[^/]+$/.test(picture))pending.push({command:'includegraphics',path:picture});
+    }
+  }
+  if(known.size)addReferences(source,mainFile);
   // An arXiv-style submission may contain the finished bibliography as
   // its only bibliography input. The standalone buffer is called main.tex
   // internally, even when the file the user opened has a different name.
   const bibliographyPath=filename.split(/[\\/]/).pop().replace(/\.tex$/i,'.bbl');
   if(/\.bbl$/i.test(bibliographyPath)&&known.has(bibliographyPath))pending.push({path:bibliographyPath});
-  addPackages(source,mainFile);
-  if((engine==='xelatex'||engine==='lualatex')&&known.size){
-    // \includegraphics{plot} may name no extension and live under a
-    // \graphicspath directory. Stage the file TeX will actually select.
-    const graphics=graphicsReferenceConfiguration(source,{engine,ownerPath:mainFile});
-    for(const reference of literalGraphicsReferences(source)){
-      const resolution=resolveGraphicsReference(reference.path,{ownerPath:mainFile,config:graphics,assets:known});
-      if(resolution.status==='resolved')pending.push({path:resolution.path});
-    }
-  }
   let total=encoder.encode(source).byteLength;
   if(total>limits.maxSourceBytes)throw new RangeError('Document source exceeds snapshot limit');
   const expanded=new Set();
   let rootPreamble;
   for(const reference of pending){
     const {auxiliaryRoot,importRoot}=reference;
-    const wanted=reference.path.replace(/^\.\//,'');
-    const candidates=known.has(wanted)?[wanted]:auxiliaryRoot!==undefined?[]:
+    let wanted;
+    try {wanted=projectPath(reference.path);}
+    catch {continue;}
+    const picture=reference.command==='includegraphics';
+    const candidates=known.has(wanted)?[wanted]:picture||auxiliaryRoot!==undefined?[]:
       [...known.keys()].filter(path=>path.replace(/\.[^./]+$/,'')===wanted);
     if(candidates.length!==1)continue;
     const path=candidates[0],file=known.get(path);
-    const scan=readsProjectReferences(reference,path);
+    const scan=!picture && readsProjectReferences(reference,path);
     const visit=scan ? path+'\0'+(auxiliaryRoot??'')+'\0'+(importRoot??'') : null;
     if(used.has(path) && (!scan || expanded.has(visit)))continue;
     let resource=cachedAttachments.get(file);
     if(!used.has(path)){
-      const key=path.toLowerCase();
+      const key=portablePathKey(path);
       if(portable.has(key))throw new TypeError('Duplicate attached snapshot path');
       used.add(path);portable.add(key);
       if(files.length>=limits.maxFiles-1)throw new RangeError('Too many attached snapshot files');
-      const tex=/\.(?:tex|(?:pdf|eps|ps)_tex)$/i.test(path);
+      const tex=/\.(?:tex|sty|cls|(?:pdf|eps|ps)_tex)$/i.test(path);
       if(file.size>(tex?limits.maxSourceBytes:limits.maxFileBytes))
         throw new RangeError('Attached file exceeds snapshot limit: '+path);
       total+=file.size;
@@ -136,8 +157,7 @@ export async function nativeAttachedSnapshot(source,attachments,{filename='main.
       expanded.add(visit);
       const child=new TextDecoder().decode(Uint8Array.from(resource.bytes));
       const preamble=auxiliaryRoot===undefined ? (rootPreamble??=parseDocument(source)?.start??'') : '';
-      pending.push(...documentResourceReferences(child,known,{mainFile,preamble,engine,auxiliaryRoot,importRoot}));
-      if(auxiliaryRoot===undefined)addPackages(child,path);
+      addReferences(child,path,{preamble,auxiliaryRoot,importRoot});
     }
   }
   files.sort((left,right)=>left.path.localeCompare(right.path,'en'));
@@ -197,7 +217,7 @@ export async function nativeProjectSnapshot(project, options = {}) {
         || (!options.includeGeneratedInputs && (parts.slice(0, -1).some(part => outputDirectories.has(part.toLowerCase()))
         || generatedFile.test(path)))) continue;
     if (projectPath(path) !== path) throw new TypeError('Invalid project snapshot path');
-    const portablePath = path.toLowerCase();
+    const portablePath = portablePathKey(path);
     if (paths.has(portablePath)) throw new TypeError('Duplicate project snapshot path');
     paths.add(portablePath);
     if (records.length >= bounds.maxFiles) throw new RangeError('Project snapshot has too many files');

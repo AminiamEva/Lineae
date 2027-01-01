@@ -180,3 +180,13 @@ test('a comment at the end of the file survives edits', () => {
   assert.ok(text.endsWith('% trailing note\n'));
   assert.match(text, /title=\{y\}/);
 });
+
+test('removing a field retains intervening comments including commas and CRLF',()=>{
+  for(const tail of ['',', author={A}']){
+    const editor=createBibEditor('@misc{k, title={T}, % keep, please\r\n  year={2026}'+tail+'\r\n}');
+    expectOk(editor.updateEntry('k',{fields:{year:null}}));
+    const result=editor.toBibTeX();
+    assert.ok(result.includes('% keep, please\r\n'));
+    assert.deepEqual(parseBib(result).entries[0].fields.map(f=>f.name),tail?['title','author']:['title']);
+  }
+});

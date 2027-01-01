@@ -1,6 +1,6 @@
-import {bounds,caret,fields} from './model.mjs';
-import {joinsCjk} from './parse.mjs';
-import {textChange} from './operations.mjs';
+import {bounds,caret,fields,inside,guardInitial} from './model.mjs';
+import {skipTrivia} from '../latex/source-structure.mjs';
+import {textChange,keepJoins} from './operations.mjs';
 
 // Search the same graphemes used for hit testing. Soft wraps join. A field
 // boundary, a hard break or any object interrupts a searchable sequence.
@@ -23,7 +23,7 @@ function* paragraphs(layout){
 }
 
 export function findMatches(layout,query){
-  if(!query)return [];
+  if(!query||layout.inputOnly)return [];
   const literal=fold(query).replace(/[.*+?^${}|[\]\\]/g,'\\$&');
   const pattern=new RegExp(literal,'giu'),matches=[];
   for(const {part,cells} of paragraphs(layout)){
@@ -34,9 +34,17 @@ export function findMatches(layout,query){
       text+=fold(c.text);
     }
     offset[text.length]=cells.length;
-    for(const hit of text.matchAll(pattern)){
+    pattern.lastIndex=0;
+    for(let hit;(hit=pattern.exec(text));){
       const start=offset[hit.index],end=offset[hit.index+hit[0].length];
-      if(start==null||end==null)continue; // no partial emoji or combining mark
+      if(start==null||end==null){
+        // A match inside a logo, ligature or emoji may overlap a valid
+        // occurrence. Restart at the next complete cell.
+        let at=hit.index+1;
+        while(offset[at]==null)at++;
+        pattern.lastIndex=at;
+        continue;
+      }
       const spans=[];
       for(let i=start;i<end;i++){
         const {from,to}=cells[i];
@@ -46,11 +54,14 @@ export function findMatches(layout,query){
       matches.push({from:cells[start].from,to:cells[end-1].to,text:hit[0],part,spans});
     }
   }
-  return matches;
+  return matches.sort((a,b)=>a.from-b.from);
 }
 
 export function replaceMatches(m,layout,matches,value){
-  if(!matches.length||/[\r\n]/.test(value))return;
+  if(layout.inputOnly||!matches.length||/[\r\n]/.test(value))return;
+  // Search replacements are literal text even inside a table. Only
+  // the clipboard command may distribute tab-separated cells.
+  value=value.replace(/\t/g,' ');
   const ranges=[],current=new Set(fields(m.doc)),replacement=fold(value);
   for(const hit of matches){
     if(!current.has(hit.part))return;
@@ -77,13 +88,10 @@ export function replaceMatches(m,layout,matches,value){
     if(spans.length>1||first.from<from||first.to>to){
       if(!part.runs)return;
       const insert=value?first.insert:'';
-      spans.forEach((s,i)=>{
-        edits.push({...s,insert:i?'':insert,paperSpaces:first.paperSpaces});
-        const end=spans[i+1]?.from;
-        if(end!=null&&/^[ \t]*[\r\n]+[ \t]*$/.test(m.source.slice(s.to,end))&&
-          joinsCjk(m.source,s.to,m.source,end))edits.push({from:s.to,to:s.to,insert:'%'});
-      });
-      next??=caret(from+insert.length);
+      const visible=spans.map((s,i)=>({...s,insert:i?'':insert,paperSpaces:first.paperSpaces}));
+      const local=keepJoins(m.source,part,{edits:visible,next:caret(from+insert.length)});
+      edits.push(...local.edits);
+      next??=local.next;
     }else{
       edits.push(...op.edits);
       next??=op.next;
@@ -98,6 +106,26 @@ export function replaceMatches(m,layout,matches,value){
     if(last&&e.from===last.from&&e.to===last.to&&e.insert===last.insert)continue;
     if(last&&e.from<last.to)return;
     unique.push(e);
+  }
+  // Separate matches can collectively remove a whole paragraph or
+  // uncover a bracket at the beginning of an item. Check the combined
+  // deletion before publishing, preserving the untouched whitespace.
+  if(!value)for(let i=0;i<unique.length;i++){
+    const first=unique[i];
+    if(first.insert)continue;
+    const {part,block}=inside(m.doc,first.from);
+    if(part?.bodyFrom!==first.from)continue;
+    let j=i,at=skipTrivia(m.source,first.to);
+    while(unique[j+1]?.from===at&&!unique[j+1].insert&&at<part.bodyTo)
+      at=skipTrivia(m.source,unique[++j].to);
+    if(j===i)continue;
+    if(at>=part.bodyTo&&part.type==='paragraph'&&!part.argument){
+      first.insert='\\strut{}';
+      if(!i)next=caret(first.from);
+    }else if(at<part.bodyTo&&(block.type==='list'||block.type==='table')){
+      const insert=guardInitial(m.source[at],block.type==='table');
+      if(insert!==m.source[at])unique.splice(j+1,0,{from:at,to:at+1,insert});
+    }
   }
   return {edits:unique,next};
 }
@@ -132,12 +160,24 @@ export function createFind({read,select,transact,t,focusPaper}){
   for(const [name,path] of Object.entries(paths)){
     field(name).innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
   }
-  let model,frame,hits=[],index=-1;
-  function scan(){
+  let model,frame,revision,term,hits=[],index=-1;
+  let origin,preview,selection;
+  function sync(){
+    if(bar.hidden)return;
     const {m,layout}=read();
-    model=m;frame=layout;
-    hits=findMatches(layout,query.value);
-    const [a,b]=bounds(m.selection);
+    const changed=model!==m||frame!==layout||revision!==m.revision||term!==query.value;
+    if(!changed&&selection===m.selection)return;
+    // External paper edits and manual navigation own their new selection.
+    // Only the temporary range selected by this search may be rolled back.
+    if(model!==m||revision!==m.revision||preview!==m.selection){
+      origin=m.selection;preview=null;
+    }
+    if(changed){
+      model=m;frame=layout;revision=m.revision;term=query.value;
+      hits=findMatches(layout,term);
+    }
+    selection=m.selection;
+    const [a,b]=bounds(selection);
     index=hits.findIndex(h=>h.from===a&&h.to===b);
     for(const name of ['previous','next','replace','all'])field(name).disabled=!hits.length;
     count.value=query.value?(index+1)+' / '+hits.length:'';
@@ -147,12 +187,18 @@ export function createFind({read,select,transact,t,focusPaper}){
     index=(i+hits.length)%hits.length;
     const {from,to}=hits[index];
     count.value=(index+1)+' / '+hits.length;
-    select({anchor:from,head:to},false,true);
+    const [a,b]=bounds(read().m.selection);
+    if(a===from&&b===to)return;
+    preview={anchor:from,head:to};
+    select(preview,false,true);
   }
   function seek(dir=0){
-    const {m,layout}=read();
-    if(!dir||model!==m||frame!==layout)scan();
-    if(!hits.length)return;
+    sync();
+    const {m}=read();
+    if(!hits.length){
+      if(preview===m.selection)select(origin,false,true);
+      return;
+    }
     const [a,b]=bounds(m.selection);
     if(dir&&hits[index]?.from===a&&hits[index].to===b)return show(index+dir);
     if(dir<0)return show(hits.findLastIndex(h=>h.to<=a));
@@ -161,7 +207,7 @@ export function createFind({read,select,transact,t,focusPaper}){
   }
   function replace(all){
     const {m,layout}=read();
-    if(model!==m||frame!==layout)scan();
+    sync();
     if(!hits.length)return;
     const [a,b]=bounds(m.selection);
     if(!all&&(hits[index]?.from!==a||hits[index].to!==b))return seek();
@@ -174,7 +220,7 @@ export function createFind({read,select,transact,t,focusPaper}){
   function close(){
     if(bar.hidden)return;
     bar.hidden=true;
-    hits=[];frame=model=null;
+    hits=[];frame=model=origin=preview=selection=null;
     focusPaper();
   }
   function open(){
@@ -198,17 +244,17 @@ export function createFind({read,select,transact,t,focusPaper}){
     query.focus();query.select();
     seek();
   }
-  bar.onfocusin=()=>{
-    const {m,layout}=read();
-    if(model!==m||frame!==layout)scan();
-  };
+  bar.onfocusin=sync;
   query.oninput=e=>{if(!e.isComposing)seek();};
   query.oncompositionend=()=>seek();
   field('next').onclick=()=>seek(1);
   field('previous').onclick=()=>seek(-1);
   field('close').onclick=close;
-  field('replace').onclick=()=>replace(false);
-  field('all').onclick=()=>replace(true);
+  for(const name of ['replace','all'])field(name).onclick=()=>{
+    replace(name==='all');
+    // Disabling the last enabled action can drop keyboard focus to body.
+    if(!hits.length)query.focus();
+  };
   bar.onkeydown=e=>{
     if(e.isComposing)return;
     if(e.key==='Escape'){e.preventDefault();close();}
@@ -218,5 +264,5 @@ export function createFind({read,select,transact,t,focusPaper}){
       else replace(e.ctrlKey||e.metaKey);
     }
   };
-  return {open,close};
+  return {open,close,sync};
 }

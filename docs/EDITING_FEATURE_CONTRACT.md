@@ -112,6 +112,8 @@ argument to longer text braces only the edited argument.
   spaces in prose, including text beside an inline formula. The clipboard
   does not normalize whitespace already present in imported TeX or code.
   See `tests/document-isolation.cjs`.
+  Merging formatting keeps explicit spaces. A paste into several selected
+  ranges keeps the same space and line-break rules in the replacement.
 - Serialization of a `typedSpace` text node replaces every space with
   `\space{}`; therefore N explicitly typed spaces serialize as
   `\space{}\space{}...` (N copies), matching the user-visible example.
@@ -324,7 +326,8 @@ surface.
   Figure, subfigure and table caption source text is searched with the body;
   navigating to a caption scrolls to it and, on an explicit next/previous,
   focuses and selects the caption text. Replace updates the caption attribute
-  and keeps the caption source-backed. Replacement inserts literal text,
+  and keeps the caption source-backed. Both Replace and Replace All escape
+  literal TeX punctuation once in captions. Replacement inserts literal text,
   with regular expression substitutions evaluated in the original paragraph
   or caption. Wildcards cannot remove inline objects. Composition keys must
   not trigger replacement, navigation or dismissal.
@@ -480,6 +483,10 @@ therefore places its table on page 2 in Lua and page 3 in Xe.
   cells, captions, labels and surrounding float bytes fixed unless that exact
   part was edited.
 
+- In `mpxtabular`, a one-line cell with inline math uses the same page
+  budget as a plain line. Repeated heads and tails, body rows and local
+  footnotes must stay on the pages selected by XeLaTeX.
+
 ### 5.2 Table panel/float and captions
 
 - Table caption and label are edited through the ribbon; captions stay inside
@@ -576,15 +583,6 @@ therefore places its table on page 2 in Lua and page 3 in Xe.
   document unchanged instead of updating only the UI.
 - For a non-wrapped centered/right image the preview anchors at center/right;
   left otherwise.
-
-Folio native mode exposes the same eight handles on a standalone TikZ
-picture and on a uniquely owned figure drawing next to a verified caption.
-The first width drag wraps the drawing in a proportional graphicx resizebox.
-Further drags patch only its literal width. The drawing commands, caption
-and float source must survive byte for byte. A single undo restores the
-original wrapper or removes the newly added one. Ambiguous compositions,
-macro-generated diagrams and non-proportional wrappers stay protected.
-See tests/folio-native-vector-resize.mjs.
 
 ### 6.3 Crop, appearance, transforms
 
@@ -937,13 +935,20 @@ Controls:
   key still occupies its source range. A comma in a single label key is
   literal. Preserve each citation’s notes when editing repeated citations.
 - `footnote` inserts a footnote node with editable text; source editing keeps
-  `\footnote{...}` local.
+  `\footnote{...}` local. Signed numeric marks use the active number format
+  without advancing the automatic counter. Remove TeX comments before
+  displaying note math, preserving escaped percent signs and source bytes.
 - `cite` opens the citation library/manager; `cite` commands and bibliography
   resources are scanned without executing BibTeX/Biber. Citation keys,
   `\cite` forms and bibliography style remain authored bytes where unsupported.
   A standalone declaration for a recognized BibTeX style stays in Source and
   adds no visual box. The following `\bibliography` remains a separate source
   block until the bibliography itself can be laid out.
+- In the citation panel, edit a key and a field together, then reopen the
+  document. The selected entry, its stored source and any synchronized
+  citations must agree. Cancelling a selection disarms insertion. A citation
+  with only a prenote preserves the empty postnote slot.
+  See `tests/citation-audit-browser.mjs` and `tests/citation-audit.test.mjs`.
 - In chaptered classes (report/book and equivalents) the standard
   `thebibliography` environment begins on a new sheet like `\chapter*`. Article
   classes keep it in flow. Its entries stay editable and source-backed.
@@ -980,7 +985,8 @@ Controls:
 - A citation rename changes static keys in recognized argument positions.
   Keep volume numbers, notes, comments, literal examples and unknown command
   arguments intact. Preserve field spelling and separators in unaffected
-  parts of a parsed bibliography entry.
+  parts of a parsed bibliography entry. Deleting a field preserves comments
+  between fields, including their original line endings.
 - Index/acronym/glossary commands are recognized by the parser and remain
   editable/raw according to their adapters; they must not be silently converted
   into plain text. Respect first-use state, comment boundaries and the active
@@ -1011,6 +1017,13 @@ Controls:
 - `\input`/`\include` open a project include request; `importconfig`/
   `exportconfig` open the settings import/export file inputs.
 
+- Project label diagnostics follow the selected document and its included
+  files. Independent documents may reuse a label. File moves recheck image
+  targets against literal `\graphicspath` directories and track `\subfile`
+  when the `subfiles` package is loaded.
+- Standalone compilation follows literal `\input part.tex` and braced inputs.
+  A child can override the main graphics path. XeLaTeX also follows attached
+  local classes and their static package dependencies, including nested loads.
 - When an attached external auxiliary file is selected through `xr`,
   standalone compilation and project ZIP export also retain its explicit
   auxiliary includes. Those paths use the directory of the first external file.
@@ -1230,7 +1243,8 @@ Controls:
   - When `editing.codeBlockAssistance` is **on** (default): auto-pair
     `( [ {`, skip an existing closing bracket/quote, auto-indent on Enter,
     continue indentation, Python/YAML extra indent after block/key, place
-    closing brackets on a new line between pairs, Backspace in leading
+    closing brackets on a new line between pairs. For a YAML list item such
+    as `- key:`, Enter indents the child relative to the key. Backspace in leading
     indentation steps to the previous indent stop, Tab/Shift+Tab indent lines
     or navigate snippets, language completions/parameter hints, and
     `Mod+/` line comments for supported languages (Python/YAML `#`, C/C++/JS
@@ -1511,7 +1525,9 @@ template. MathLive's backslash menu offers commands such as `\frac` and
 `\sqrt`, as well as spacing commands shared with prose.
 
 Choosing a footnote focuses an input at the bottom of the current page.
-Enter or blur commits nonempty plain text as one escaped footnote. Escape
+Enter or blur commits a nonempty draft as one footnote. Escape prose, but keep
+complete TeX math spans intact. Both typed and imported notes typeset math
+at the page bottom. Escaped and unmatched dollar signs remain literal. Escape
 cancels the draft. Enter and Escape return focus to the document.
 
 ---
@@ -1660,12 +1676,27 @@ active.
 - Complete delayed clipboard actions only if their original editing surface,
   document and selection still own the operation. A rejected cut leaves the
   source intact. Plain text pasted in a code block keeps literal newlines.
+  Keep math delimiters literal there too. Pasting an inline selection in
+  the middle of a paragraph leaves one paragraph. Fresh external text that
+  happens to match a previous copy cannot recover an old local slice.
+  Recheck the origin of a drag before deleting its source. Exercise ribbon,
+  keyboard and context menu operations in `tests/clipboard-integrity-browser.cjs`.
 - Wrapping multiple source selections preserves their directions and main
   range in one CodeMirror transaction. Preserve untouched line endings and
   keep CRLF and Unicode surrogate pairs intact at patch boundaries.
 - Project saves must not clear edits made while a write is outstanding.
   Recovery and include operations must check the owning path and revision
   before replacing content.
+  A queued save cannot overwrite a reloaded version. Reject lossy Unicode
+  conversion before writing any member of a linked save group. An ordinary
+  edit during a write remains dirty. See `tests/project-integrity-audit.test.mjs`.
+- Wait for the desktop confirmation before deleting files, restoring or
+  discarding drafts, removing a used command or applying a confirmed change
+  to a bibliography. A cancelled or stale confirmation leaves the affected
+  record intact. Reopening the same file after choosing Save must display
+  the revision just written. See `tests/project-confirmation-audit.browser.cjs`,
+  `tests/custom-command-confirmation.browser.cjs` and
+  `tests/standalone-integrity-audit.browser.cjs`.
 - In the TikZ editor, undo and redo restore component properties, groups and
   wire connections together. Export must reflect the restored drawing and
   must not recreate terminals belonging to removed components.
@@ -1714,14 +1745,52 @@ Run the focused sequence(s), then the existing suites (at minimum):
    centered text, table cells, shared `\par` blocks and inline math
    paragraphs. Keep each label visible and hittable at both test widths.
    Unbalanced commands and ambiguous source ranges stay protected.
+   Run `tests/audit-combinations.browser.cjs` for mid-document math entry,
+   prose insertion before a multipage longtable, and undo after image
+   deletion. Check the surrounding source along with the rendered result.
+   In `tests/render-composed-replay.browser.cjs`, import the combined
+   article, edit the reference paragraph, undo and redo. Verify the item,
+   formula and table references, both listing captions, the below-table
+   caption and the exact source including the protected style preview.
+   Keep body paragraph spacing out of the tabular cells. Check table
+   caption placement with a heading or display before the table as well
+   as in an ordinary paragraph flow. Check CJK spacing, selection, edits
+   and source offsets in `tests/cjk-source-space-geometry-browser.cjs`.
+   In `tests/inline-appearance-replay.browser.cjs`, verify nested color
+   and font resets against surrounding text. In
+   `tests/listing-visual-state.browser.cjs`, repeat code edits and check
+   keyword ranges and embedded math after undo and redo.
+   When changing page settings in Folio, map each end of the selection
+   through the preamble edits. Preserve selection direction and protect
+   ambiguous declarations. See `tests/folio-page-settings-browser.mjs`.
+   In `tests/typing-caret-replay.browser.cjs`, move right after deleting
+   a character in CJK text. Check both the browser and model caret after
+   spacing updates and verify the next insertion. Check replacements,
+   paragraph boundaries, dragging and zoom in
+   `tests/folio-interaction-boundaries-browser.mjs`.
+   In `tests/source-body-branch-browser.cjs`, fork history in each direction
+   between source and body. A fresh edit invalidates redo on the old branch.
+   Use `tests/source-join-replay.browser.cjs` for imported breaks and list
+   boundaries, including exact source restoration on undo. Check search
+   after deletion, mode changes, undo and direct typing in
+   `tests/find-switch-replay.browser.cjs` and
+   `tests/folio-find-interaction-browser.mjs`.
 2. Marks: every mark toggle + clear + format painter + font/size/color +
-   LaTeX style stack round-trip.
+   LaTeX style stack round-trip. Drag and extend a selection with Shift
+   before applying the format painter. Opening another document must
+   cancel pending painting. See `tests/selection-painter-replay.browser.cjs`.
 3. Paragraphs/lists: heading levels/numbering/short title/label, alignment,
    indent/noindent, line spacing/shading/border, bullet/ordered styles,
    description list, empty-item exit, leave-environment shortcuts.
 4. Lists/tables: insert table, hover row/col `+`, table select handle,
    add/delete/merge/split/header, booktabs/alignment/caption/label,
    tabularx/tblr/nicematrix/longtable local patches, Tab/Shift+Tab.
+   In `tests/table-selection-commands-browser.cjs`, reopen a document with
+   a similar table, click the same cell and check the next command. Cover
+   forward and backward cell selections, row and column spans, undo and
+   reload. Verify rule preservation and fixed widths in
+   `tests/table-authored-rules-browser.cjs` and
+   `tests/table-width-and-title-browser.cjs`.
 5. Images/wrapfigures: drag each of the 8 handles; vertical-only drag; clamp
    bounds; cancel; wrap drag syncs `width` and `wrapWidth`, reflows the wrapped
    band and patches both source widths locally; wrap side/anchor; source reload/
@@ -1824,27 +1893,6 @@ Useful existing suites (run with the working tree's Node/Playwright/TeX setup):
 
 ## Separate experiment — Folio
 
-Sections 1–15 above are the interaction targets for the integrated v0.4
-editor. This section records current coverage and Folio-specific rendering
-constraints. See [the integration checklist](FOLIO_V04_HANDOFF.md) for
-remaining work. Keep the existing Beta switch unchanged.
-
-The default Folio grid is 2 by 2 with centered columns, no header row, and
-booktabs top, first-row-middle and bottom rules. An explicit picker size
-overrides the dimensions. First-row vertical-rule overrides and fit-page
-widths use the same source forms as the v0.4 table controls. Verify with the
-desktop ribbon and native structure tests. In a full document the same undo
-step must supply any required booktabs, array or amsmath package. Native
-table measurements use the printed rule bands for ordinary booktabs grids.
-An added column must remain outside the previous cell's multicolumn body.
-
-A newly inserted align, align*, gather or multline starts in its first slot.
-Navigate from the start of the new field only. A normal click in an existing
-formula keeps its usual focus behavior. MathLive placeholders must never
-enter the manuscript or the LuaTeX job. Run tests/folio-desktop-browser.mjs
-with --environments, both with and without --native, and verify the first
-character, exact undo and absence of uncaught field errors.
-
 The [Folio editor](FOLIO.md) is a distinct entry point under `apps/web/folio/`.
 Its desktop entry shares the current document and file operations. Its source
 string owns selection and history. A paper edit must patch the selected source
@@ -1896,37 +1944,12 @@ Double-clicking a unique source target selects that source range. Ambiguous
 targets never authorize an edit. Error recovery must retain the current
 source and allow correction without reopening the document.
 
-During pagination, a verified text row may accept a new edit before the
-remaining pages finish. Test by holding the complete pass, clicking a word
-on the second released sheet, then typing and releasing the older pass.
-The new source must survive. Unfinished sheets must not expose stale mouse
-targets. A preview cannot enable export or seed the next full page delta.
-
-Keep run-in headings out of body selection. Verify both sides of a broken
-math span before mapping adjacent prose. Never infer cursor positions
-inside a citation, a verbatim command or an unbounded formula. Compressed
-punctuation may leave zero-width glue but never negative hit boxes.
-See `tests/folio-native-rows.test.mjs`.
-
-A verified active paragraph must reflow on the paper at each text edit,
-including automatic wrapping and paragraph splits. Use one layout for
-visible glyphs, caret, navigation and selection. Shade affected display rows including opaque definitions and equations,
-leave the footer in place and keep stale targets disabled. A display row
-alone never authorizes an edit. Prepare every visible PDF page before
-swapping the backing view. IME preedit suspends publication and both
-cancellation and confirmation restart the quiet period.
-Do not place a page-level rendering notice over the active paragraph.
-Require both 3 seconds since the latest text change and a converged native
-result for the same session and revision before correcting the draft.
-An early reply must wait, another edit restarts the interval, and silence
-alone must leave the draft live when all replies are withheld.
-Run `node tests/folio-native-wrap-input.mjs` with the patched runtime.
-For mixed prose, hold every reply across the deadline. A verified keyboard
-caret must still accept plain input and backspace without exposing macro
-source, overwriting adjacent objects or leaving a duplicate excerpt when
-the latest revision arrives. Run `node tests/folio-native-mixed-wrap.mjs`.
-
 See the real-process checks and their scope in [Folio](FOLIO.md).
+
+Lua PDF fallback prepares the visible pages and a neighbour on either
+side before publication. Scrolling releases distant bitmaps. A cancelled
+paint cannot replace the current sheet, and a mounted PDF remains usable
+until its replacement is displayed. See `tests/folio-raster.test.mjs`.
 
 ### Folio in Lineae desktop
 
@@ -1935,7 +1958,7 @@ single XeLaTeX/LuaLaTeX toggle opens
 the active TeX buffer in a separate editing surface. Folio is an internal
 codename. The title bar, ribbon, status bar, view selector and zoom controls
 belong to Lineae. The regular editor is parked and receives no commands.
-Turning Beta off returns to the previous editor. While Beta is on, the page
+Turning Beta off returns to the previous editor. With LuaLaTeX Beta, the page
 icon to its left controls draft or native layout and reports the current
 layout in its tooltip. The engine switch
 returns to the other regular engine. The desktop default remains XeLaTeX. Switching
@@ -1943,71 +1966,354 @@ must not create a file or change the source. The front editor owns selection
 and undo. It passes each committed edit to the existing source session and
 uses the document's regular Save and conflict handling. On return to rich
 editing, the source session is a single history checkpoint. Export ZIP is
-separate. Declining native compilation leaves supported content editable.
+separate. The selected engine determines the Beta typesetter.
+With LuaLaTeX, declining native compilation leaves supported content editable.
 An unsupported object can occupy a neutral placeholder in Draft. It must
 not disable typing elsewhere in the document.
 
-Use the existing v0.4 ribbon for the active document. A delayed table
-picker, paste or image picker must not write to a new selection or document.
-The embedded editor owns its command state. Layout-only notifications
-cannot reset its font picker, clipboard or selection. Size changes,
-references and image options must be undoable in Folio and survive Save
-before switching back. The size picker and step buttons operate in TeX
-points. The image panel exposes replacement, width, height, scale and
-aspect-ratio controls for selected supported graphics. The existing loaded
-bitmap cache supplies natural dimensions and the current layout supplies text
-width, so changing a dimension with aspect locking updates the other dimension
-and scale from real metrics. Relative widths and the original absolute units
-remain literal graphicx options. Unchecking an implicit aspect default writes
-`keepaspectratio=false`; checking it writes the flag, and both states survive
-Source round trips. Replacement patches only the bound command path, preserves
-its wrapper and options, and stores the full updated image selection for exact
-undo/redo. A picker completed after cancellation, undo or a selection change
-cannot write. Unsupported fields must never operate on the parked editor,
-including after asynchronous image metrics refresh the panel. Inserted bitmaps
-start centered at `0.48\textwidth`. Preserve the original wrapper when editing
-existing images. The source regression also covers duplicate paths, captions
-and opaque options; the desktop regression covers keyboard history,
-Source/split/paper round trips and CRLF saving. See `tests/folio-v04.test.mjs`
-and `node tests/folio-desktop-browser.mjs --ribbon` (also with `--native`).
+The foreground ribbon uses the current paper selection. Unsupported commands
+remain disabled. IME preedit keeps the last committed command state visible
+and blocks dispatch. A pending TeX update leaves desktop Export available.
+Export waits for that revision and is cancelled by another edit, a failed
+layout or a session change. The standalone PDF button still requires a
+settled result.
 
-The original font-family choices route to the equivalent generic `roman`,
-`sans` or `mono` marks; they do not claim to preserve a specific system font.
-The text-color palette supports named xcolor and six-digit HTML colors. Auto
-removes foreground color only. Palette callbacks capture the invoking Folio
-selection, so moving the caret invalidates an old menu. Clear formatting,
-list conversion and paragraph or list indentation remain exact reversible
-source edits. The ribbon regression also switches interface language and
-checks pressed state. The highlight palette emits soul `\hl` with named or
-locally defined HTML colors, adds `xcolor` before `soul`, and supports pending
-input, partial clearing and source splits. Legacy and custom `\colorbox`
-source remains protected rather than being treated as soul. List-style
-submenus remain disabled. See the same v0.4 tests.
+- Home uses the same paper clipboard operations as the context menu. A late
+  cut or paste cannot change a different selection, revision or editing
+  surface. Font size and its step buttons use the current text or heading
+  size. Repeated changes replace the size declaration in one undo step per
+  command. Mixed sizes allow a single explicit size.
+- Insert supports page breaks, appendix and wrapping ordinary nonempty
+  standalone paragraphs as a theorem, proof, definition or lemma when the
+  declaration is safe. After an environment change only a still-focused
+  paper selection at a verified position may regain input.
+- Layout changes paper, orientation, margins and global column settings
+  in the preamble. Local columns wrap eligible paragraphs, support a
+  column break, balance and unwrapping. Keep the selection direction.
+  An ambiguous preamble or a chapter cannot acquire global settings.
+- Table controls edit supported borders, booktabs, captions and labels.
+  References includes simple document metadata, outline, links, labels,
+  references, citations, contents and footnotes. Format includes TeX logos
+  and list markers. Unsupported custom structures retain their source.
+- Math field commands apply delimiters, breaks and exit in place. A simple
+  numbered equation's label stays outside the editable math body. Appending
+  after a fraction preserves the original argument braces and whitespace
+  in both inline and display math. Creating
+  align, align*, gather or multline opens Split at the new body in Source.
+  See `tests/folio-reference-ribbon-browser.mjs` and `tests/folio-native-columns.mjs`.
 
-The desktop ribbon regression opens a controlled CRLF file through the real
-file picker, edits mixed Chinese/English punctuation and repeated spaces, and
-changes only the final duplicate paragraph after navigating across pages. It
-then uses Source to mount a minimal document, pastes twice from the original
-ribbon, checks Source/split/paper round trips, and undoes and redoes each paste
-independently. CodeMirror's visible document uses LF offsets, so authored EOL
-assertions inspect the desktop bridge input and actual saved bytes instead of
-`state.doc.toString()`. These checks run in the same full v0.4 ribbon test.
+**LuaLaTeX Beta editing sequences**
 
-Table insertion through the picker or Mod+Shift+6 opens the original Table
-ribbon; subsequent cell edits do not force another ribbon change. New grids
-use the v0.4 booktabs defaults above. **Rules in first row** adds or removes
-one exact `\multicolumn{1}{format}{body}` override per first-row cell, leaving
-the body editable. **Fit page width** writes explicit `p{…pt}` widths and the
-matching centering or ragged-left prefix, preserving vertical rules and each
-column's current alignment. Changing either option also updates recognized
-first-row override formats, rather than leaving a mixed unsupported state.
-Both checkboxes are captured for the foreground Folio document and cannot run
-the parked rich editor's listeners. The desktop regression covers wrapped-cell
-input, alignment changes, exact undo/redo, row/column insertion and deletion,
-last-cell Tab row creation, Source/split/paper round trips and CRLF saving.
-Fixed-column dragging and context alignment use the existing paper handles and
-are checked by `tests/folio-context-browser.mjs`. Native acceptance remains a
-separate `--native` run; Draft results do not substitute for it.
+A wrapped inline formula may leave its neighbouring prose editable only
+when both sides agree with their native glyphs. Do not create an interior
+hit for a broken formula. Verify grouped display boundaries in order, keep
+generated heading numbers and caption labels out of text, and leave
+equation labels and their surrounding whitespace outside the editable
+expression. In a live accent such as `\widehat{v_i}`, the subscript can
+be selected and changed without replacing the outer command.
+
+Use the desktop ribbon, paper shortcuts and context menu against the same
+foreground manuscript. Keep the original editor parked. An asynchronous
+dialog, paste or attachment result must still belong to its intended source
+and selection when it writes. A settings change to the page belongs to the
+manuscript's undo stack. Exporting the settings YAML never edits the document.
+
+- Double-click between sheets to collapse or restore the page margins.
+  Keep the same sheet boundary in view. Use that same projection for
+  clicks, selection, the insertion point and floating controls. Keep the
+  source, history and TeX paper dimensions unchanged. Where page geometry
+  is uncertain, collapse only the gap. Release off-screen page buffers as
+  they leave the retained viewport. See `tests/folio-page-space-browser.mjs`
+  and `tests/folio-viewport-browser.mjs`.
+  Use Shift+Up and Shift+Down across blank paragraphs with marks both
+  on and off. Highlight each selected break once, including the blank
+  line where selection begins. Clear the highlight on collapse.
+- Click the left paper margin beside a paragraph to select its body.
+  Beside a list, select that visual row. Drag both ways, including across
+  nested items. Keep picture and protected-object hits separate. Tab and
+  Shift+Tab replace a partial text selection with four spaces or delete it.
+  On whole ordinary paragraphs, set or clear first-line indentation.
+  Keep list depth and table navigation on their own paths.
+- Use Ctrl-drag (Command-drag on macOS) to add disjoint prose ranges.
+  Merge touching ranges. Copy in reading order separated by newlines.
+  Typing, cut, Delete and plain paste remove all selected text with one
+  insertion at the first range and one undo restoring the selection.
+  Keep unselected spaces between ranges even at a paragraph edge.
+  Cancel an IME candidate to keep every selected range. Commit a candidate
+  to replace them once. Whole-paper replacement must preserve hidden
+  commands inside list items and table cells.
+  Escape clears the additional ranges. Page Up and Page Down move by a
+  viewport, and Shift preserves the anchor. Exercise the two directions
+  in `tests/folio-prose-ranges-browser.mjs` and margin gestures in
+  `tests/folio-margin-selection-browser.mjs`.
+- Use Select All in plain prose, then Enter. Leave one writable `\strut{}`
+  paragraph. Enter, typing and deletion preserve whitespace, comments and
+  original line endings around the selected body. Replacing one paragraph
+  can preserve comments between glyphs. Refuse a wholesale replacement
+  that would discard intervening comments, labels or unknown commands.
+  Toggle bold or italic across ordinary paragraphs in either
+  direction. Keep each paragraph separator outside the text commands and
+  preserve blank lines and nested styles. Undo the gesture in one step.
+  See `tests/folio-prose-selection.test.mjs`.
+- Select text in either direction. Change the font family, size, foreground,
+  fill, highlight and single, double or wavy underline. Use the same Roman,
+  Sans and Mono family mapping as the regular editor. Replacing a style
+  preserves neighbouring groups and links. With a caret, pending formatting
+  applies to subsequent text. Exclude confirmed wave ornaments only from
+  text matching. Preserve the drawing and real punctuation.
+- Hover a stable text selection to use the shared floating controls. Keep
+  the selection painted while a command runs. Use the format painter once
+  or double-click for repeated use. Apply on release after dragging or
+  extending with Shift. Escape and changing documents cancel it. Copy only
+  common visual styles, leaving link destinations and content alone.
+- Preserve styles across ordinary paragraphs and blank lines or inside
+  a single text field. Require full cell coverage and a matching local
+  clipboard token and plain text. Keep verified whole inline formulas
+  within copied prose. Avoid adjacent dollar delimiters at the destination.
+  Offer merged or plain text.
+  An unrelated clipboard cannot inject TeX through a style descriptor.
+  For external formatted prose, accept simple style runs only if their
+  complete text and paragraph boundaries match the plain clipboard.
+  Escape all text and close styles before each paragraph break.
+  Ignore embedded resources. A mismatched representation uses plain text.
+  An empty or unsupported clipboard never deletes a selection.
+  Typed ligatures follow the configured rules on a word-ending keystroke.
+  Paste, IME commits and inline code bypass that substitution.
+- Change paragraph spacing, line spacing, frame, shading and alignment,
+  then type, split, join and undo. Preserve leading comments, blank line
+  struts and the selection direction. Alphabetical, pinyin and stroke
+  sorting move complete paragraphs. Nested list formatting follows the
+  corresponding counter at that level.
+- In a single-column document, double-click unused body space below the
+  last ordinary paragraph to continue at that height. Append editable
+  `\strut{}` paragraphs with the document's line endings, all in one undo.
+  A single click, a margin, a stale native sheet, a trailing protected block
+  or intervening ink gives no permission to create paragraphs.
+- A single backtick toggles inline code. Two quick backticks yield a literal
+  backtick and a third opens the code block editor. Use the configured TeX
+  quote shortcut for a literal opener. Select a language for a listing,
+  double-click to edit its literal lines and undo once. Preserve the original
+  options, delimiters and line endings. In a structured `lstlisting`,
+  edit a simple caption, label and language independently of the body.
+  The reference picker and duplicate check include listing labels but
+  ignore code lines. Recognize a declared literal FancyVerb environment and
+  the editable literal body and lexer in a supported minted listing without
+  invoking external tools. For `\verb`, `\lstinline`, `\mint` and `\mintinline`
+  edit only the original delimited body. Redefined or ambiguous environments
+  retain their Source entry. Exercise `folio-native-code.mjs`,
+  `folio-clipboard-html-browser.mjs` and `folio-tail-browser.mjs` under
+  `tests/`, using `--native` for the two browser checks.
+- In math, use the selection toolbar, matrix cell formatting and delimiters.
+  Use the configured math shortcuts and two-key sequences. Remapping a
+  command releases its old binding. Up and Down move within a structure
+  before leaving the field for the adjacent paper line or display formula.
+  Escape cancels the draft. Reopening it must not revive cancelled edits.
+  Backspace immediately after a symbol shortcut restores the typed sequence.
+  Smart delimiters follow Settings during typing. Preserve literal fences
+  and nested delimiters on paste and reload. An unconfirmed closing
+  delimiter stays invisible when leaving the formula.
+  Keep the spelling of pasted LaTeX when its selected range and tokens
+  match. Discard a pending clipboard read if its target has changed.
+  Right-click a matrix cell to edit its row or column. On inactive paper
+  with a single matrix, append at the end or explicitly delete the last
+  row or column. Keep the matrix controls in sync when the caret crosses
+  a matrix boundary. Never add a third column to `cases`. Each structural
+  edit undoes and redoes with its caret. Keep explicit matrix row gaps
+  and trailing comments with the original rows. Replacing a selected
+  placeholder by typing takes one undo step, including after Enter and
+  Tab. Consecutive pastes followed by clicks in other formulas must land
+  in the original field. Input immediately after leaving a formula belongs
+  to the adjacent prose. When one display shares a placement with prose,
+  an empty TeX line directly before it and internal matrix markers must
+  not disable the surrounding text. The display needs one uniquely
+  accounted-for line. Keep explicit blank paragraphs distinct.
+  Check `tests/folio-math-browser.mjs` and
+  `tests/folio-native-math-browser.mjs`.
+  In nonempty `align`, `alignat`, `flalign`, `gather` and `multline` displays
+  (including starred forms), edit a cell only after its row and math
+  boundaries match the native placement. Keep neighbouring cells, tags,
+  labels, comments and row separators intact. Temporary edits use the
+  available space between printed neighbours until LuaLaTeX replaces the
+  page. Intertext, redefined environments, empty slots and ambiguous
+  placements remain accessible in Source. New blank environments still
+  open in Split. Check `tests/folio-math-alignments.test.mjs` and
+  `tests/folio-math-alignments-native.mjs`.
+  Insert a supported symbol and its required package as one transaction.
+  Insert or reopen a verified TikZ or circuit drawing. Keep the original
+  code available when a circuit cannot be reconstructed without loss.
+- Resize an image from its edges or corners, cancel with Escape or release
+  to commit once. Crop supported unrotated images. Group adjacent eligible
+  figures from the ribbon or context menu, or insert multiple files as
+  subfigures. Select a child to append a picture to a simple group and
+  edit its main caption or label independently of the child fields.
+  Keep short titles, comments and existing widths. Changing the selection
+  while the file picker is open cancels insertion. Check save, undo and
+  redo in `tests/folio-image-ribbon.mjs`. Ungroup only where the individual
+  ranges can be recovered without losing content. An unclaimed main
+  caption and its label move to the final picture. A late layout
+  for the same revision and picture must preserve a field under edit,
+  including its caret. Selecting another picture or undoing must refresh it.
+  On Lua paper, insert, paste or drop several pictures as one undoable
+  edit. Replacing the second occurrence of a picture must leave the first
+  unchanged. Moving the selection cancels a pending replacement. Resolve
+  paths from the project master and match the staged file even when names
+  repeat. Use its literal graphics directory. With a nested master and no
+  such directory, keep new pictures beside the master so TeX can stage
+  their names without traversing parent directories.
+  For inline and wrapped graphics, require a matching surrounding
+  line before enabling a paper edit. Copy, delete and resume typing there.
+  Changing a full-width wrapped image must apply its width exactly once.
+  Keep PNG and JPEG bytes. When the device can verify a single static
+  WebP, GIF or AVIF frame, keep the original and add a PNG for TeX.
+  Reject ambiguous or animated conversions before writing the batch.
+  Report any files already saved if a project write is interrupted.
+  Saving a standalone TeX source alone does not bundle attachments.
+  Verify ZIP contents after insertion and undo in
+  `tests/folio-image-flow.mjs`, and native hit targets in
+  `tests/folio-image-geometry-native.mjs`.
+- Merge and split supported table cells, change rules and resize verified
+  columns or the grid. In Draft, Continue repeats a supported plain first
+  row on later pages. It creates no duplicate hit targets, copied text or
+  history entries. Native pagination follows the compiled environment.
+- Set named page styles, odd and even header and footer fields, marks,
+  colours and rules. Reopen the document and verify each field.
+- An inline `\label` takes no printed space. Double-click the marker at
+  a verified text boundary to change its key. Keep separate caret stops
+  on either side. A margin selection or disjoint range that also covers
+  surrounding text cannot silently delete an embedded label.
+- Choose unambiguous labels from reachable project files and citation keys
+  from the live source, main document, reachable chapters and available
+  databases. Follow literal `\input`, `\include` and `\subfile` once per file.
+  A same-path project `.bib` supplies the records unless `filecontents`
+  declares `[overwrite]`. Exclude duplicate keys across effective sources,
+  even if their titles agree. The citation dialog can edit literal titles
+  in the active manuscript only. In Modules → Bibliography, change an
+  embedded BibTeX field and a `\bibitem` label or body. Undo both, redo
+  and save. Keep comments, line endings and unrelated fields intact.
+- With a declared default index, insert `\index` from the command menu.
+  Double-click its zero-width marker to edit a literal entry or `sort@term`.
+  An existing named index keeps its name. Check Chinese text and spaces
+  beside the marker after editing, undo and switching views. Unresolved
+  providers, command overrides and complex index syntax stay protected.
+  Sorting and pagination still depend on the project's index files.
+- Insert a footnote from References or the command menu. Edit its single
+  line at the page bottom, including simple inline math. Enter, focus loss
+  or Save commits it. Escape or empty input cancels it. Double-click the
+  verified marker to edit again. Complex contents open in Source. Typing
+  after the superscript still targets the surrounding paragraph.
+
+Exercise these paths with `tests/folio-desktop-browser.mjs` using `--native`
+and the individual `--controls`, `--preferences`, `--text-hover`, `--footnote`,
+`--listing`, `--image`, `--drawing`, `--math-controls`, `--page-space`, `--bibliography` and `--table-tools`
+scenarios. Also check `tests/folio-continued-tables-browser.mjs` in Draft
+and `tests/folio-table-geometry-native.mjs` against actual TeX coordinates.
+
+Check document boundaries with `tests/folio-document-boundaries.test.mjs`.
+With the staged rtex, run `tests/folio-rtex-boundaries.mjs`. Literal
+`\iffalse` examples and comments or spaces between `\begin` and
+`{document}` must not displace the first editable character. Check a
+UTF-8 preamble, CRLF, the first edit and its inverse against native spans.
+These lexical boundaries do not predict arbitrary macro expansion.
+Do not claim a settled native layout on the strength of Draft positions.
+
+#### XeLaTeX Beta editing
+
+- Use the regular desktop ribbon and configured keybindings. Changing a
+  binding must also remove its old shortcut in the paper and equation
+  editors. During IME composition neither a ribbon click nor a shortcut
+  may commit an extra edit. Ctrl+I toggles paragraph indentation by default.
+- In Home, apply alignment and line spacing in either order, type, then undo
+  each step. Preserve the inner text, explicit spacing, shading, border,
+  direction of selection and existing TeX. Sort whole prose paragraphs.
+  Format Painter copies the common character attributes of verified text.
+  Double-click for repeated application and press Escape to stop. Paste
+  can preserve or merge local formatting, or insert plain text. Never treat
+  external clipboard text as trusted TeX.
+- Hover a mapped text selection to show the shared formatting controls.
+  Moving over whitespace outside the selection, Escape, a new selection,
+  or switching documents must not let an old palette change the text.
+  Right-click to convert selected nonbreaking spaces, preserving math,
+  code, comments and labels. Use the context menu to change heading level,
+  numbering, list properties or the target of a mapped reference.
+- In a blank manuscript press Enter, type a heading, toggle its level with
+  the configured shortcut, then split and rejoin at its boundary. Preserve
+  short titles and labels. Test list markers such as `1.`, `iii.`, `A.` and `七、`
+  followed by Space. Continue only consecutive, same-style lists. Test
+  Tab and Shift+Tab on sibling items and exit from an empty final item.
+- Select an entire equation or a complete MathLive subexpression, then
+  change its color or style and undo. The first edit requiring a package
+  includes the declaration in the same source history entry. Change an
+  unambiguous matrix environment from the context menu. Keep nested,
+  commented or multiple matrices intact when the target is ambiguous.
+  Repeat a fresh script or fraction trigger to enter a literal. Check
+  arrow shortcuts, Backspace after conversion, exit from the last styled
+  character, and Tab after reassigning the next-slot shortcut.
+- Insert a picture or subfigure group. Use the picture context menu for
+  dimensions, transforms, crop margins, layout and captions. A rotated
+  image must not own the blank corners of its bounding box. Grouping or
+  separating pictures must not discard intervening text or unattached
+  labels. Drawing tools must insert into the original document and range.
+  Inserting a drawing and its required declarations is one undo step.
+  On a verified picture the Image tab updates the selected source range.
+  Drag any of eight handles, cancel with Escape or release to commit once.
+  Crop a simple unrotated graphic with a measured graphicx viewport.
+  Apply and Cancel are separate from moving the crop rectangle. A second
+  crop adds to the original margins. A missing or ambiguous viewport
+  leaves manual trim available in Picture settings.
+- Use Table to merge or split supported cells, fit paragraph columns, set
+  rules, adjust scale, font size or row stretch, and edit the caption.
+  Continue converts an eligible standalone, single-column tabular to a
+  longtable and repeats the first row. Repeated output has no unique
+  paper hit. Edit the body on either page, undo, and turn Continue off
+  without deleting a preamble dependency. Source-backed tblr and
+  NiceTabular cells require both known ownership and verified native ink.
+- For a fully measured single-page tabular grid, click cell padding,
+  drag across cells in either direction, and extend with Shift+arrows.
+  Copy, clear, cut and paste matching rectangles. Undo must restore the
+  original selection. A linear Source range never gains rectangular
+  overwrite permissions. Drag a divider or the bottom-right corner,
+  insert rows and columns from either side, then undo. Complex or partial
+  grids without verified edges do not expose geometry-based handles.
+- Header and Footer supports separate odd and even slots, page and running
+  marks, rule widths and colors on supported fancyhdr configurations.
+  Custom definitions and ambiguous ownership stay in Source.
+- Module windows edit the active TeX revision. Load a package from Modules,
+  undo, redo and switch back to the regular editor. The parked editor must
+  not overwrite the change. A stale modal cannot write to a different file.
+- Run `node tests/folio-xe-host-browser.mjs --native` and
+  `node tests/folio-xe-format-browser.mjs`,
+  `node tests/folio-xe-math-tools-browser.mjs`,
+  `node tests/folio-xe-table-resize-browser.mjs` and
+  `node tests/folio-xe-long-browser.mjs --typing` with both web bundles built.
+
+For a new standalone blank document, use the same built-in writing sheet
+as the regular desktop editor. The temporary shipout commands belong only
+to the compilation request. They must never enter Source, history or the
+saved file. Custom preambles and projects retain the native trust checks.
+When typing or extending a selection on a stable native sheet, restore the
+old selection and changed lines together, including any displaced content.
+An unchanged neighbouring page keeps its ink.
+When the built-in example first needs Chinese support, the plain CTeX
+addition must keep the caret on its existing line during the font reload.
+Switching from draft to native coordinates on the same sheet is not a
+page break and must not scroll an already visible insertion point.
+Adjacent draft paragraphs respect the document's paragraph skip. Typing
+past the final full single-column sheet can add provisional pages without
+losing the existing native sheets. Honor the verified body margins on
+these pages and keep new text out of the footer. A taller first line must
+stay on the page even if it can no longer use the old baseline.
+TeX quote pairs and dashes retain the
+authored offsets when mapped to a single glyph. Backspace after such a
+sequence works before and after the native frame arrives.
+When typing in the final sheet of a paragraph spanning multiple pages,
+retain the verified earlier rows if their source is unchanged. An
+incoming page break keeps a visible, focused insertion point at the
+same screen height without pulling a scrolled-away caret back into view.
+Keep source actions for untouched objects above the edit when both their
+source prefix and their printed location are unchanged. Select across
+Chinese text, inline math and formatted text as one range, including the
+spacing at the boundary. An inline field fitting the normal line box
+must not add extra leading to each following line.
 
 - Paper, Source and MathLive commit ranges in the original TeX buffer.
   Grouped undo and redo apply once per group, preserving mixed line endings.
@@ -2017,13 +2323,253 @@ separate `--native` run; Draft results do not substitute for it.
 - Type `1. `, `2. ` or `(1) ` at the start of a paragraph to begin a
   numbered list. Preserve the starting number and marker style. Enter
   continues the list and Enter on an empty item exits it.
+- Keep the initial counter when indenting and the marker style when
+  lifting a middle item. Reject an indent that would take any descendant
+  past the nesting limit. Ctrl+J leaves one level. A trailing paste
+  newline and a cut across whole paragraphs leave a writable paragraph.
+  Preserve literal brackets and stars next to optional arguments and
+  prevent Unicode text from extending a TeX control word.
+  See `tests/folio-edit-invariants.test.mjs`.
 - Double-click a mapped simple reference or press Enter on it to edit
   its key. Printed digits are never writable as prose. Complex keys and
   ambiguous placements require Source.
+- In a project, compile the configured entry with the current chapter's
+  unsaved text. Resolve declarations and graphics paths from that entry.
+  Bind paper edits only to spans for the active path and revision, even
+  when two chapters have the same basename and contents. Unplaced files
+  remain accessible in Source.
+  In a chapter without a preamble, inserting `\eqref`, `\resizebox`,
+  strikeout or colour requires a known provider in the main file. If
+  missing, name the required package and leave source, selection and
+  history unchanged. Never inject `\usepackage` into a chapter body.
+- Inside a placed environment, edit verified literal paragraphs, including
+  nested prose and inline math, without changing the surrounding delimiters,
+  arguments or generated labels. Enter splits the paragraph, undo restores
+  the original bytes and Ctrl+J leaves the environment. A captured or
+  repeated body without unique positions stays protected. A click in
+  another column must not move the caret to the active column's line end.
+  A styled heading argument remains protected. An empty line created by
+  Enter keeps its insertion point when TeX returns. New conditional text
+  in Source cannot inherit paper edit targets from a previous layout.
+- Edit the text of supported font groups and package labels in place.
+  Clearing styling must preserve link destinations. A picture dropped
+  outside an editable target or completed after the selection moves must
+  not write at the old selection.
+- Paste a rectangular plain-text TSV selection into a supported table to
+  fill cells starting at the active cell. Grow rows and columns as needed.
+  Preserve empty fields, escape TeX text and undo the paste in one step.
+  Reject a ragged rectangle or an unsafe overwrite as a whole. Plain text
+  without tabs retains its ordinary paste behavior.
+- In Lua Beta, drag across a rectangular region in either direction or
+  select a row or column from the context menu. Copy, cut, replacement,
+  bold, italic, monospace and clearing styles affect only the chosen
+  cells. Alignment changes their column declarations. Undo restores the
+  original selection and untouched source bytes. After splitting, a
+  preserved single-column template still permits typing, paste and row
+  edits. Enter follows the physical column after a span and respects the
+  private template of a merged cell. A simple external HTML table can
+  supply literal text with one column or no plain-text copy. Reject nested, merged,
+  ragged or unsafe HTML grids without executing markup or pasting their
+  flattened fallback. Check `tests/folio-tables-browser.mjs` and run
+  `tests/folio-table-range-browser.mjs` with and without `--native`.
+- In a floating table with a caption above or below it, map only cells
+  confirmed by the table bounds and printed text. An empty cell needs
+  verified column boundaries and a baseline. Ambiguous spans and table
+  layouts remain accessible in Source.
+- A multiline cell or a tall fraction can change a row's height. Use
+  measured rule edges and a printed row of the same height to verify a
+  missing baseline. A formula-only row with several glyph levels also
+  needs a glyph on that baseline in every formula. Otherwise keep that
+  row read-only and preserve independently mapped text on either side.
+  A click on its ink must not move the caret into a neighbouring row.
+  Tab and Shift+Tab skip cells without a complete mapping. Only Tab
+  from a verified final cell may append a row on native paper.
+  Check `tests/folio-table-stacks-native.mjs` against real Lua output.
+- Preserve line widths, column declarations, row comments, literal cell
+  text and caption trivia when editing a table. Do not infer the position
+  of a blank cell from evenly dividing the available space. Verify the
+  baseline and column against printed witnesses in
+  `tests/folio-table-geometry-native.mjs` and exercise structural edits in
+  `tests/folio-table-fidelity.test.mjs`.
+- Class options come from the outer option list. Applying or removing
+  local columns preserves neighbouring paragraphs, optional argument
+  boundaries and a writable position after a break. Do not wrap across
+  an environment or around an intertext argument.
+  See `tests/folio-layout-writeback.test.mjs`.
+- In Draft, respect explicit paragraph skips, box dimensions, caption
+  order and measured column widths. A font declaration applies within
+  its source scope. Keep uncertain expansions protected. Verify these
+  independently of native layout with `tests/folio-layout.test.mjs` and
+  `tests/folio-prose-fidelity.test.mjs`.
+- At fractional zoom, project both axes of the integer backing bitmap
+  into the actual page box. Compare drawn outlines with the same TeX
+  revision. Keep indent marks in the correct column, space marks tied
+  to the authored command, text decorations visible during input and
+  composition underlines inside the candidate. Run
+  `node tests/folio-native-fidelity.mjs` with the Lua runtime.
+- Locate a formula selection only at a proven argument or cell range.
+  Ambiguity must never select the whole formula for replacement. Preserve
+  the selection direction and authored trivia through editing and history.
+  In the current session, Backspace and Delete join editor-created
+  display rows at the original break, even after leaving the field,
+  moving it with a preceding edit, or undoing a join. Track that
+  distinction in source history only. A reopened `gathered` environment
+  has no provenance. Preserve it like any authored array or matrix.
+  Use the active engine's math registers while editing and on blur.
+  See `tests/folio-math-browser.mjs`, `tests/folio-math-history.test.mjs`
+  and `tests/folio-native-math-browser.mjs`.
 - For sustained input, run `node tests/folio-desktop-browser.mjs --native --long`.
   Enter 10,000 characters individually with 100 inline formulas, check
   each paragraph against Source and exercise history, save and native
   convergence after 1,000 and 10,000 characters.
+
+**XeLaTeX Beta** uses the trusted local XeLaTeX session. On a declined
+request the paper stays unavailable, Source remains editable, and Retry
+is explicit. There is no JS layout or Draft switch in this mode.
+
+- Settled display and export use the clean PDF for the active source and dependency
+  snapshot. An empty document uses a temporary native blank sheet. Neither
+  the empty box nor the source observation marks belong in the manuscript.
+- Compare the settled, unselected sheet with the clean PDF rendered on
+  the same pixel grid. Repeat after zooming in and out. In
+  `tests/folio-xe-print-browser.mjs`, also compile the same manuscript in
+  a fresh XeLaTeX session and check both pages against the export. No
+  intermediate scaled raster may replace a later zoom or revision.
+- Preserve the actual gap before the first glyph and the observed positions
+  between consecutive explicit spaces. A single PDF ligature or a decomposed
+  combining sequence owns its full source grapheme. Never use a compatibility
+  substitution such as a circled number to authorize a paper edit.
+- In tables and lists, type literal brackets and stars directly after a row
+  or item boundary. Insert and delete rows, paste rectangular text, undo
+  and reopen. The characters must remain visible. Keep labels, optional
+  spacing and booktabs rules intact. Reject edits that would silently
+  move or erase a hidden reference target.
+- On supported writing paper, edits can display native XeTeX glyphs and
+  matching paper targets together while the PDF is compiling. Check the
+  session, source, revision and preamble, calibrate against a clean PDF,
+  and require agreement between unmarked and observed XDV. No partial or
+  superseded sheet may replace the current paper. Export stays disabled
+  until the current clean PDF arrives. Complex input keeps the full path.
+- A resident edit publishes all pages together. Reuse an old surface only
+  when both native streams still match. Reuse text cells only when their
+  paragraph source and page span match as well. Rebase every source offset,
+  including the component graphemes of a ligature.
+- In Xe mode, edit prose inside supported theorem, box, quote and column
+  environments without replacing their wrappers. Nested editable macro
+  arguments and footnotes have their own selections. A package can print
+  a body twice or omit it, so parsing alone never authorizes a paper hit.
+- In a Chinese paragraph, put inline math next to text and punctuation.
+  Preserve xeCJK interword spacing in the observation pass. Selecting the
+  formula still targets the whole delimited expression. The clean PDF
+  supplies every displayed glyph position, including across a PDF text
+  run split by a source marker.
+- In AMS alignments, a formula edit is confined to its original cell.
+  Retain alignment separators, tags, labels and intertext. Merged table
+  cells permit text edits and keep their span arguments. Structural grid
+  changes are unavailable on such tables.
+- Accept insertion points only from verified native boundaries. A failed
+  observation can leave a visible PDF with read-only regions. Source remains
+  available. A printed ligature owns its entire authored range. An automatic
+  hyphen at a line break adds no source character.
+- Keep visible full-width spaces at their printed advances. In PDF forms,
+  respect the clipping boundary, exclude mask definitions and protect
+  unverifiable regions. An unsupported text advance does not invalidate
+  an independent position set later on the same page.
+- Keep hidden anchors, comments, formatting operands and table rules when
+  splitting, replacing or deleting visible text. A search replacement is
+  literal even inside a table. Rectangular paste needs a mapped destination
+  for every affected cell. A temporary typing strip cannot authorize
+  document-wide replacement.
+- A project revision owns its attachment bytes, compilation entry and
+  requested source paths. After changing a dependency with identical
+  visible text, verify the new frame and export against the new project.
+  A valid clean Xe PDF remains available if only its observation fails.
+- While waiting, preserve the last sheets without letting old paper hits
+  target the new revision. Keep the active editing control at its last
+  verified baseline. The live text run, caret and IME anchor follow each
+  edit and UTF-16 preedit movement, including during delayed shipout.
+  A click within this control addresses only the current text. Preedit
+  and cancellation have no effect on source or history. An
+  inline math commit followed immediately by text must put that text
+  **after** the updated closing delimiter. Rapid undo and redo retain focus.
+- When the current file is an included chapter, compile the configured
+  project entry and apply source markers only to the active full path. Read
+  macros and package declarations from the entry. Identical sibling text
+  must never receive the chapter's hits. A chapter omitted by TeX has no
+  paper targets. Keep the root and sibling bytes unchanged across edits,
+  history, and export. Missing package prerequisites for strike, color,
+  equation references, resizing and images must not add a preamble to a
+  chapter or consume its selection.
+- Double-click a mapped reference or press Enter on it to edit its keys.
+  Preserve its command, star, notes, separators, comments and all other
+  occurrences. Range endpoints and repeated citation groups have separate
+  fields. Only complete static signatures qualify. Dynamic keys and
+  redefined commands do not open the reference editor. Offer common natbib,
+  biblatex, hyperref and cleveref commands in completion when the document
+  or project preamble loads the package. Test inline edits inside package
+  text wrappers and undo to the same source.
+  Keep the wrapper when splitting text where the signature permits it.
+- Paste tab-separated rectangular cells into a simple grid as one undo
+  step. Preserve TeX escaping, row breaks, rule placement and the original
+  line endings. Keep merged cells and numbered partial rules protected
+  from unsupported structural edits. After an automatic numbered list
+  starts, retain its requested starting number and delimiter. A leading
+  literal bracket must not become an item label or row height after a split,
+  deletion, conversion or paste. Joining cell lines must not extend a rule
+  name such as \hline. Inserting rows and removing horizontal rules must
+  also preserve bracketed text. A trailing bracketed note following a
+  citation remains ordinary editable prose.
+- Use Select row or Select table in a cell's context menu. A selection
+  of consecutive whole cells in one row, or of complete rows, copies
+  tab-separated fields. Cut clears those cells and keeps the grid. Paste
+  into a selection requires matching dimensions. In the same document
+  the clipboard marker restores inline math, formatting, cell breaks
+  and whole-table source. External text is always escaped. A partial
+  range, merged grid, hidden label or ambiguous placement cannot authorize
+  a bulk overwrite. Check undo, redo and paste after changing documents.
+- In Xe, open a document starting with a formatted paragraph. Select all
+  from paper using the keyboard or context menu. Endpoints belong to the
+  first and last mapped stops, even with surrounding braces or line endings.
+  Cut and restore fully mapped paragraphs with inline math. Check undo and
+  replacement without changing the preamble, labels or protected material.
+- In Xe, copy a complete inline formula or a formatted phrase containing
+  math and paste over mapped text. Keep the formula editable, including
+  beside a second formula. Copying a standalone cropped picture in the
+  same document preserves its dimensions and crop and reuses the asset.
+  Plain-text paste must never interpret clipboard text as a TeX command.
+  Check undo and redo against the exact source and selection.
+- Right-click a Xe formula to copy its LaTeX or toggle display style.
+  On one unambiguous matrix, choose custom delimiters and type the
+  two sides with the same inline picker as the delimiter shortcut.
+  Escape cancels. Preserve the cells, neighboring terms and undo history.
+- Shift+Enter in prose and Enter in a simple table cell leave a writable
+  blank line. Take its baseline from the verified native endpoints or the
+  observation between consecutive breaks. End stays before the break.
+  Test a click on an empty row, left/right navigation, Chinese insertion,
+  Backspace, and undo. Do not infer blank rows from a nominal line height.
+- On a calibrated writing page, inserting one letter on the first line
+  must leave the pixels of unchanged lower lines stable through pending,
+  resident and settled frames. Change another line before the first PDF
+  returns and repeat the check on the unchanged lines between the edits.
+  Preserve native spacing in the untouched
+  suffix of an active line when its cells still match. The displayed input
+  and IME still own their own hit testing. Check both the changed line and
+  the untouched lines with `tests/folio-xe-spacing-browser.mjs` both with
+  and without `--cjk`.
+- In `tests/folio-xe-long-browser.mjs --typing`, edit inline math in a
+  nested list, change nesting, edit display math and table cells, resize
+  an image, and continue typing on the last page. Hold a response while
+  typing 10,000 characters and paragraph breaks. Saving and reopening
+  must preserve the exact text, object count, page count and sampled line.
+- While a full Xe editing pair is still compiling, a new source revision
+  can retire both jobs for that exact snapshot. A late cancellation must
+  not interrupt the next pair, an export, or the resident XeTeX context.
+  Only current complete results can restore paper targets or export.
+- Exercise `tests/folio-xe-project-browser.mjs`, `tests/folio-chapter-packages.test.mjs`,
+  `tests/folio-tables-browser.mjs`, `tests/folio-xe-browser.mjs`, `tests/folio-xe-prose-browser.mjs`, `tests/folio-xe-host-browser.mjs`
+  and `tests/folio-xe-recovery-browser.mjs` alongside the Xe unit checks.
+
+**Shared desktop checks**
 
 - The paper must not paint protected TeX as source labels. Keep native ink
   while waiting for a safe replacement. When drawing commands cannot replay
@@ -2036,7 +2582,9 @@ separate `--native` run; Draft results do not substitute for it.
 - The desktop regression covers the shared controls, IME-safe command
   routing, source changes, table and formula actions, save and return.
   See `tests/folio-desktop-browser.mjs`, `tests/folio-native-structure.mjs`
-  and `tests/folio-native-pdf-browser.mjs`.
+  and `tests/folio-native-pdf-browser.mjs`. The isolated Chromium launcher
+  must also render the registered PDF offline, including both TikZ subfigures
+  in `tests/folio-native-browser.mjs`. It opens no network listener.
 
 - Clicking trailing whitespace on a mapped line moves to its end. Space
   beside a table or picture must not redirect input. Preliminary paragraph
@@ -2061,9 +2609,8 @@ separate `--native` run; Draft results do not substitute for it.
   \vspace, \raisebox, \makebox, \resizebox, \fbox, references and
   footnotes. Preserve surrounding source. Generated content may need Source.
 - Right-click a cell to insert above, below, left or right, toggle a rule or
-  delete a row, column or table. In simple l/c/r and recognized fixed p{…}
-  columns the same menu sets the column alignment without removing declared
-  widths. Hover handles select the table or add a row
+  delete a row, column or table. In simple l/c/r columns the same menu sets
+  the column alignment. Hover handles select the table or add a row
   or column. Tab traverses cells. Enter in a simple cell uses a local
   \shortstack. Removing its last break unwraps it. Complex cells keep their
   source. A new empty table stays editable in Draft. After the first printed
@@ -2078,93 +2625,3 @@ Regression checks include tests/folio-desktop-browser.mjs (also --native),
 tests/folio-context-browser.mjs, tests/folio-commands-browser.mjs,
 tests/folio-ime-browser.mjs (also --native), tests/folio-native-paragraph.mjs,
 tests/folio-native-math-browser.mjs and tests/folio-native-furniture.mjs.
-
-Folio may bind a single literal graphic in a wrapfigure or wide figure.
-A handle drag writes the graphic width and, for wrapfigure, the matching
-wrap width as a three-decimal fraction of textwidth. Remove an explicit
-height on proportional resize. Preserve the rest of the wrap header and
-caption byte for byte. When
-the raster shares its display-list row with a caption and body text, only
-the interaction map may split that row. Never move the footer or other
-native pixels during drag. Keep ambiguous placements read-only. Verify
-with tests/folio-native-wrap-image.mjs and tests/folio-v04.test.mjs.
-
-For Folio, exercise abstract and declared theorem bodies with
-tests/folio-native-prose.mjs. Keep generated labels and terminal symbols
-outside writable ranges. A new math field must start navigation at its
-first slot. The paper chord expires after the configured timeout (default
-1500 ms) and auto-repeat cannot complete it. See tests/folio-basics-browser.mjs
-and the [Folio audit](FOLIO_EDITING_AUDIT.md) for coverage and open items.
-
-Folio's native text map accepts TeX-shaped apostrophes and opening quotes
-at their original single-character positions. When matching multiple
-references, ignore discretionary hyphens only at a printed line end.
-A mismatched letter still invalidates the mapping. See
-`tests/folio-native-rows.test.mjs`.
-
-For theorem-like prose containing displays, pair the complete sequence
-of native paragraph and display groups before binding a unique formula
-to a display group. Same-page multiline align rows share one field.
-Preserve leading and trailing literal labels on equation, equation* and
-displaymath environments outside the MathLive expression. Exercise
-click, typing, commit, exact source preservation and undo with
-`tests/folio-native-prose.mjs`. This does not cover labels inside
-individual alignment rows or displays spanning pages.
-
-Folio preserves empty @{} separators, zero-width row struts and simple
-multicolumn wrappers when editing table text. The spanning grid keeps
-text and formula interaction, while row/column operations and column
-formatting stay unavailable. Small-print notes after a tabular remain
-outside the editable grid. Test source preservation, re-entry after
-native reflow and undo in tests/folio-native-grid-text.mjs and
-tests/folio-v04.test.mjs. The block grip must stay outside the first
-column after a centered caption or a change in column width. A blank
-left-aligned row heading may use the shared edge of two or more
-verified non-spanning headings on measured rows.
-
-For the Folio Veil path, a verified single-page grid must accept cell
-typing locally before pagination completes. Preserve the active selection
-and focus on correction. A resized native image stays visible at release
-without translating the rest of the page. See [Veil](FOLIO_VEIL.md),
-tests/folio-native-grid-text.mjs and tests/folio-native-wrap-image.mjs.
-
-While a verified Veil is active, structural placeholders and image previews
-must leave the original footer and downstream ink in place. Editing an
-earlier verified block must retain both edits in source. Undo to the exact
-backing source may reuse it with fresh object bindings. Rows that outgrow
-a mapped grid can continue on temporary sheets with matching hit areas.
-See tests/folio-veil-layout.test.mjs and tests/folio-native-structure.mjs.
-
-Folio shows non-blocking progress on initial native file load, dismissed on
-interaction or first usable output. While the page total is unknown, the
-panel shows the current main-file LaTeX line against its source line count
-and the last page emitted. The engine can read ahead of pagination. Missing
-line samples leave page-only progress available. Old revisions cannot
-advance the counter. Once the total is known the panel shows prepared pages
-against that total. PDF painting
-counts only the initial viewport and labels that count separately.
-See tests/folio-raster.test.mjs and tests/folio-native-math-browser.mjs.
-
-Accent arguments such as \widehat{v_i}
-allow direct script clicks and single-character edits. The ribbon color
-underline follows the current text color, including a collapsed selection.
-See tests/folio-native-math-browser.mjs and tests/folio-v04-ribbon.mjs.
-
-### Folio Veil R11 — focused acceptance
-
-The v0.4 Image ribbon now routes supported controls to the selected Folio
-graphic. Rotation, origin, horizontal and vertical flips, raster crop,
-global float spacing and supported figure or wrap settings use source edits.
-Escape abandons a crop. Apply writes graphicx trim and clip. Cropping needs
-a loaded bitmap. TikZ pictures use eight proportional resize handles and
-retain their original drawing commands. The model changes on release.
-
-Ordinary horizontal table neighbors can merge via the context menu. Splitting
-a literal supported multicolumn keeps its content in the first resulting cell.
-Use undo to recover the original division of content. Fixed editor grids
-redistribute width on insert/delete and can equalize unequal columns.
-Supported rule changes and array stretch preserve selection. Paragraph
-columns can map printed continuation lines to the same source cell.
-
-See [Folio acceptance record](FOLIO_CONTRACT_AUDIT.md) for evidence and
-remaining checks. These additions do not change the non-Beta contract.

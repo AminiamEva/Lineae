@@ -1,3 +1,4 @@
+import {wrapParagraph} from '../../latex/paragraph-wrappers.mjs';
 import {codeListing,serializeListing} from '../../latex/code-listing.mjs';
 import {fancyvrbListing} from '../../latex/fancyvrb.mjs';
 import {firstRowFormats,richTableRow,wrapCell} from '../../latex/table-spans.mjs';
@@ -327,7 +328,7 @@ export function serialize(node, options) {
         const soul = mark.attrs.backgroundColorCommand === 'soul' || mark.attrs.backgroundColorCommand === 'soul-bare';
         let styled = value;
         if (soul && backgroundValid) {
-          const name = xcolorBaseName(backgroundColor) === mark.attrs.backgroundColorName
+          const name = /^[\w-]+$/.test(mark.attrs.backgroundColorName ?? '')
             ? mark.attrs.backgroundColorName : null;
           if (mark.attrs.backgroundColorCommand === 'soul-bare' &&
               backgroundColor.toLowerCase() === '#ffff00' && !mark.attrs.backgroundColorDefinedName)
@@ -414,18 +415,7 @@ export function serialize(node, options) {
       let body=(node.attrs?.indent === false && !inheritedEmptyIndent ? '\\noindent ' : node.attrs?.explicitIndent ? '\\indent ' : '') +
         (content || (node.attrs?.blankLine === true ? '\\strut{}' :
           node.attrs?.blankLine ? '\\vspace{'+node.attrs.blankLine+'\\baselineskip}' : ''));
-      const command={left:'raggedright',right:'raggedleft',center:'centering',justify:'justifying'}[node.attrs?.align];
-      if (command) {
-        // An aligned empty paragraph still needs a typeset line for LuaLaTeX's page.
-        if (!content && !node.attrs?.blankLine) body+='\\strut{}';
-        body='{\\'+command+' '+body+'\\par}';
-      }
-      const lineSpacing=Number(node.attrs?.lineSpacing);
-      if (lineSpacing && lineSpacing!==1) body='{\\linespread{'+lineSpacing+'}\\selectfont '+body+'\\par}';
-      const spaceBefore=node.attrs?.spaceBefore, spaceAfter=node.attrs?.spaceAfter;
-      if (spaceBefore || spaceAfter) body='{\\vspace*{'+(spaceBefore??'0pt')+'}'+body+'\\par\\vspace*{'+(spaceAfter??'0pt')+'}}';
-      if (node.attrs?.shading) body='{\\colorbox{'+node.attrs.shading+'}{\\parbox{\\linewidth}{'+body+'}}}';
-      if (node.attrs?.border) body='{\\fbox{\\parbox{\\linewidth}{'+body+'}}}';
+      body=wrapParagraph(body,node.attrs,!content);
       return body+'\n\n';
     }
     case 'heading': {
@@ -621,7 +611,7 @@ export function serialize(node, options) {
       });
       if (border && border!=='none') body += '\\hline\n';
       if (defaultRules) body += '\\bottomrule\n';
-      if (storedRules) for (const rule of node.attrs.trailingRules??[]) body += rule+'\n';
+      if (!border&&!customRules&&!defaultRules) for (const rule of node.attrs.trailingRules??[]) body += rule+'\n';
       if (customRules && node.attrs.bottomRule) body += '\\bottomrule\n';
       const bare='\\begin{tabular}{'+columns+'}\n'+body+'\\end{tabular}';
       const floatTabular=()=>serializeTableStyle(bare,{borderWidth:node.attrs.borderWidth,tableScale:node.attrs.tableScale});
@@ -653,7 +643,7 @@ export function serialize(node, options) {
         ? '\\shortstack{'+node.content.map((child,index,children)=>
           '\\strut{}'+canonicalChild(node,child,index,children,options).trimEnd()).join('\\\\')+'}'
         : content.trim();
-      return wrapCell(body,node.attrs.colspan??1,node.attrs.rowspan??1,node.attrs.align);
+      return wrapCell(body,node.attrs.colspan??1,node.attrs.rowspan??1,node.attrs.align,node.attrs.spanTemplate);
     }
     default: return content;
   }

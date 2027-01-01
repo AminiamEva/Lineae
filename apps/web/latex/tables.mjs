@@ -62,7 +62,7 @@ export function parseTable(source) {
     let from = bodyFrom + cursor + authored.length - authored.trimStart().length;
     let text=authored.trim();cursor=end.end;
     let rule;
-    while((rule=/^\\(?:toprule|midrule|bottomrule|hline|cmidrule(?:\([^)]*\))?\{[^}]*\}|cline[ \t]*\{\d+[ \t]*-[ \t]*\d+\})(?![A-Za-z])\s*/.exec(text))) {
+    while((rule=/^\\(?:toprule|midrule|bottomrule|hline)(?![A-Za-z])\s*|^\\(?:cmidrule(?:\([^)]*\))?\{[^}]*\}|cline[ \t]*\{\d+[ \t]*-[ \t]*\d+\})\s*/.exec(text))) {
       let next=rule[0].length;
       if(/^\\(?:toprule|midrule|bottomrule)/.test(rule[0])){
         const option=trivia(text,next);
@@ -104,6 +104,7 @@ export function parseTable(source) {
         return cell.text?offset:offset+/^[ \t]*/.exec(source.slice(offset))[0].length;
       }),
       ruleTop: cells.map(cell=>ranges.some(range=>range.from<=cell.column && range.to>=cell.column+cell.colspan)),
+      ...(!omitVertical&&cells.some(cell=>cell.template)&&{templates:cells.map(cell=>cell.template)}),
       spans: cells.map(cell => cell.colspan),
       rowspans: cells.map(cell => cell.rowspan),
       columnIndexes: cells.map(cell => cell.column),

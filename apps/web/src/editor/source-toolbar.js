@@ -1,10 +1,11 @@
+import { closeMenus,homeFlyoutFor } from '../ui/home-ribbon.js';
+import { openColorPalette } from '../ui/color-palette.js';
 import { ribbonFlyoutFor } from '../ui/ribbon-groups.js';
-import { changedFolioGroups, folioControl } from '../ui/folio-ribbon.mjs';
+import { folioControl } from '../ui/folio-ribbon.mjs';
 import { openTableSizePicker } from '../ui/table-size-picker.js';
-import { openColorPalette, latexColorHex } from '../ui/color-palette.js';
 import { toolbarSnippets, commandSnippets, environmentSnippet } from './latex-snippets.js';
 
-export function installSourceToolbar({groups, source, rich, heading, getFolio, refs, graphicControls}) {
+export function installSourceToolbar({groups, source, rich, heading, getFolio, refs}) {
   let target = 'source';
   const disabled = new Map();
   const parked = new Map();
@@ -21,62 +22,69 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
     templates[name]='\\'+name+'{}';
   }
   const key = control => control.dataset.sourceAction;
+  // Settings reuse the hidden File buttons. These and the file picker
+  // belong to the shell, not to either editor's document command set.
+  const shell=new Set([refs.inputFilePicker,refs.language,refs.importConfig,refs.exportConfig]);
+  const flyoutFor=panel=>homeFlyoutFor(panel)??ribbonFlyoutFor(panel);
+  const ownerOf = control => Object.entries(groups).find(([,panel]) =>
+    panel.contains(control) || flyoutFor(panel)?.contains(control));
+  function reflect(control,action) {
+    if(action?.checked!=null)control.checked=action.checked;
+    const value=action?.displayValue;
+    if(typeof value==='boolean'){if(control.checked!==value)control.checked=value;return;}
+    if(value==null||control.value===value)return;
+    if(['fontSize','fontFamily'].includes(action.key)&&value&&![...control.options].some(o=>o.value===value)){
+      const option=new Option(value,value);
+      option.dataset.betaSize='';
+      control.append(option);
+    }
+    control.value=value;
+  }
   const isSource = () => !source.hidden && (!source.split || target === 'source');
-  function refresh(next,previous) {
-    const subset=changedFolioGroups(next,previous);
-    if(subset?.size===0)return;
+  function refresh() {
     const active = isSource();
     const state = getFolio?.()?.state;
+    // A candidate is not a new selection. Keep the committed controls
+    // painted and guard execution separately until composition finishes.
+    if (state?.composing && parked.size) return;
     if (!state && parked.size) {
       for (const [control,previous] of parked) {
         control.disabled = previous.disabled;
-        if(previous.swatch!==undefined)control.querySelector('span').style.borderBottomColor=previous.swatch;
-        if(previous.value!==undefined)control.value=previous.value;
-        if(previous.checked!==undefined)control.checked=previous.checked;
-        if (previous.pressed===null) control.removeAttribute('aria-pressed');
-        else control.setAttribute('aria-pressed',previous.pressed);
+        if (control!==refs?.continueTablesButton) {
+          if (previous.pressed===null) control.removeAttribute('aria-pressed');
+          else control.setAttribute('aria-pressed',previous.pressed);
+        }
         if (previous.unavailable) control.dataset.sourceUnavailable = 'true';
         if (control.id==='native-tex-export') control.hidden=previous.hidden;
+        if(previous.value!=null){
+          for(const option of control.querySelectorAll('option[data-beta-size]'))option.remove();
+          if(control.type==='checkbox')control.checked=previous.checked;
+          else control.value=previous.value;
+        }
       }
       parked.clear();
     }
     for (const [name, group] of Object.entries(groups)) {
-      if (subset&&!subset.has(name))continue;
+      if(state&&!state.xe&&(name==='image'||name==='subfigure'))continue;
       if (!state && (name === 'files' || name === 'modules')) continue;
-      group.inert = false;
+      if (group.inert) group.inert = false;
       const controls = [...group.querySelectorAll('button,input,select')];
-      const flyout = ribbonFlyoutFor(group);
+      const flyout = flyoutFor(group);
       if (flyout) controls.push(...flyout.querySelectorAll('button,input,select'));
       for (const control of controls) {
-        if (control.classList.contains('ribbon-group-toggle')) continue;
+        if (control.classList.contains('ribbon-group-toggle')||shell.has(control)) continue;
         if (state) {
           // The source workspace is only a save mirror. Its command set and
           // selection must never be used for the foreground paper.
           if (!parked.has(control)) {
-            parked.set(control,{disabled:control.disabled,
-              swatch:control.matches('.color-control')?control.querySelector('span')?.style.borderBottomColor:undefined,pressed:control.getAttribute('aria-pressed'),
+            parked.set(control,{disabled:control.disabled,pressed:control.getAttribute('aria-pressed'),
               unavailable:control.dataset.sourceUnavailable,hidden:control.hidden,
-              value:control.dataset.formatAttribute==='fontSize'||control.dataset.folioAction==='tableCaption'?control.value:undefined,
-              checked:control.type==='checkbox'?control.checked:undefined});
+              checked:control.checked,value:control.matches('select,input')?control.value:null});
             delete control.dataset.sourceUnavailable;
           }
-          if(name==='image'){
-            const capability=control.dataset.graphicCapability;
-            const off=!state.graphic||!graphicControls?.has(control)||(capability&&!state.graphic[capability])||
-              state.loading||state.composing||state.paperBlocked;
-            if(control.disabled!==!!off)control.disabled=!!off;
-            continue;
-          }
           const action=folioControl(name,control,refs,state);
-          if(action?.key==='colorPalette'){
-            const glyph=control.querySelector('span');
-            if(glyph)glyph.style.borderBottomColor=latexColorHex(state.color)||
-              (/^#[0-9a-f]{6}$/i.test(state.color)?state.color:'currentColor');
-          }
-          const off=Boolean(!action||action.disabled);
-          if(action?.display!==undefined&&control.value!==action.display&&
-              !(action.key==='tableCaption'&&document.activeElement===control))control.value=action.display;
-          if(action?.checked!==undefined&&control.checked!==action.checked)control.checked=action.checked;
+          if(control!==document.activeElement)reflect(control,action);
+          const off=Boolean(state.loading||!action||action.disabled);
           if (control.disabled!==off) control.disabled=off;
           if (control.id==='native-tex-export'&&control.hidden) control.hidden=false;
           if (action?.pressed!=null && control.getAttribute('aria-pressed')!==String(action.pressed))
@@ -96,63 +104,61 @@ export function installSourceToolbar({groups, source, rich, heading, getFolio, r
       }
     }
   }
-  let captionTarget;
-  document.addEventListener('focusin',event=>{
-    if(event.target.dataset?.folioAction==='tableCaption'){
-      const folio=getFolio?.();
-      captionTarget=folio?.active?folio.capture():null;
-    }
-  },true);
-  // Capture before the ordinary rich editor's select handlers. Focusing a
-  // native select can move DOM focus without changing the authored range.
-  document.addEventListener('change',event=>{
-    const folio=getFolio?.(),control=event.target;
-    if(!folio?.active||!parked.has(control))return;
-    const group=control.dataset.formatAttribute?'home':control.dataset.folioAction?'table':null;
-    if(!group)return;
-    event.stopImmediatePropagation();
-    const action=folioControl(group,control,refs,folio.state);
-    if(control.dataset.folioAction==='tableCaption'){
-      if(!action||action.disabled||control.disabled||!captionTarget||
-          captionTarget(action.key,action.value)===false)control.value=folio.state.tableCaption??'';
-      captionTarget=null;
-    }else if(control.type==='checkbox'){
-      const checked=control.checked;
-      control.checked=action?.checked??checked;
-      if(action&&!action.disabled&&!control.disabled&&checked!==action.checked)folio.command(action.key,action.key==='tableRule'?action.value:checked);
-    }else if(action&&!action.disabled&&!control.disabled)folio.command(action.key,action.value);
-  },true);
   // Moving focus to a button would commit MathLive before its command runs.
   document.addEventListener('mousedown',event=>{
     if (parked.size && parked.has(event.target.closest?.('button'))) event.preventDefault();
   },true);
+  document.addEventListener('change',event=>{
+    const folio=getFolio?.();
+    if(!folio?.active||!parked.has(event.target))return;
+    const control=event.target,group=ownerOf(control)?.[0];
+    const action=folioControl(group,control,refs,folio.state);
+    if(action?.key==='host'&&!folio.state.composing)return;
+    // Local column options keep their value until Apply. A live field
+    // belongs exclusively to the foreground editor, even on rejection.
+    event.stopImmediatePropagation();
+    if(!['pageSetup','fontSize','fontFamily','paragraphEdit','tableTool','spaceBefore','spaceAfter','fitTable','tableSetting'].includes(action?.key))return;
+    if(!control.disabled&&!action.disabled&&!folio.state.composing)folio.command(action.key,action.value);
+    queueMicrotask(()=>{
+      if(folio.active)reflect(control,folioControl(group,control,refs,folio.state));
+    });
+  },true);
   document.addEventListener('click', event => {
     const control = event.target.closest?.('button');
-    if (!control || control.classList.contains('ribbon-group-toggle')) return;
-    const owner = Object.entries(groups).find(([,panel]) =>
-      panel.contains(control) || ribbonFlyoutFor(panel)?.contains(control));
+    if (!control || shell.has(control)||control.classList.contains('ribbon-group-toggle')) return;
+    const owner=ownerOf(control);
     if (!owner) return;
     const folio=getFolio?.();
     if (folio?.active) {
-      // The shared image panel sends its validated field patch through
-      // its own handlers. Never let a parked button run.
-      if(owner[0]==='image'&&graphicControls?.has(control)&&!control.disabled)return;
-      event.preventDefault(); event.stopImmediatePropagation();
+      const xe=folio.state.xe;
+      if(!xe&&(owner[0]==='image'||owner[0]==='subfigure'))return;
       const action=folioControl(owner[0],control,refs,folio.state);
-      if (!action||control.disabled||action.disabled) return;
-      if (action.key==='leave') void folio.leave().then(ok=>{if(ok)control.click();});
-      else if (action.key==='table') {
-        const apply=folio.capture();
-        openTableSizePicker({currentTarget:control,detail:event.detail},null,
-          (rows,cols)=>apply('table',{rows,cols}));
+      if(action&&!control.disabled&&!action.disabled&&!folio.state.composing){
+        if(action.key==='host'||action.key==='menu')return;
+        if(action.key==='module'&&(!xe||folio.finish()))return;
       }
-      else if (action.key==='colorPalette'||action.key==='highlightPalette') {
-        const highlight=action.key==='highlightPalette',apply=folio.capture();
-        openColorPalette({anchor:control,value:folio.state[highlight?'highlight':'color']??'',allowAuto:true,
-          autoLabel:highlight?['无突出显示','No highlight']:null,
-          autoTitle:highlight?['移除突出显示','Remove highlight']:null,
-          onPick:(hex,name)=>apply(highlight?'highlight':'color',name??hex),
-          onAuto:()=>apply(highlight?'clearHighlight':'clearColor')});
+      event.preventDefault(); event.stopImmediatePropagation();
+      if(!action||control.disabled||action.disabled||folio.state.composing)return;
+      if(control.homeCommand)closeMenus();
+      if(action.key==='formatPainter')folio.command(action.key,xe?event.detail>1:event.detail);
+      else if(['textColor','color','highlight'].includes(action.key)){
+        const highlight=action.key==='highlight',snapshot=folio.state,target=folio.command('editTarget');
+        const apply=value=>{
+          if(folio.active&&target?.current())folio.command(action.key,value);
+        };
+        openColorPalette({anchor:control,value:highlight&&!xe?snapshot.backgroundColor:snapshot[action.key],allowAuto:true,
+          ...(highlight?{autoLabel:['无突出显示','No highlight'],autoTitle:['移除突出显示','Remove highlight']}:{}),
+          onPick:(hex,name)=>apply(xe?hex:name??hex),onAuto:()=>apply(xe?'auto':'')});
+      }
+      else if (action.key==='leave') void folio.leave().then(ok=>{if(ok)control.click();});
+      else if(action.key==='ruleWidth'){
+        refs.tableRuleWidth.focus();
+        try{refs.tableRuleWidth.showPicker?.();}catch{/* Keyboard focus still works. */}
+      }
+      else if (action.key==='table') {
+        const target=folio.command('editTarget');
+        openTableSizePicker({currentTarget:control,detail:event.detail},null,
+          (rows,cols)=>target?.current()&&folio.command('table',{rows,cols}));
       }
       else folio.command(action.key,action.value);
       return;

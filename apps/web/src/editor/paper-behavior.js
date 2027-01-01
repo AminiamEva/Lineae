@@ -1,6 +1,8 @@
 import {hangingIndent} from '../../latex/package-literals.mjs';
 import {horizontalRule} from '../../latex/tables.mjs';
 import {proseInput} from './prose-input.js';
+import {mathSpan} from '../../latex/math-delimiters.mjs';
+import {clipboardText, copyProtected, localSlice} from './clipboard.js';
 import {documentNumbers} from '../../latex/document-numbering.mjs';
 import {headingOutline} from '../../latex/heading-numbering.mjs';
 import {textEnvironmentNames} from '../../latex/text-environments.mjs';
@@ -14,7 +16,7 @@ import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
 import { ReplaceStep } from '@tiptap/pm/transform';
 import { closeHistory } from '@tiptap/pm/history';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { ancestorListOrdinals,listMarkerCSS,listPresentation } from '../../latex/list-numbering.mjs';
+import { ancestorListOrdinals,listMarkerCSS,listPresentation,parseEnumitemDeclarations } from '../../latex/list-numbering.mjs';
 import {clean} from '../../latex/tblr.mjs';
 import { t } from '../ui/i18n.mjs';
 import { generalTikzPreviewWidget, openTikzStudio, tikzStagingFromPreamble, setTikzPreamble } from '../ui/tikz-studio.js';
@@ -1771,6 +1773,8 @@ export const PaperBehavior = Extension.create({
     }, {
       types: ['orderedList'],
       attributes: {
+        enumitemLocal: {default:null,rendered:false},
+        listOptionsSource: {default:null,rendered:false},
         labelStyle: {
           default: null,
           parseHTML: element => element.dataset.labelStyle ?? null,
@@ -1835,6 +1839,7 @@ export const PaperBehavior = Extension.create({
   },
   addProseMirrorPlugins() {
     const captionWidgets = new Map();
+    let dragOrigin=null;
     // ProseMirror also destroys plugin views when the editor reconfigures its plugins.
     this.editor.on('destroy',()=>{
       for(const widget of captionWidgets.values())widget.destroy();
@@ -1842,12 +1847,14 @@ export const PaperBehavior = Extension.create({
     });
     const listDecorations=doc=>{
       const decorations=[];
+      let declarations;
       doc.descendants((node,position,parent)=>{
         if(node.type.name==='orderedList'||node.type.name==='bulletList'){
           const path=doc.resolve(position);
           let depth=1;
           for(let d=1;d<=path.depth;d++)if(path.node(d).type===node.type)depth++;
           const labels=listPresentation(node,depth,{
+            declarations: declarations ??= parseEnumitemDeclarations(doc.attrs.layoutPreamble ?? ''),
             ancestors:ancestorListOrdinals(doc,position,node.type.name),
           });
           node.forEach((item,offset,index)=>{
@@ -2032,6 +2039,23 @@ export const PaperBehavior = Extension.create({
             ? closeHistory(state.tr) : null;
         },
         props: {
+          clipboardTextSerializer:clipboardText,
+          handleDOMEvents:{
+            copy:copyProtected,cut:copyProtected,
+            dragstart(view){
+              const {doc,selection}=view.state;
+              dragOrigin={doc,selection};
+              return false;
+            },
+            dragend(){dragOrigin=null;return false;},
+          },
+          handleDrop(view,_event,_slice,move){
+            // PM moves delete the current selection, which may have changed
+            // while the browser was dragging a previous one.
+            const origin=dragOrigin;
+            dragOrigin=null;
+            return !!(move && origin && (origin.doc!==view.state.doc || !origin.selection.eq(view.state.selection)));
+          },
           transformPasted(slice,view,plain){
             const {schema,selection:{$from,$to}}=view.state;
             // Cross-file selections are owned by replaceProjectSelection,
@@ -2058,16 +2082,31 @@ export const PaperBehavior = Extension.create({
           // Turn a whole copied formula (MathLive writes "$$ … $$") into a
           // real node. Mixed clipboard text is left untouched so source
           // fidelity does not depend on guessing where math starts.
-          handlePaste(view, event) {
+          handlePaste(view, event, slice) {
             const data = event.clipboardData;
-            if (!data || Array.from(data.types ?? []).includes('text/html')) return false;
-            const plain = data.getData('text/plain') ?? '';
+            const plain = data?.getData('text/plain') ?? '';
+            const html = data?.getData('text/html');
+            const code = view.state.selection.$from.parent.type.spec.code;
+            if(html && !code && !view.input.shiftKey){
+              const original=localSlice(view,html,plain);
+              if(original){
+                view.dispatch(view.state.tr.replaceSelection(original).setMeta('uiEvent','paste').scrollIntoView());
+                return true;
+              }
+            }
+            // An unrepresentable HTML item must not replace a selection with nothing.
+            if(!slice.size && html){
+              if(plain)view.pasteText(plain);
+              return true;
+            }
+            if(!plain || code || html)return false;
             const text = plain.trim();
-            const match = text.match(/^(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^$\r\n]+?)\$)$/);
-            if (!match) return false;
-            const latex = (match[1] ?? match[2] ?? match[3] ?? match[4]).trim();
-            if (!latex) return false;
-            const display = match[1] !== undefined || match[2] !== undefined;
+            const opener = /^(?:\$\$?|\\[[(])/.exec(text)?.[0];
+            const span=opener && mathSpan(text,0,opener);
+            if (!span || span.end!==text.length) return false;
+            const latex = span.latex.trim();
+            if (!latex || opener==='$' && /[\r\n]/.test(latex)) return false;
+            const display = opener==='$$' || opener==='\\[';
             const type = view.state.schema.nodes[display ? 'mathBlock' : 'math'];
             if (!type) return false;
             const nodes = [type.create({ latex, display })];

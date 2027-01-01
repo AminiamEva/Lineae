@@ -18,7 +18,7 @@ function labelText(element, zh, en) {
 }
 
 function dimensions(value) {
-  const match = /^(\d+(?:\.\d+)?)(\\textwidth|\\linewidth|\\columnwidth|cm|mm|pt|in)$/.exec(String(value ?? ''));
+  const match = /^(\d+(?:\.\d+)?|\.\d+)(\\textwidth|\\linewidth|\\columnwidth|cm|mm|pt|in)$/.exec(String(value ?? ''));
   return match ? {number:match[1],unit:match[2]} : {number:'',unit:'\\textwidth'};
 }
 
@@ -26,11 +26,16 @@ function spacingNumber(value) {
   return String(value ?? '').match(/\d+(?:\.\d+)?/)?.[0] ?? '';
 }
 
-export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, onCrop, onGroup, onUngroup, onInsertFigure}) {
+export function installImagePanel({getFolio,onUpdate, onReplace, onSpacing, getSpacing, onCrop, onGroup, onUngroup, onInsertFigure}) {
+  const foreground=()=>{
+    const folio=getFolio?.();
+    return folio?.active?folio:null;
+  };
   const panel = document.createElement('div');
   panel.className = 'tools home-ribbon image-tools';
   panel.hidden = true;
   let attrs = null;
+  let beta,dispatch;
 
   const header = document.createElement('div');
   header.className = 'image-header';
@@ -132,6 +137,9 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
   const labelCaption=document.createElement('span');labelText(labelCaption,'标签','Label');
   const label=document.createElement('input');label.type='text';label.placeholder='fig:name';label.setAttribute('aria-label',t('标签','Label'));
   labelField.append(labelCaption,label);
+  const captionField=document.createElement('label');captionField.className='image-field';captionField.hidden=true;
+  const captionText=document.createElement('input');captionText.type='text';captionText.setAttribute('aria-label',t('题注','Caption'));
+  captionField.append(labelText(document.createElement('span'),'题注','Caption'),captionText);
   const wrapEnabledField=document.createElement('label');wrapEnabledField.className='image-check';
   const wrapEnabled=document.createElement('input');wrapEnabled.type='checkbox';
   const wrapEnabledCaption=document.createElement('span');labelText(wrapEnabledCaption,'文字环绕','Wrap text');wrapEnabledField.append(wrapEnabled,wrapEnabledCaption);
@@ -160,7 +168,7 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
   layoutRows.className='image-rows';
   const layoutRow=(...items)=>{const row=document.createElement('div');row.className='image-grid';row.append(...items);layoutRows.append(row);};
   layoutRow(figureField,placementField,alignField);
-  layoutRow(captionEnabledField,captionNumberedField,captionPositionField,labelField);
+  layoutRow(captionEnabledField,captionNumberedField,captionPositionField,captionField,labelField);
   layoutRow(wrapEnabledField,wrapCenteringField,wrapSideField,wrapWidthField,wrapOverhangField,wrapLinesField);
 
   const appearance=document.createElement('section');appearance.className='image-group';
@@ -170,21 +178,29 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
   cropButton.dataset.zhTitle='裁剪图片';cropButton.dataset.enTitle='Crop image';
   cropButton.title=t('裁剪图片','Crop image');cropButton.setAttribute('aria-label',cropButton.title);
   cropButton.append(icon('crop'));
-  cropButton.addEventListener('click',()=>onCrop?.());
+  cropButton.addEventListener('click',()=>beta?dispatch('imageCrop'):onCrop?.());
   const borderField=document.createElement('label');borderField.className='image-check';
   const border=document.createElement('input');border.type='checkbox';
   const borderCaption=document.createElement('span');labelText(borderCaption,'边框','Border');borderField.append(border,borderCaption);
   const borderWidth=document.createElement('select');for(const value of ['0.2pt','0.4pt','0.8pt','1pt'])borderWidth.append(new Option(value,value));
   const borderColor=document.createElement('button');borderColor.type='button';borderColor.className='image-color-button';
   setColorButton(borderColor,'#000000');
-  borderColor.addEventListener('click',()=>openColorPalette({anchor:borderColor,value:borderColor.dataset.hex,
-    onPick:hex=>{setColorButton(borderColor,hex);update({borderColor:hex});}}));
+  function chooseColor(anchor,apply){
+    const folio=foreground(),owner=folio?.command('editTarget');
+    openColorPalette({anchor,value:anchor.dataset.hex,onPick:hex=>{
+      if(folio!==foreground()||folio&&!owner?.current())return;
+      setColorButton(anchor,hex);
+      apply(hex);
+    }});
+  }
+  borderColor.addEventListener('click',()=>chooseColor(borderColor,hex=>update({borderColor:hex})));
   const backgroundField=document.createElement('label');backgroundField.className='image-field';
   const bgCaption=document.createElement('span');labelText(bgCaption,'背景色','Background');
   const background=document.createElement('button');background.type='button';background.className='image-color-button';
   setColorButton(background,'#ffffff');
-  background.addEventListener('click',()=>openColorPalette({anchor:background,value:background.dataset.hex,
-    onPick:hex=>{setColorButton(background,hex);if(useBackground.checked)update({background:hex});}}));
+  background.addEventListener('click',()=>chooseColor(background,hex=>{
+    if(useBackground.checked)update({background:hex});
+  }));
   const useBackground=document.createElement('input');useBackground.type='checkbox';
   backgroundField.append(bgCaption,useBackground,background);
   appearanceGrid.append(cropButton,borderField,borderWidth,borderColor,backgroundField);
@@ -281,15 +297,16 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
     groupingButton.disabled=groupingState==='none';
   }
   groupingButton.addEventListener('click',()=>{
+    if(beta)return beta.imageCount>1&&dispatch('imageGroup');
     if(groupingState==='ungroup')onUngroup?.();
     else if(groupingState==='group')onGroup?.();
   });
   setGroupState('none');
 
   function setPath(value){path.textContent=value||'';}
-  function assignDimension(control,value){
+  function assignDimension(control,value,editing=document.activeElement){
     const parsed=dimensions(value);
-    if(document.activeElement!==control.number)control.number.value=parsed.number;
+    if(editing!==control.number)control.number.value=parsed.number;
     control.unit.value=parsed.unit;
     syncUnitMax(control);
   }
@@ -396,17 +413,18 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
     scale.value=String(percent);scaleOutput.textContent=scale.value+'%';
     return {width:width.number.value+width.unit.value,height:heightValue+height.unit.value,scale:percent===100?null:String(percent/100)};
   }
-  function setValues(next,nextMetrics){
+  function setValues(next,nextMetrics,editing){
     if(nextMetrics)metrics={...metrics,...nextMetrics};
     attrs=next;
     if(!next)return;
     setPath(next.path);
-    assignDimension(width,next.width);
-    assignDimension(height,next.height);
-    scale.value=next.scale?String(Math.round(Number(next.scale)*100)):'100';scaleOutput.textContent=scale.value+'%';
-    angle.value=next.angle??'';
+    assignDimension(width,next.width,editing);
+    assignDimension(height,next.height,editing);
+    if(editing!==scale)scale.value=next.scale?String(Math.round(Number(next.scale)*100)):'100';
+    scaleOutput.textContent=scale.value+'%';
+    if(editing!==angle)angle.value=next.angle??'';
     origin.value=next.origin??'c';
-    keep.checked=next.keepAspect!==false;
+    keep.checked=foreground()?!!next.keepAspect:next.keepAspect!==false;
     flipH.setAttribute('aria-pressed',String(Boolean(next.flipH)));flipV.setAttribute('aria-pressed',String(Boolean(next.flipV)));
     figure.checked=Boolean(next.figure);
     const captionOn=Boolean(next.captionEnabled ?? (next.caption !== null && next.caption !== undefined));
@@ -416,29 +434,79 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
     const placementValue=next.fixed?'H':(next.placement??'');
     if(placementValue && ![...placement.options].some(option=>option.value===placementValue))placement.append(new Option(placementValue,placementValue));
     placement.value=placementValue;
-    align.value=next.align??'center';
+    align.value=next.align??(beta?'':'center');
     captionPosition.value=next.captionPosition??'below';
-    label.value=next.label??'';
+    if(editing!==label)label.value=next.label??'';
     wrapEnabled.checked=Boolean(next.wrap);
     wrapCentering.checked=Boolean(next.centered||next.align==='center');
     for(const control of wrapDetails)control.disabled=!next.wrap;
     wrapSide.value=next.wrapSide??'r';
-    assignDimension(wrapWidth,next.wrapWidth??'0.4\\textwidth');
-    wrapOverhang.value=next.wrapOverhang??'';
-    wrapLines.value=next.wrapLines??'';
+    assignDimension(wrapWidth,next.wrapWidth??'0.4\\textwidth',editing);
+    if(editing!==wrapOverhang)wrapOverhang.value=next.wrapOverhang??'';
+    if(editing!==wrapLines)wrapLines.value=next.wrapLines??'';
     border.checked=Boolean(next.border);
     borderWidth.value=next.borderWidth??'0.4pt';
     setColorButton(borderColor,next.borderColor??'#000000');
     useBackground.checked=Boolean(next.background);
     setColorButton(background,next.background??'#ffffff');
-    const spacingValues=getSpacing();
-    for(const [name,input] of Object.entries(spacingInputs))input.value=spacingNumber(spacingValues[name]);
+    const spacingValues=beta?.imageSpacing??getSpacing();
+    for(const [name,input] of Object.entries(spacingInputs))if(editing!==input)input.value=spacingNumber(spacingValues[name]);
     const tikzMode=Boolean(next.tikzSource);
     replace.disabled=tikzMode;
     cropButton.disabled=tikzMode;
     panel.dataset.tikz=String(tikzMode);
   }
-  function update(patch){ if(attrs){attrs={...attrs,...patch};onUpdate?.(patch);} }
+  function update(patch){
+    if(beta){if(beta.imageAttrs&&!beta.composing)dispatch('imageEdit',patch);return;}
+    if(attrs){attrs={...attrs,...patch};onUpdate?.(patch);}
+  }
+  function syncBeta(state,command){
+    if(!state&&!beta)return;
+    // Keep the live input until change, but refresh all fields when the
+    // user switches pictures or history restores another source revision.
+    const editing=state?.imageKey!=null&&state.imageKey===beta?.imageKey?document.activeElement:null;
+    if(state?.imageAttrs||!state){
+      for(const group of [basicRows,layoutRows,appearanceGrid,spacingBody,groupingBody])
+        for(const control of group.querySelectorAll('input,select,button')){
+          delete control.dataset.sourceUnavailable;
+          if(group!==groupingBody)control.disabled=false;
+        }
+    }
+    beta=state;dispatch=command;
+    if(!state?.imageAttrs){
+      captionField.hidden=true;
+      return;
+    }
+    setGroupMode(false);
+    if(state.imageCount>1){
+      setMultiSelection(state.imageCount);
+      setGroupState('group');
+      captionField.hidden=true;
+      return;
+    }
+    setMultiSelection(0);
+    setGroupState('none');
+    setValues(state.imageAttrs,state.imageMetrics,editing);
+    captionField.hidden=!state.imageAttrs.captionEnabled;
+    if(editing!==captionText)captionText.value=state.imageCaption??'';
+    captionText.disabled=state.imageCaption==null;
+    const linked=Boolean(state.imageAttrs.label||state.imageAttrs.captionShort!=null);
+    if(linked)captionNumbered.disabled=true;
+    if(linked||state.imageAttrs.captionEnabled&&state.imageCaption==null)captionEnabled.disabled=true;
+    if(!captionNumbered.checked)label.disabled=true;
+    figure.disabled=wrapEnabled.checked||captionEnabled.checked;
+    placement.disabled=!figure.checked;
+    for(const control of [...Object.values(spacingInputs),resetSpacing])control.disabled=!state.imageSpacing;
+    cropButton.disabled=!state.imageCanCrop;
+    if(state.imageAttrs.clip){
+      for(const control of [angle,origin,flipH,flipV,border,borderWidth,borderColor,useBackground,background,wrapEnabled])
+        control.disabled=true;
+    }
+    if(state.imageInline){
+      for(const control of layoutRows.querySelectorAll('input,select'))control.disabled=true;
+    }
+  }
+  captionText.addEventListener('change',()=>update({caption:captionText.value}));
   function exceedsWrapWidth(widthValue,wrapValue){
     const w=dimensions(widthValue), r=dimensions(wrapValue);
     if(w.number===''||r.number==='')return false;
@@ -459,8 +527,13 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
       const clamped=clampWidthNumber(number.value,unit.value);
       if(clamped!==number.value)number.value=clamped;
     }
-    const synced=syncAspect(which);
-    const patch=synced??{[which]:number.value+unit.value};
+    // One dimension is sufficient for a proportional graphicx inclusion.
+    // A derived height in textwidth can be wrong inside a narrower column.
+    const patch=(!foreground()&&syncAspect(which))||{[which]:number.value+unit.value};
+    if(foreground()&&keep.checked){
+      patch[which==='width'?'height':'width']=null;
+      if(beta)patch.scale=null;
+    }
     if(which==='width'&&attrs?.wrap&&patch.width&&exceedsWrapWidth(patch.width,wrapWidthValue())){
       patch.wrapWidth=patch.width;
       assignDimension(wrapWidth,patch.width);
@@ -474,16 +547,23 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
     if(clamped!==wrapWidth.number.value)wrapWidth.number.value=clamped;
     update({wrapWidth:wrapWidthValue()});
   }
-  width.number.addEventListener('input',()=>updateDimension('width'));width.unit.addEventListener('change',()=>updateDimension('width'));
-  height.number.addEventListener('input',()=>updateDimension('height'));height.unit.addEventListener('change',()=>updateDimension('height'));
-  wrapWidth.number.addEventListener('input',updateWrapWidth);wrapWidth.unit.addEventListener('change',updateWrapWidth);
-  scale.addEventListener('input',()=>{
+  // The paper engine needs one complete dimension, never a partial
+  // numeric prefix (which would move focus back to the paper mid-edit).
+  function fieldChange(input,apply){
+    input.addEventListener('input',()=>{if(!foreground())apply();});
+    input.addEventListener('change',()=>{if(foreground()&&!input.disabled)apply();});
+  }
+  fieldChange(width.number,()=>updateDimension('width'));width.unit.addEventListener('change',()=>updateDimension('width'));
+  fieldChange(height.number,()=>updateDimension('height'));height.unit.addEventListener('change',()=>updateDimension('height'));
+  fieldChange(wrapWidth.number,updateWrapWidth);wrapWidth.unit.addEventListener('change',updateWrapWidth);
+  fieldChange(scale,()=>{
     scaleOutput.textContent=scale.value+'%';
     if(scale.value===''){update({scale:null});return;}
-    const synced=syncAspect('scale');
-    update(synced??{scale:scale.value==='100'?null:String(Number(scale.value)/100)});
+    const patch=(!foreground()&&syncAspect('scale'))||{scale:scale.value==='100'?null:String(Number(scale.value)/100)};
+    if(foreground()&&!beta)patch.width=patch.height=null;
+    update(patch);
   });
-  angle.addEventListener('input',()=>update({angle:angle.value===''?null:angle.value}));
+  fieldChange(angle,()=>update({angle:angle.value===''?null:angle.value}));
   origin.addEventListener('change',()=>update({origin:origin.value}));
   keep.addEventListener('change',()=>update({keepAspect:keep.checked}));
   flipH.addEventListener('click',()=>{const value=!attrs?.flipH;update({flipH:value});flipH.setAttribute('aria-pressed',String(value));});
@@ -501,7 +581,7 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
   placement.addEventListener('change',()=>update({placement:placement.value==='H'?null:placement.value||null,fixed:placement.value==='H'}));
   align.addEventListener('change',()=>update({align:align.value||null,centered:align.value==='center'}));
   captionPosition.addEventListener('change',()=>update({captionPosition:captionPosition.value}));
-  label.addEventListener('input',()=>update({label:label.value||null}));
+  fieldChange(label,()=>update({label:label.value||null}));
   wrapEnabled.addEventListener('change',()=>{
     for(const control of wrapDetails)control.disabled=!wrapEnabled.checked;
     update({wrap:wrapEnabled.checked,figure:wrapEnabled.checked?false:undefined});
@@ -514,42 +594,37 @@ export function installImagePanel({onUpdate, onReplace, onSpacing, getSpacing, o
   borderWidth.addEventListener('change',()=>update({borderWidth:borderWidth.value}));
   useBackground.addEventListener('change',()=>update({background:useBackground.checked?background.dataset.hex:null}));
   for(const [name,input] of Object.entries(spacingInputs))input.addEventListener('change',()=>{
-    const current={...getSpacing()};
+    const current={...beta?.imageSpacing??getSpacing()};
     current[name]=input.value===''?IMAGE_DEFAULTS[name]:input.value+'pt';
+    if(beta)return dispatch('imageSpacing',current);
     onSpacing?.(current);
   });
-  resetSpacing.addEventListener('click',()=>onSpacing?.({...IMAGE_DEFAULTS}));
-  replace.addEventListener('click',()=>onReplace?.());
+  resetSpacing.addEventListener('click',()=>beta?dispatch('imageSpacing',{...IMAGE_DEFAULTS}):onSpacing?.({...IMAGE_DEFAULTS}));
+  replace.addEventListener('click',()=>beta?dispatch('replace'):onReplace?.());
   window.addEventListener('lineae-image-resize',event=>{
     if(panel.hidden)return;
     setDimensions(event.detail?.width,event.detail?.wrapWidth);
   });
-  // Only these fields have literal graphicx counterparts on the selected
-  // source command. Wrapper, crop and grouping controls need other targets.
-  const graphicControls=new Set([width.number,width.unit,height.number,height.unit,scale,keep,replace,label,placement]);
-  for(const control of [angle,origin,flipH,flipV,replace,height.number,height.unit,scale,keep]){
-    control.dataset.graphicCapability='raster';
-    graphicControls.add(control);
+  function enabledForPicture(control,{picture,canCrop}){
+    const {attrs,appearance,canFloat,subfigure,group,spacing}=picture;
+    if(control===cropButton)return canCrop;
+    if(control===groupingButton)return group!=='none';
+    if(control===insertFigure)return subfigure;
+    if(control===figure)return canFloat||attrs.figure&&picture.canUnwrap;
+    if(control===wrapEnabled)return canFloat||attrs.wrap&&picture.canUnwrap;
+    if(control===align)return attrs.wrap||attrs.figure;
+    if(control===captionEnabled)return !attrs.caption&&!attrs.label&&(canFloat||attrs.wrap||attrs.figure);
+    if(control===placement)return attrs.figure&&!subfigure;
+    if(control===captionNumbered)return attrs.captionEnabled&&!attrs.label;
+    if(control===label)return attrs.captionEnabled&&attrs.captionNumbered!==false;
+    if(control===captionPosition)return attrs.captionEnabled;
+    if(wrapDetails.includes(control))return attrs.wrap;
+    if(control===resetSpacing||Object.values(spacingInputs).includes(control))return !!spacing;
+    if(control===borderWidth||control===borderColor)return appearance&&attrs.border;
+    if([flipH,flipV,border,background,useBackground].includes(control))return appearance;
+    return [replace,keep,width.number,width.unit,height.number,height.unit,scale,angle,origin].includes(control);
   }
-  for(const [control,cap] of [[figure,'canFloat'],[align,'canAlign'],[captionEnabled,'canToggleCaption'],
-    [captionPosition,'canMoveCaption'],[captionNumbered,'canMoveCaption'],[wrapEnabled,'canWrap'],[wrapCentering,'wrap']]){
-    control.dataset.graphicCapability=cap;
-    graphicControls.add(control);
-  }
-  for(const [key,input] of Object.entries({...spacingInputs,resetSpacing})){
-    input.dataset.graphicCapability='spacing';
-    input.dataset.imageSpacing=key;
-    graphicControls.add(input);
-  }
-  cropButton.dataset.graphicCapability='canCrop';
-  graphicControls.add(cropButton);
-  label.dataset.graphicCapability='canLabel';
-  placement.dataset.graphicCapability='canPlace';
-  for(const control of [wrapSide,wrapWidth.number,wrapWidth.unit,wrapOverhang,wrapLines]){
-    control.dataset.graphicCapability='wrap';
-    graphicControls.add(control);
-  }
-  return {panel,graphicControls,setValues,setPath,setDimensions,setMultiSelection,setGroupState,setGroupMode,setSpacing(values){for(const [name,input] of Object.entries(spacingInputs))input.value=spacingNumber(values[name]);}};
+  return {panel,syncBeta,enabledForPicture,setValues,setPath,setDimensions,setMultiSelection,setGroupState,setGroupMode,setSpacing(values){for(const [name,input] of Object.entries(spacingInputs))input.value=spacingNumber(values[name]);}};
 }
 
 const IMAGE_DEFAULTS = Object.freeze({textfloatsep:'20pt plus 2pt minus 4pt',intextsep:'12pt plus 2pt minus 2pt',floatsep:'12pt plus 2pt minus 2pt'});

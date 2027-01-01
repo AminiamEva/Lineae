@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import {paperFixture} from './folio-paper-fixture.mjs';
+
+const source=['\\documentclass{article}','\\begin{document}','Begin end.','\\end{document}'].join('\r\n');
+const {page,close,native,read,ready,errors}=await paperFixture(source);
+const requests=[];
+page.on('request',r=>{if(r.url().includes('clipboard.invalid'))requests.push(r.url());});
+const key=k=>page.keyboard.press(k);
+const paste=(text,html)=>page.evaluate(([text,html])=>{
+  const data=new DataTransfer();
+  if(text!=null)data.setData('text/plain',text);
+  data.setData('text/html',html);
+  document.querySelector('#input').dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,cancelable:true}));
+},[text,html]);
+
+try{
+  const anchor=source.indexOf('end.');
+  const select=()=>page.evaluate(anchor=>folio.select({anchor,head:anchor+3}),anchor);
+  await select();
+  await paste('A  B&C','<p><b>A</b>  <i>B&amp;C</i></p>');
+  const rich=source.replace('end.','\\textbf{A}\\space{}\\space{}\\textit{B\\&C}.');
+  assert.equal(await read(),rich);
+  await ready();
+  await key('Control+z');assert.equal(await read(),source);
+  assert.deepEqual(await page.evaluate(()=>folio.model.selection),{anchor,head:anchor+3});
+  await key('Control+y');assert.equal(await read(),rich);
+  await key('Control+z');
+  await paste('One\nTwo','<div><strong>One</strong></div><div style="font-style:italic">Two</div>');
+  assert.equal(await read(),source.replace('end.','\\textbf{One}\r\n\r\n\\textit{Two}.'));
+  await ready();
+  await key('Control+z');
+  await paste('X','<span style="font-weight:700;color:#1357ac">X</span>');
+  const colored=await read();
+  assert.match(colored,/\\usepackage\{xcolor\}/);
+  assert.match(colored,/\\textcolor\[HTML\]\{1357AC\}/);
+  assert.match(colored,/\\textbf\{/);
+  await ready();
+  await key('Control+z');assert.equal(await read(),source);
+  await paste('X\nY','<b>X\nY</b>');
+  assert.equal(await read(),source.replace('end.','\\textbf{X}\r\n\r\n\\textbf{Y}.'));
+  await ready();
+  await key('Control+z');
+  await paste('ABC','<b>A<span style="font-weight:normal">B</span>C</b>');
+  assert.equal(await read(),source.replace('end.','\\textbf{A}B\\textbf{C}.'));
+  await key('Control+z');
+  await paste('Only','<b>Only other</b>');
+  assert.equal(await read(),source.replace('end.','Only.'));
+  await key('Control+z');
+  await paste('Z','<img src="https://clipboard.invalid/not-loaded"><b>Z</b>');
+  assert.equal(await read(),source.replace('end.','Z.'));
+  await key('Control+z');
+  await paste(null,'<script>throw Error()</script>');
+  assert.equal(await read(),source);
+  await paste('\\input{evil}',String.raw`<strong data-latex="\evil">\input{evil}</strong>`);
+  assert.equal(await read(),source.replace('end.','\\textbf{\\textbackslash{}input\\{evil\\}}.'));
+  await ready();
+  assert.deepEqual(requests,[]);
+  assert.deepEqual(errors,[]);
+  console.log('External formatting, guarded clipboard markup, source and history passed');
+}finally{await close();}

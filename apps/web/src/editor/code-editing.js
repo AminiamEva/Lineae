@@ -87,12 +87,32 @@ export function codeEdit(text,from,to,key,label,assistance=true) {
   return {from:start,to,insert:'',anchor:start,head:start};
 }
 
+// execCommand records the temporary replacement range, not the author's
+// selection. Restore endpoints only when the browser itself replays exactly
+// that change. Never take over text history or rewrite a grouped native edit.
+const selectionHistory=new WeakMap();
+const inputRange=input=>[input.selectionStart,input.selectionEnd,input.selectionDirection];
 export function installCodeInput(input,language,cancelButton,assistance) {
+  const undo=[],redo=[];
+  selectionHistory.set(input,undo);
+  let previous=input.value;
+  input.addEventListener('input',event=>{
+    const before=previous;
+    previous=input.value;
+    const forward=event.inputType==='historyRedo';
+    if(!forward&&event.inputType!=='historyUndo'){redo.length=0;return;}
+    const steps=forward?redo:undo;
+    const entry=steps.at(-1);
+    if(!entry||entry[forward?'before':'after']!==before||entry[forward?'after':'before']!==previous)return;
+    steps.pop();
+    (forward?undo:redo).push(entry);
+    input.setSelectionRange(...entry[forward?'next':'original']);
+  });
   input.addEventListener('keydown',event=>{
     const key=codeKey(event);
     if(!key||input.readOnly||input.disabled)return;
     const direction=input.selectionDirection;
-    const edit=codeEdit(input.value,input.selectionStart,input.selectionEnd,key,language,assistance);
+    const edit=codeEdit(input.value,input.selectionStart,input.selectionEnd,key,typeof language==='function'?language():language,assistance);
     if(!edit){
       // Keep the dialog actions reachable from a keyboard even when Tab indents.
       if(key==='Shift-Tab'){
@@ -107,10 +127,17 @@ export function installCodeInput(input,language,cancelButton,assistance) {
 }
 
 export function applyInputEdit(input,edit,direction='forward') {
+  const undo=edit.insert!==undefined&&selectionHistory.get(input);
+  const before=undo&&input.value,original=undo&&inputRange(input);
   if(edit.insert!==undefined){
     input.setSelectionRange(edit.from,edit.to);
     // Use the same browser history as ordinary textarea typing.
-    document.execCommand(edit.insert?'insertText':'delete',false,edit.insert);
+    input.ownerDocument.execCommand(edit.insert?'insertText':'delete',false,edit.insert);
   }
   input.setSelectionRange(edit.anchor,edit.head,direction);
+  if(undo&&input.value!==before){
+    undo.push({before,after:input.value,original,next:inputRange(input)});
+    // Bound the dialog-local snapshot budget independently of native history.
+    while(undo.length>64||undo.length*input.value.length>1000000&&undo.length>1)undo.shift();
+  }
 }

@@ -1,6 +1,7 @@
 // Read only declarative counter formats. Unknown macros stay outside this model.
+import { staticCommands } from './source-structure.mjs';
 import { chineseNumber } from './chinese-numbering.mjs';
-import { counterDeclarationAt, applyCounterDeclaration } from './counter-declarations.mjs';
+import { counterFormat, counterDeclarationAt, applyCounterDeclaration } from './counter-declarations.mjs';
 import { theoremEnvironments, theoremStyles, proofSymbol } from './theorem.mjs';
 import { isSpecializedClass, specializedOptionSupported } from './specialized-classes.mjs';
 import { exerciseProviderOptions, exerciseClassProfile } from './exercise-environments.mjs';
@@ -270,42 +271,32 @@ export function counterProfile(preamble='',engine){
   // tufte-latex heads and TOC entries print the bare number; the titlesec
   // label is \itshape\huge\thechapter (tufte-common.def:1613-1619, 1682-1688).
   if(String(className).trim().toLowerCase().startsWith('tufte-'))profile.chapterLabelNumber=true;
-  for(const command of source.matchAll(/\\(?:re)?newcommand\*?\s*(?:\{\\([A-Za-z]+)\}|\\([A-Za-z]+))\s*/g)){
-    const name=command[1]??command[2],value=group(source,command.index+command[0].length)?.value;
-    if(value===undefined)continue;
-    if(name.startsWith('the'))formats[name.slice(3)]=value;
-    if(name==='appendixname')names.appendix=value;
-    if(name==='chaptername')names.chapter=value;
-    if(name==='partname')names.part=value;
-    if(name==='bookname')names.book=value;
-  }
-  for(const command of source.matchAll(/\\ctexset\s*/g)){
-    const body=group(source,command.index+command[0].length);
-    if(!body)continue;
-    for(const entry of splitTopLevel(body.value)){
-      const equal=entry.indexOf('=');
-      if(equal<0)continue;
-      const key=entry.slice(0,equal).trim(),value=entry.slice(equal+1).trim();
-      const numberLevel=/^(part|chapter|section|subsection|subsubsection)\/number$/.exec(key);
-      if(numberLevel)formats[numberLevel[1]]=stripBraces(value);
-    }
-  }
-  for(const match of source.matchAll(/\\(?:renewcommand|newcommand|newcounter|newaliascnt|setcounter|addtocounter|stepcounter|refstepcounter|numberwithin|counterwithin|counterwithout)\b/g)){
-    const item=counterDeclarationAt(source,match.index);
-    if(item)applyCounterDeclaration(profile,profile.initialCounters,item);
-  }
   // memoir's division names count from \book=-2 (memoir.cls:7585-7760).
   // \maxsecnumdepth and a preamble \setsecnumdepth pin maxsecnumdepth, which
   // \mainmatter restores; \setcounter alone leaves it untouched.
   const MEMOIR_DEPTH_NAMES={none:-10,book:-2,part:-1,chapter:0,section:1,subsection:2,subsubsection:3,paragraph:4,subparagraph:5,all:50};
-  for(const match of source.matchAll(/\\(?:setcounter\s*\{(secnumdepth|tocdepth|lofdepth|lotdepth)\}\s*\{(-?\d+)\}|(maxsecnumdepth|setsecnumdepth|maxtocdepth|settocdepth)\s*\{([A-Za-z]+)\})/g)){
-    const direct=match[1]!==undefined;
-    const name=direct?match[1]:/^(?:maxtocdepth|settocdepth)$/.test(match[3])?'tocdepth':'secnumdepth';
-    const value=direct?Number(match[2]):MEMOIR_DEPTH_NAMES[match[4].toLowerCase()];
-    if(value===undefined)continue;
-    profile[name]=value;
-    if(direct&&/^(?:lofdepth|lotdepth)$/.test(name))profile[name+'Explicit']=true;
-    if(!direct&&/^(?:maxsecnumdepth|setsecnumdepth)$/.test(match[3]))profile.maxsecnumdepth=value;
+  for(const token of staticCommands(source,{definitions:true})){
+    if(token.value==='\\endinput')break;
+    if(token.value==='\\ctexset'){
+      const body=group(source,token.end+(/^\s*/.exec(source.slice(token.end))[0].length));
+      if(!body)continue;
+      for(const entry of splitTopLevel(body.value)){
+        const equal=entry.indexOf('=');
+        if(equal<0)continue;
+        const key=entry.slice(0,equal).trim(),value=entry.slice(equal+1).trim();
+        const numberLevel=/^(part|chapter|section|subsection|subsubsection)\/number$/.exec(key);
+        if(numberLevel)formats[numberLevel[1]]=stripBraces(value);
+      }
+    }else if(/^\\(?:maxsecnumdepth|setsecnumdepth|maxtocdepth|settocdepth)$/.test(token.value)){
+      const arg=/^\s*\{([A-Za-z]+)\}/.exec(source.slice(token.end));
+      const value=arg&&MEMOIR_DEPTH_NAMES[arg[1].toLowerCase()];
+      if(value==null)continue;
+      if(token.value.endsWith('tocdepth'))profile.tocdepth=value;
+      else profile.maxsecnumdepth=profile.secnumdepth=value;
+    }else{
+      const item=counterDeclarationAt(source,token.index);
+      if(item)applyCounterDeclaration(profile,profile.initialCounters,item);
+    }
   }
   // Block 3C step 1: identity and original options only. Exam/xsim/exsheets/
   // probsoln counters and points are added by the owning semantic steps.
@@ -421,18 +412,9 @@ function ordinalNumber(number,language='english'){return String(number)+ordinalS
 export function formatCounter(name,counters,profile,appendix=false,seen=new Set()){
   if(seen.has(name))return '';
   seen=new Set(seen).add(name);
-  const primary=profile.chapters?'chapter':'section';
-  let format=profile.formats[name];
-  const parent=profile.implicitParents?.has(name)?profile.implicitParents.get(name):profile.resets?.[name];
-  if(appendix&&name===primary&&format===undefined)format='\\Alph{'+name+'}';
-  if(format===undefined){
-    if(name==='chapter'||name==='section'&&!profile.chapters)format='\\arabic{'+name+'}';
-    else if(['section','subsection','subsubsection'].includes(name))format='\\the'+({section:'chapter',subsection:'section',subsubsection:'subsection'}[name])+'.\\arabic{'+name+'}';
-    else if(parent)format=(name==='equation'&&parent==='chapter'&&!counters.chapter?'':'\\the'+parent+'.')+'\\arabic{'+name+'}';
-    else format='\\arabic{'+name+'}';
-  }
+  const format=counterFormat(name,counters,profile,appendix);
   const valueOf=counter=>{let key=counter,guard=0;while(profile.aliases?.[key]&&guard++<10)key=profile.aliases[key];return counters[key]??0;};
-  return format.replace(/\\(arabic|Alph|alph|Roman|roman|chinese|zhnum|zhnumber|fnsymbol|alphalph|AlphAlph|value|numberstring|Numberstring|NUMBERstring|ordinalstring|Ordinalstring|ORDINALstring|ordinalnum)\s*\{([^}]+)\}|\\the([A-Za-z]+)/g,(_,style,counter,parent)=>{
+  const expanded=format.replace(/\\(arabic|Alph|alph|Roman|roman|chinese|zhnum|zhnumber|fnsymbol|alphalph|AlphAlph|value|numberstring|Numberstring|NUMBERstring|ordinalstring|Ordinalstring|ORDINALstring|ordinalnum)\s*\{([^}]+)\}|\\the([A-Za-z]+)/g,(_,style,counter,parent)=>{
     if(parent)return formatCounter(parent,counters,profile,appendix,seen);
     const n=valueOf(counter);
     if(style==='chinese'||style==='zhnum'||style==='zhnumber')return chineseNumber(n);
@@ -451,4 +433,7 @@ export function formatCounter(name,counters,profile,appendix=false,seen=new Set(
     if(style==='ordinalnum')return ordinalNumber(n,profile.language);
     return style==='roman'?roman(n).toLowerCase():roman(n);
   });
+  // Interpret grouping only once, after recursive counter expansion.
+  if(seen.size>1||/\\(?![{}])/.test(expanded))return expanded;
+  return expanded.replace(/\\([{}])|[{}]/g,(_,literal)=>literal??'');
 }

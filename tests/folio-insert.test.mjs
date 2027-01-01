@@ -128,17 +128,102 @@ test('linking a word between physical CJK line breaks introduces no extra space'
   assert.ok(linkAt(m));
 });
 
-test('registered literal providers keep their options and reject closing the current environment',()=>{
-  for(const [pkg,name,head] of [['listings','lstlisting','[language=Python,numbers=left]'],
-      ['minted','minted','[linenos]{Python}'],['fancyvrb','Verbatim','[numbers=left]']]){
-    const raw='\\begin{'+name+'}'+head+'\r\nfirst\nlast\r\n\\end{'+name+'}';
-    const source='\\documentclass{article}\r\n\\usepackage{'+pkg+'}\r\n\\begin{document}\r\n'+raw+'\r\n\\end{document}';
-    const m=new Manuscript(source);
-    select(m,raw);
-    const d=draft(m,'codeBlock');
-    assert.equal(d?.code,'first\nlast',name);
-    assert.equal(d.apply({code:'x\n\\end{'+name+'}\ny'}),undefined);
-    const op=d.apply({code:'first\nchanged',language:'Lua'});
-    check(m,op,source.replace('Python','Lua').replace('last','changed'));
+test('Lua listings retain comments, options and body line ends across typing and language changes',()=>{
+  const body='\\begin{lstlisting}[numbers=left,language=Python]\r\nfirst\nmiddle\r\nlast\n\\end{lstlisting}';
+  const source='\\documentclass{article}\r\n\\usepackage{listings}\r\n\\begin{document}\r\n'+body+'\r\n\\end{document}';
+  const m=new Manuscript(source);
+  m.selection=caret(source.indexOf('middle'));
+  const d=draft(m,'codeBlock');
+  assert.equal(d.language,'Python');
+  assert.equal(d.code,'first\nmiddle\nlast');
+  assert.equal(d.apply({code:'\\end{lstlisting}\n\\input{file}'}),undefined);
+  assert.equal(d.apply({code:d.code,language:'C++],other'}),undefined);
+  check(m,d.apply({code:'first\nNew\nlast',language:'C++'}),source.replace('Python','C++').replace('middle','New'));
+  for(const pre of ['', '\\usepackage{listings}\\renewenvironment{lstlisting}{}{}']){
+    const unsafe=new Manuscript(source.replace('\\usepackage{listings}',pre));
+    unsafe.selection=caret(unsafe.source.indexOf('middle'));
+    assert.equal(draft(unsafe,'codeBlock'),undefined);
   }
+});
+test('new named code adds a single listings declaration and undoes it with the insertion',()=>{
+  const m=new Manuscript('\\documentclass{article}\n\\begin{document}\nSample\n\\end{document}');
+  select(m,'Sample');
+  const op=draft(m,'codeBlock').apply({code:'foo(1)',language:'Python'});
+  check(m,op,'\\documentclass{article}\n\\usepackage{listings}\n\\begin{document}\n\\begin{lstlisting}[language=Python]\nfoo(1)\n\\end{lstlisting}\n\\end{document}');
+});
+
+function literalDocument(preamble,source){
+  const m=new Manuscript('\\documentclass{article}\r\n'+preamble+'\r\n\\begin{document}\r\nBefore\r\n\r\n'+source+'\r\n\r\nAfter\r\n\\end{document}');
+  m.selection=caret(m.source.indexOf(source));
+  return m;
+}
+
+test('minted keeps the literal body, lexer, CRLF, fake terminators and following text',()=>{
+  const body='\\begin{minted}[linenos,tabsize=4]{python} % keep\r\n\tword\ns = "\\end{minted}"\r\n\\end{minted}';
+  for(const provider of ['minted','minted2']){
+    const m=literalDocument('\\usepackage{'+provider+'}',body);
+    const d=draft(m,'codeBlock');
+    assert.equal(d?.language,'python');
+    assert.equal(d.apply({code:'text\n\\end{minted}\nnext'}),undefined);
+    const code=d.code.replace('word','changed');
+    check(m,d.apply({code,language:'ruby'}),m.source.replace('python','ruby').replace('word','changed'));
+    assert.equal(draft(m,'codeBlock').code,code);
+  }
+  for(const pre of ['','\\usepackage{minted,minted2}','\\usepackage{minted}\\renewenvironment{minted}{}{}'])
+    assert.equal(draft(literalDocument(pre,body),'codeBlock'),undefined);
+  assert.equal(draft(literalDocument('\\usepackage{minted}',body.replace('python','\\lexer')),'codeBlock'),undefined);
+});
+
+test('custom fancyvrb bodies keep fake document delimiters out of the parse tree',()=>{
+  const pre='\\usepackage{fancyvrb}\r\n\\DefineVerbatimEnvironment{Demo}{Verbatim}{numbers=left}';
+  const body='\\begin{Demo}\r\n\\end{document}\n\\input{literal}\r\n\\end{Demo}';
+  const m=literalDocument(pre,body),d=draft(m,'codeBlock');
+  assert.equal(d?.code,'\\end{document}\n\\input{literal}');
+  assert.equal(m.doc.to,m.source.lastIndexOf('\\end{document}'));
+  check(m,d.apply({code:d.code.replace('literal','saved')}),m.source.replace('literal','saved'));
+  assert.equal(draft(literalDocument(pre.replace('{Verbatim}', '{VerbatimOut}'),body),'codeBlock'),undefined);
+});
+
+test('listings edit caption, label and language together without rewriting code lines or unknown peers',()=>{
+  const body='\\begin{lstlisting}[numbers=left,language=Python,caption={Test},label={lst:q}]\r\nfirst\nlast\r\n\\end{lstlisting}';
+  const m=literalDocument('\\usepackage{listings}',body),d=draft(m,'codeBlock');
+  assert.equal(d.caption,'Test');
+  assert.equal(d.label,'lst:q');
+  assert.equal(d.apply({code:d.code,caption:'bad}\\input{evil'}),undefined);
+  assert.equal(d.apply({code:d.code,label:'bad key'}),undefined);
+  check(m,d.apply({code:d.code,language:'C',caption:'New',label:'lst:c'}),m.source.replace('Python','C').replace('Test','New').replace('lst:q','lst:c'));
+  const changed=draft(m,'codeBlock');
+  check(m,changed.apply({code:changed.code,caption:'',label:''}),m.source.replace(',caption={New},label={lst:c}',''));
+});
+
+test('inline code changes just the selected literal and refuses an early delimiter',()=>{
+  for(const [pkg,call,unsafe] of [
+    ['listings','\\lstinline[language=Python]|A|','a|b'],
+    ['minted','\\mintinline{python}{A}','a}b'],
+    ['minted2','\\mint{python}+A+','a+b'],
+    ['','\\verb*;A;','a;b'],
+  ]){
+    const m=literalDocument(pkg?'\\usepackage{'+pkg+'}':'',call+' and '+call);
+    select(m,call);
+    const d=draft(m,'codeBlock');
+    assert.equal(d?.code,'A',call);
+    assert.equal(d.apply({code:unsafe}),undefined);
+    assert.equal(d.apply({code:'a\nb'}),undefined);
+    const at=m.source.lastIndexOf('A',m.selection.anchor);
+    check(m,d.apply({code:'x_%#'}),m.source.slice(0,at)+'x_%#'+m.source.slice(at+1));
+    if(pkg){
+      const other=literalDocument('',call);
+      select(other,call);
+      assert.equal(draft(other,'codeBlock'),undefined);
+    }
+  }
+});
+
+test('code captions and ordinary labels share one namespace without scanning code lines',()=>{
+  const listing='\\begin{lstlisting}[caption={Test},label=lst:first]\r\n\\label{literal}\r\n\\end{lstlisting}';
+  const m=literalDocument('\\usepackage{listings}',listing+'\r\n\\label{taken}\r\n'+listing.replace('first','second'));
+  const d=draft(m,'codeBlock');
+  assert.equal(d.apply({code:d.code,label:'taken'}),undefined);
+  assert.equal(d.apply({code:d.code,label:'lst:second'}),undefined);
+  check(m,d.apply({code:d.code,label:'literal'}),m.source.replace('lst:first','{literal}'));
 });

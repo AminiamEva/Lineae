@@ -1,0 +1,9 @@
+.xe-table-resize{position:fixed;pointer-events:none;z-index:6}
+.xe-table-resize>div{position:absolute;pointer-events:auto;touch-action:none}
+.xe-table-resize .table-column-resize{width:7px;top:0;bottom:0;transform:translateX(-50%);cursor:col-resize}
+.xe-table-resize .table-column-resize:hover::after{content:"";position:absolute;inset:0 3px;background:var(--focus)}
+.xe-table-resize .table-resize-handle{width:11px;height:11px;bottom:-10px;right:-10px;cursor:nwse-resize;
+  border:1px solid var(--focus);border-radius:2px;background:var(--lineae-raised,white)}
+.xe-table-resize .table-resize-guide{position:absolute;top:0;height:100%;border-left:2px solid var(--focus);pointer-events:none}
+.xe-table-resize .table-resize-guide[data-corner]{left:0;border:1px dashed var(--focus)}
+#table-tools button[hidden]{display:none}

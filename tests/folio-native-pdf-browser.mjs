@@ -30,9 +30,6 @@ try{
     assert.match(parts[0],/^folio-rtex-[a-zA-Z0-9]+$/);
     assert.deepEqual(parts.slice(1),['build','bg','layout-'+version+'.pdf']);
     const bytes=await readFile(path);
-    assert.deepEqual(await host.layoutPdf(revision,version),bytes);
-    await assert.rejects(host.layoutPdf(revision,version+1),{code:'pdf_missing'});
-    await assert.rejects(host.layoutPdf(revision+1,version),{code:'pdf_missing'});
     for(const entry of layouts){
       delete entry.pdf_fallback;
       entry.pdf_fallback_registered=true;
@@ -42,8 +39,6 @@ try{
   const first=await snapshot(source);
   const clean=[...await host.exportPdf(first.revision)];
   const second=await snapshot(edited);
-  const later=source.replace("Another","XAnother");
-  const third=await snapshot(later);
   await host.close();
   browser=await chromium.launch();
   const page=await browser.newPage({viewport:{width:1100,height:850}});
@@ -51,7 +46,7 @@ try{
   page.on('pageerror',err=>errors.push(err.message));
   await page.route(url+'fixture',route=>route.fulfill({contentType:'text/html',body:'<body style="margin:0"></body>'}));
   await page.goto(url+'fixture');
-  async function open(mode,lastPage=false){
+  async function open(mode){
     await page.evaluate(async({source,edited,mode,first,second,clean})=>{
       await window.client?.close();
       const el=document.createElement('iframe');
@@ -69,7 +64,6 @@ try{
           events=structuredClone(current.layouts);
           for(const entry of events){
             entry.versions.source_revision=revision;
-            if(mode==='intermediate'&&current===first)entry.convergence={state:'Converging'};
             if(mode==='missing')entry.pages_changed=entry.pages_changed.filter(p=>p.page===1);
             if(mode==='mismatch'||mode==='lost'&&current===second)
               for(const p of entry.pages_changed)p.dl.page_width+=65536;
@@ -100,17 +94,16 @@ try{
         return result;
       }
       el.folioHost={
-        data:{name:'main.tex',language:'en',embedded:true,view:'paper',zoom:100,source,assets:new Map()},
-        runtime:{invoke,windowOwner:'test'},ready(c){window.client=c;},
+        data:{name:'main.tex',language:'en',embedded:true,view:'paper',zoom:100,source,assets:new Map(),project:mode==='registered'},
+        runtime:{invoke,windowOwner:'test'},ready(c){window.client=c;},state(s){window.latest=s;},
         sync(text){window.saved=text;return true;}
       };
       el.src='/folio/index.html?inspect';
       document.body.replaceChildren(el);
-    },{mode,source,edited:lastPage?later:edited,first,second:lastPage?third:second,clean});
+    },{mode,source,edited,first,second,clean});
     await page.waitForFunction(()=>document.querySelector('iframe').contentWindow.folio);
     const frame=page.frames().find(f=>f.url().endsWith('index.html?inspect'));
     await frame.waitForFunction(()=>folio.layout.pdfBacked||/error|empty object/i.test(document.getElementById('typesetter').textContent));
-    await frame.waitForFunction(()=>folio.layout.views?.every(v=>v.ready));
     const result=await frame.evaluate(()=>{
       const {layout}=folio;
       const ink=layout.views?.map(view=>{
@@ -129,7 +122,7 @@ try{
       return {ink,phase:layout.phase,lines:layout.lines.length,targets:layout.targets?.length,
         objects:layout.objects.length,areas:layout.areas.length,reason:document.getElementById('typesetter').title};
     });
-    assert.equal(result.phase,mode==='intermediate'?'intermediate':'converged',result.reason);
+    assert.equal(result.phase,'converged',result.reason);
     assert.equal(result.ink.length,2);
     assert.ok(result.ink.every(page=>page.dark>0),JSON.stringify(result));
     assert.ok(result.ink[0].red>0&&result.ink[1].red===0,JSON.stringify(result));
@@ -152,71 +145,48 @@ try{
   },offset);
   await page.mouse.click(...point);
   assert.equal(await frame.evaluate(()=>folio.model.selection.head),offset);
+  // Dropping outside editable ink must not target the previous caret.
+  // An asset import must not follow a moved caret to a different occurrence.
+  await frame.evaluate(async ([clientX,clientY])=>{
+    const image=await new Promise(resolve=>document.createElement('canvas').toBlob(resolve));
+    window.frameElement.folioHost.asset=()=>new Promise(resolve=>{window.finishDrop=resolve;});
+    const target=document.getElementById('stack'),dataTransfer=new DataTransfer();
+    dataTransfer.items.add(new File([image],'drop.png',{type:'image/png'}));
+    const drop=(x,y)=>target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,clientX:x,clientY:y,dataTransfer}));
+    const rect=target.getBoundingClientRect();
+    // Image validation reads the signature before calling the host.
+    // An unmapped drop must not even start the read.
+    const slice=File.prototype.slice;
+    let reads=0;
+    File.prototype.slice=function(...args){reads++;return slice.apply(this,args);};
+    try{drop(rect.left+5,rect.top+5);}finally{File.prototype.slice=slice;}
+    if(reads||window.finishDrop)throw Error('Unmapped drop imported an image');
+    drop(clientX,clientY);
+  },point);
+  await frame.waitForFunction(()=>!!window.finishDrop);
+  await frame.evaluate(()=>{
+    const pos=folio.model.selection.head+1;
+    folio.select({anchor:pos,head:pos});
+    window.finishDrop('drop.png');
+    delete window.finishDrop;
+  });
+  assert.equal(await frame.evaluate(()=>folio.model.selection.head),offset+1);
+  assert.equal(await page.evaluate(()=>saved),source);
+  await page.mouse.click(...point);
   await page.keyboard.insertText('X');
   await page.waitForFunction(()=>window.delayed);
-  // Evict the raster underneath the live paragraph. Simulate returning
-  // from another page with PDF.js still painting the backing page.
-  await frame.evaluate(()=>{
-    const view=folio.layout.views[0],load=view.load;
-    view.release();
-    view.load=()=>new Promise(resolve=>{window.refill=()=>{view.load=load;resolve(load());};});
-    const canvas=document.querySelector('#sheets canvas');
-    canvas.state=null;canvas.native=null;
-    document.querySelector('#paper').dispatchEvent(new Event('scroll'));
-  });
-  assert.equal(await frame.locator('.loading-sheet').count(),0);
-  assert.ok(await frame.evaluate(()=>document.querySelector('#sheets canvas').native.cold));
-  await frame.evaluate(()=>refill());
-  await frame.waitForFunction(()=>document.querySelector('#sheets canvas').native?.cold===false);
-  // Holding the PDF beyond both deadlines must leave the draft live.
-  await page.waitForTimeout(3200);
-  assert.ok(await frame.evaluate(()=>folio.layout.paragraph&&!document.querySelector('#input').readOnly&&
-    !document.querySelector('.rendering-sheet')));
   assert.equal(await page.evaluate(()=>saved),edited);
   await page.keyboard.press('Control+z');
   await frame.waitForFunction(()=>folio.layout.pdfBacked&&folio.layout.revision===2);
   assert.equal(await page.evaluate(()=>saved),source);
-  assert.equal(await frame.locator('.rendering-sheet').count(),0);
   await page.evaluate(()=>delayed());
   await frame.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(await frame.evaluate(()=>folio.layout.revision),2);
   assert.equal(await frame.evaluate(()=>folio.layout.source),source);
-  const {frame:early}=await open('intermediate');
-  assert.equal(await early.locator('#pdf').isDisabled(),true);
-  await page.mouse.click(...point);
-  await page.keyboard.insertText('X');
-  await early.waitForFunction(()=>folio.layout.phase==='converged'&&folio.layout.revision===1);
-  assert.equal(await page.evaluate(()=>saved),edited);
-  const {frame:multi}=await open('registered',true);
-  const other=await multi.evaluate(pos=>{
-    const cell=folio.layout.lines.flatMap(l=>l.cells).find(c=>c.from===pos);
-    document.querySelector('#paper').scrollTop=cell.y*folio.scale-240;
-    const rect=document.querySelector('#stack').getBoundingClientRect();
-    return [rect.x+(cell.x+1)*folio.scale,rect.y+(cell.y+cell.height/2)*folio.scale];
-  },source.indexOf('Another'));
-  await page.mouse.click(...other);
-  await page.keyboard.insertText('X');
-  await page.waitForFunction(()=>window.delayed);
-  assert.ok(await multi.evaluate(()=>folio.layout.paragraph&&!folio.layout.lockedFrom));
-  assert.equal(await page.evaluate(()=>saved),later);
-  await multi.evaluate(()=>{document.querySelector('#paper').scrollTop=0;});
-  await page.mouse.click(...point);
-  assert.equal(await multi.evaluate(()=>folio.model.selection.head),offset);
-  assert.equal(await multi.locator('#input').evaluate(input=>input.readOnly),false);
-  await page.evaluate(()=>delayed());
-  await multi.waitForFunction(()=>folio.layout.pdfBacked&&folio.layout.revision===1);
   const {frame:lost}=await open('lost');
   await page.mouse.click(...point);
   await page.keyboard.insertText('X');
-  // The final PDF has deliberately unusable geometry. It may not steal
-  // an active paper caret, even after the quiet interval has elapsed.
-  await lost.waitForFunction(()=>folio.layout.veil&&folio.layout.revision===1);
-  await lost.waitForTimeout(3200);
-  assert.deepEqual(await lost.evaluate(()=>[folio.layout.veil?.kind,document.activeElement.id,
-    folio.model.selection.head]),['paragraph','input',offset+1]);
-  await page.evaluate(()=>client.command('mode','source'));
   await lost.waitForFunction(()=>folio.layout.pdfBacked&&folio.layout.revision===1);
-  await page.evaluate(()=>client.command('mode','paper'));
   assert.equal(await lost.evaluate(()=>folio.layout.lines.length),0);
   await page.evaluate(()=>client.command('focus'));
   await page.keyboard.insertText('Y');

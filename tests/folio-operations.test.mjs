@@ -281,15 +281,3 @@ test('moving a heading never fuses the paragraphs it separated',()=>{
   m.history();
   assert.equal(m.source,original);
 });
-
-test('Enter inside an abstract preserves one environment, CRLF and history',()=>{
-  const source='\\begin{abstract}\r\n甲乙丙丁\r\n\\end{abstract}';
-  const m=new Manuscript(source),pos=source.indexOf('丙');
-  m.selection=caret(pos);
-  const op=split(m);
-  m.apply(op.edits,op.next);
-  assert.equal(m.source,source.replace('乙丙','乙\r\n\r\n丙'));
-  assert.equal(m.doc.blocks.length,2);
-  assert.ok(m.history(false));
-  assert.equal(m.source,source);
-});

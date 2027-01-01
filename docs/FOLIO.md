@@ -4,11 +4,42 @@ Folio runs standalone or as a third editing surface in the Lineae desktop app. T
 
 ## Desktop
 
-Turn on **Enable Beta** (启用 Beta) to the left of the XeLaTeX/LuaLaTeX button in the desktop status bar of an open local TeX document. Turn it off to return to your previous editor. The page icon switches between draft and native layout. The desktop shell routes supported ribbon commands, Document, Source, Split and zoom to the active surface. On Windows, extract the desktop ZIP with its rtex and templates folders. No Node or Playwright installation is needed for this path. Local native layout requires LuaLaTeX and the document's packages. The desktop trust prompt applies. If you decline compilation, use Source for content that requires TeX.
+Turn on **Enable Beta** (启用 Beta) to the left of the XeLaTeX/LuaLaTeX button in the desktop status bar of an open local TeX document. Turn it off to return to your previous editor. In LuaLaTeX, the page icon switches between draft and native layout. The desktop shell routes supported ribbon commands, Document, Source, Split and zoom to the active surface. On Windows, extract the desktop ZIP with its rtex and templates folders. No Node or Playwright installation is needed for this path. Install the selected XeLaTeX or LuaLaTeX engine and the document's packages. The desktop trust prompt applies. If you decline compilation, use Source for content that requires TeX.
 
 The active source buffer is shared with the existing desktop save workflow. Ctrl+S saves the document. Export ZIP includes resources. In a project the paper edits the active TeX file. A standalone TeX save alone cannot transport image bytes. Use a project or Export ZIP for inserted images.
 
 The first desktop milestone covers core editing. See [editing sequences](EDITING_FEATURE_CONTRACT.md#folio-in-lineae-desktop). The full Lineae ribbon, module managers, collaborative documents, multi-file rich composition, odd/even page-style editors and every package-specific editor are not replicated inside this surface. Return to the regular editor for those operations.
+
+## XeLaTeX Beta
+
+Select **XeLaTeX** and then **Beta**. The desktop session uses the local XeLaTeX installation. The regular rich editor, standalone experiment and LuaLaTeX Beta retain their own rendering paths.
+
+1. The current source, main path and selected attachments identify one compilation. The clean PDF supplies the paper and export. For an empty document that would emit no page, a temporary empty horizontal box produces a blank native sheet. Saving always uses the original source.
+2. A disposable second compilation emits source boundary identifiers, native strut metrics, font em and line measure as marked content. A LaTeX output hook brackets the page body so a paragraph can span pages without acquiring running headers or page numbers. None of these annotations enter the saved manuscript.
+3. The local PDF.js reader extracts font advances, text positioning, rule bounds and image transforms in PDF coordinates. The editor checks page size, glyph order, fonts, positions, rules and images against the clean output before binding unique occurrence ranges. A changed page or ambiguous interval loses its paper targets. Source remains editable even if the entire observation fails.
+4. The active field accepts input while a new compilation is running. A temporary single-line control starts on the verified baseline. It shows the edited text, the current selection and any underlined IME preedit. The candidate anchor follows the preedit caret. Only the current input text accepts pointer hits while an older sheet is visible. MathLive handles active formula input. Only native output owns paper line breaks, pagination and printable ink. An old revision cannot enable export.
+
+Desktop Xe edits invalidate export immediately and group adjacent keystrokes before launching the compiler. A single revision request runs the clean and instrumented jobs in separate disposable directories in parallel. Simple documents can finish after one pass when the source, staged dependencies, auxiliary files and log all satisfy the fast path. Other documents keep the normal cross-reference convergence checks. The first load and cached history do not wait for typing to settle.
+
+While the PDF is compiling, desktop Xe can also display a complete native XDV sheet. A resident XeTeX process loads a restricted writing-paper preamble once. It caches unmarked and instrumented paragraph boxes separately by slot, exact TeX tokens and incoming depth, restores outgoing depth, and lets TeX assemble the page. The reader checks shipout links, glyph IDs, positions and source boundaries. The first clean PDF calibrates the sheet for this session and preamble. The renderer uses the captured font outlines at XeTeX coordinates. Rasterization can differ slightly from PDF.js.
+
+The resident path accepts up to 32 pages, 512 paragraphs and 96 KiB of source (88 KiB of body text) in selected article and ctexart configurations. It handles ordinary paragraphs, escaped punctuation and nested local font commands. It checks the complete page chain in both shipouts, excludes headers and page numbers from text binding, and reuses unchanged pages. The independent Xe reader draws the glyph IDs from the original font files with OpenType outlines. No live result enables export. Attached files, arbitrary macros, formulas, figures, tables, missing fonts, unsupported records and uncertain mappings keep the full compiler in charge.
+
+In the full path, the clean PDF remains visible even when no source mapping can be proved. The parser recognizes headings, descriptions, nested lists, tables with spanning cells, common text wrappers, theorem bodies, boxes, columns and declared prose environments. A plain body inside an unfamiliar environment can also be tested against native marks. One source interval must have one printed occurrence. Each argument, footnote and AMS alignment cell is validated separately. Editing changes the original source interval. Repeated or hidden bodies, literal code and graphics stay available in Source. Packages and external tools still need to be available to the local compiler under the existing trust and shell restrictions.
+
+[texlode](https://www.texlode.com/integrate/) describes paragraph-level updates and structured layout data. [TeXpresso](https://github.com/let-def/texpresso#design) describes engine rollback. This experiment uses a stock local XeLaTeX process, bounded paragraph storage and an independent XDV reader. Custom output routines, missing Unicode mappings, rotated text and complex nested material can leave read-only areas.
+
+Run the Xe checks with the repository's normal dependencies, Playwright Chromium and XeLaTeX installed. The browser harness restricts native input to fixed fixtures and runs the compiler in temporary directories.
+
+```sh
+npm run build
+npm run build:folio
+node --test tests/folio-xe-*.test.mjs
+node tests/folio-xe-host-browser.mjs
+node tests/folio-xe-browser.mjs
+node tests/folio-xe-prose-browser.mjs
+node tests/folio-xe-recovery-browser.mjs
+```
 
 ## Run standalone
 
@@ -52,8 +83,14 @@ The experiment takes the third route. No TeXlode implementation or assets are in
 Install the project dependencies, pinned MathLive and Playwright Chromium. Use a local LuaLaTeX with the example packages and Lineae's matching rtex 0.0.9 distribution, including its support files. Set `LINEAE_RTEX_PATH` to the executable unless staged under `apps/desktop/src-tauri/resources/rtex/bin` or available on PATH.
 
 ```sh
+npm run prebuild
 npm run start:folio:native
 ```
+
+The build stages the same PDF.js module, worker, fonts and CMaps as the
+desktop app. The launcher serves those files only inside its offline
+Chromium context, using a reserved origin and no listening port. Pages
+with unsupported drawing commands can then display their registered PDF.
 
 On Windows x64, `npm run build:folio -- --native` also packages the local Lineae rtex distribution, its support files and the Playwright Node libraries with their notices. Extract the generated Windows ZIP completely and open `Lineae-Folio.cmd`. The host still needs Node 20 or newer, Chromium for the included Playwright, and LuaLaTeX plus kpsewhich on PATH. The launcher checks those dependencies with `node scripts/folio-native.mjs --check`. Visible sessions retain downloads in the user's `Downloads/Lineae` folder, choosing a fresh filename on collision.
 
@@ -61,24 +98,11 @@ The launcher opens an isolated Chromium through a local process pipe. Trust only
 
 ### Who owns a displayed glyph
 
-1. Source edits and confirmed IME text update the manuscript. For ordinary text, `paragraphDraft` lays out the edited paragraph and any split pieces immediately against the last verified native measure. The visible overlay owns the new text, caret, and hit boxes. MathLive measures inline formulas. Mapped opaque references reuse native pixels. Downstream mapped rows are faded in place and excluded from hit testing. Page furniture stays in the original raster. IME preedit stays in the input element.
-2. The host sends UTF-8 byte patches. In the standalone launcher, page events and span replies cross the Playwright bridge as JSON strings. Fonts and PDFs use native base64 codecs. The launcher resolves captured Type 1 filenames in bounded batches within one project. A missing or mismatched path falls back to individual lookup. A successful interrupted pass may establish the context for a live paragraph. Folio checks the session, revisions, placement, page size and original baseline before previewing that paragraph. The interrupted pass cannot replace the document or authorize export.
-3. `native-rows.mjs` binds source spans to real rows. Paragraphs separated by displays can share one span. Recover a paragraph only when the row sequence and source structure agree and its glyphs match. Computed references stay atomic. For a run-in paragraph title, all title glyphs must match before the following prose gets a hit target. A split formula can leave independently verified text on both sides, including a terminal numeric citation with a matching literal postnote. Verbatim tokens keep protected interiors. A contents command begins a separate block. Unverified text can remain visible without a mouse target. Native formulas acquire MathLive fields on interaction.
-4. `native-ink.mjs` draws native pages beneath a transparent interaction canvas. An isolated change can reuse PDF pixels outside the text strip. During a line-count change, a bounded preview may cover old rows while pagination catches up. Its measured caret follows the new text. Unverified positions cannot receive clicks. Image resizing previews the image without shifting the footer or adjacent prose.
-5. During an active local paragraph, every committed text edit restarts a 3,000 ms quiet period. Page previews, warm paragraphs and intermediate passes cannot replace that layout. A converged frame can prepare its visible PDF pages immediately. Publication waits for the remaining interval, rechecks the viewport and is suspended during IME composition. A cancelled composition restarts the interval without changing source. The interaction canvas shades downstream physical rows, including equations with no editing map. A late one can be applied immediately after validation. Closing the session or editing again cancels the pending correction. For edits without a safe local paragraph, the 700 ms timer runs from the latest pending revision. Affected sheets display a rendering notice. For a paragraph spanning several sheets, invalidation starts on its earliest mapped sheet. With a verified paragraph preview the veil starts below its strip, leaving earlier rows in place. Unchanged earlier prose stays usable. Native rows split around inline objects so text beside math can reopen without making the formula editable. While another update is in flight only the established keyboard caret can continue plain input and deletion.
-   A plain edit at a verified caret in mixed or multi-page prose, or before an image or table, can continue without an available rectangle for replacement ink. After 48 ms without current ink, show a short, non-interactive excerpt of parsed text by the caret. Reuse that input position through the rendering deadline. Do not grant new mouse targets or shift downstream objects. Native ink replaces the excerpt.
-   When even the paragraph reply is delayed, after 160 ms Folio can draw a temporary strip for a plain, unmarked paragraph that changes line count and fits the same verified column. The existing draft compositor supplies temporary line breaks and caret positions on the paper layer. These may differ from LuaTeX. This path cannot supply mouse targets, paginate other content or enable export. Later keystrokes can refresh it on a 32 ms timer. Native results supersede it.
-6. On edits with a previous layout, the patched engine requests a first-pass `PagePreview` at page 1, including single-page documents. It adds the edited unit's first previous page when identifiable, plus pages 2, 4, 8, 16, 32 and 64 below the previous page count. The old page only schedules capture. Lua records fresh placements at shipout. An isolated rtex layout store pairs them with the page display lists. Each event adds only new pages and carries placements for the entire prefix. The engine finishes a running pass to keep auxiliary files consistent and skips additional passes superseded by a newer revision.
-7. Folio accepts a contiguous sequence within one source revision. Each exact sheet with available fonts and images can replace old pixels and expose verified plain text rows. A sheet needing PDF stays covered. A missing or stale batch cannot seed the complete page delta chain. A new edit keeps the displayed pixels but invalidates old addresses. A successfully compiled `Converging` pass can take over while references settle. Only `Converged` enables PDF export.
-8. `native-pdf.mjs` checks all page boxes in batches for a registered PDF. The first visible bitmap can appear before its neighbours. Only visible pages and one neighbour on either side retain rendered PDF bitmaps. Clean exports cannot supply registered mouse coordinates.
-
-### Native editing checks
-
-In a local Windows Chromium run on a 12-page Chinese document, 29 consecutive English and IME commits preserved source text and selection. Browser frame samples showed the first current paragraph after 167 ms and the next 28 edits after 44–87 ms each. The last edit still needed approximately 4.4 seconds to finish pagination. These are single-run observations from the standalone launcher. They do not establish desktop or Texpile performance parity.
-
-The 30-page test inserts a float through the source editor on page 10 and verifies that the last paragraph moves from page 30 to 31 before scrolling. The viewport holds pages 9–11 at that point. The test uses only repository fixtures.
-
-Limitations include delayed initial font loading, page-spanning replacements, nonuniform column widths, complex math boundaries and arbitrary macro output. Large changes can still exceed two seconds. The tests below also retain observations from the previous local draft path for comparison.
+1. A source transaction updates the manuscript and selection. A safe single-row edit can echo immediately at the last native caret. Only its block needs provisional shaping. A structural edit may require a separate draft. Parsing and rebasing still inspect the document.
+2. The host computes a UTF-8 byte patch, acknowledges its revision and returns source spans for the requested staged TeX files. The active buffer stays separate from those lookup paths. It continues reading paragraph and page events while newer edits arrive. The browser checks session identity, source revision, engine generation, context, placement and resource readiness. Superseded page deltas may be needed internally to reconstruct a later frame. At EOF or quit, the patched rtex CLI stops reading session events, closes the TeX session and joins the output writer. This keeps the parent alive while its workers release inherited pipes. A slow start or compile can still need the host’s existing process-tree timeout.
+3. `native-rows.mjs` associates source spans with parsed blocks and actual placed rows. The same transformed coordinates serve selection, caret, linked focus and mouse targeting. Ambiguous placements stay visible without invented edit targets. An outer formula is one edit object. MathLive temporarily owns the focused formula. Its safe source patch retains the authored delimiters and surrounding syntax. Ligature interiors may have estimated stops.
+4. `native-layout.mjs` binds fonts and positioned drawing operations. Paired math boundaries can be accepted in paragraph packets. A warm frame may replace a paragraph only when the previous page positions remain valid and the other source regions can be rebound safely. A changed line count invalidates the old pagination. With verified paragraph context and a single reusable origin, the editor can display the new Lua paragraph box provisionally in its own coordinates. It moves the remaining ink and hit regions together until the full layout arrives. Unsafe placements, structural edits that cross pages and unsupported operations can still require a draft. This branch has no independent chapter paginator.
+5. `native-ink.mjs` reuses a native backing canvas per visible page, independent of selection paint. A current paragraph packet does not certify a final PDF. Unsupported operations use `native-pdf.mjs` to prepare all pages of the same revision before publication. A registered PDF can retain confirmed hit regions. A separate export has no guaranteed placement correspondence. Use Source for unmapped material.
 
 ### Reproduce the observations
 
@@ -88,10 +112,6 @@ node tests/folio-routing.mjs
 node tests/folio-native-browser.mjs
 node tests/folio-native-math-browser.mjs
 node tests/folio-native-structure.mjs
-node tests/folio-native-pagination.mjs
-node tests/folio-native-prefix.mjs
-node tests/folio-native-wrap-input.mjs
-node tests/folio-native-mixed-wrap.mjs
 node tests/folio-native-recovery.mjs
 node tests/folio-fidelity.mjs
 ```
@@ -115,7 +135,7 @@ Packet times measure the Node side through the observed event, including ACK pro
 
 - A fully blank table or an empty formula without a baseline stays editable in Draft. Simple `l`, `c` and `r` tables can return to native layout with rows still empty. Folio checks the printed baselines and column positions against the table box. An interior `\hline` or a second printed row must confirm the row spacing. Extra row spacing, stacked cells and ambiguous geometry keep the blank rows in Draft.
 - Click unmapped ink to clear the old focus. Double-click a uniquely placed source unit to select it in Source.
-- In the original draft implementation, a single paragraph split in the wave fixture moved the image by 15 CSS pixels in both draft and final frames. A long paste moved it by 53 pixels initially, 51 after the Lua paragraph and 51 after full pagination. The image stayed present. This is a remaining provisional displacement, not a guarantee of zero position changes in other documents.
+- A single paragraph split in the wave fixture moved the image by 15 CSS pixels in both draft and final frames. A long paste moved it by 53 pixels initially, 51 after the Lua paragraph and 51 after full pagination. The image stayed present. This is a remaining provisional displacement, not a guarantee of zero position changes in other documents.
 - In the wave fixture, the bare 1200 × 1553 canvas and a Poppler raster at the matching physical scale differed at about 2.23% of grayscale pixels. Every pixel darker than 128 in either had a pixel darker than 181 within two pixels in the other. Smoothing, output rounding and focus overlays can affect the browser view. The byte-preserving source tests and PDF tests serve different purposes.
 - Native interaction tests use Windows Chromium, scripted IME composition and synthetic clipboard events. They do not certify the Windows candidate popup, a particular keyboard, another OS or a full TeX distribution.
 
@@ -165,26 +185,3 @@ lualatex -no-shell-escape -halt-on-error "Wave motion.tex"
 ```
 
 Check the title, picture, standing-wave equation, two list entries and table. A successful compile tests the source and its resources. It cannot certify identical page geometry.
-
-
-### Desktop command ownership
-
-Run the integrated editor with the normal Lineae desktop shell and its
-existing Beta switch. The standalone Folio launcher exercises the engine
-but cannot verify the host ribbon. The desktop command adapter resolves
-the original controls by group, data and refs. The embedded document
-executes the operation, owns selection and history, then mirrors the exact
-source patches to Lineae. For a deferred picker, capture its target before
-showing the picker. Check it again before applying the result.
-
-Run `node tests/folio-desktop-browser.mjs --ribbon` and
-`node tests/folio-desktop-browser.mjs --ribbon --native` after building
-both bundles. These exercise the real host page with a simulated desktop
-bridge. The second variant runs a real local rtex process.
-
-Add `--inventory` to either ribbon run to record per-control states for
-prose, a word selection, a table and a picture. See the
-[v0.4 handoff](FOLIO_V04_HANDOFF.md) for the interaction checklist.
-
-See the [section-by-section audit](FOLIO_EDITING_AUDIT.md) for the local
-PDF comparison method, supported prose environments and remaining gaps.

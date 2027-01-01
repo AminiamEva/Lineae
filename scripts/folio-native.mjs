@@ -1,7 +1,7 @@
 // Local, opt-in rtex laboratory. Chromium talks to the Node process through
 // Playwright's pipe. No HTTP service, user browser profile or network port.
 import {createRequire} from 'node:module';
-import {constants,statSync,readFileSync} from 'node:fs';
+import {constants,statSync,readFileSync,readdirSync} from 'node:fs';
 import {copyFile,mkdir} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {isAbsolute,join,extname} from 'node:path';
@@ -13,14 +13,26 @@ import {nativeHostInvoke} from '../apps/web/folio/native-session.mjs';
 // Resolve an existing installation explicitly. Never install on startup.
 export function checkFolioRuntime({headless=false}={}){
   if(!String.prototype.isWellFormed)throw Error('Folio requires Node.js 20 or newer.');
-  const entry=new URL('../apps/web/folio/index.html',import.meta.url);
-  function check(path){
-    const stat=statSync(path,{throwIfNoEntry:false});
-    if(!stat?.isFile()||!stat.size)throw Error('Missing Folio file: '+path);
+  const web=new URL('../apps/web/',import.meta.url);
+  const entry=new URL('https://lineae.invalid/folio/index.html');
+  const assets=new Map();
+  function check(file){
+    const stat=statSync(file,{throwIfNoEntry:false});
+    if(!stat?.isFile()||!stat.size)throw Error('Missing Folio file: '+file+
+      (file.includes('pdfjs')?'. Stage PDF.js with npm run prebuild.':''));
+    return file;
   }
-  check(fileURLToPath(entry));
-  for(const [,path] of readFileSync(entry,'utf8').matchAll(/\b(?:src|href)="(\.[^"]+)"/g))
-    check(fileURLToPath(new URL(path,entry)));
+  const asset=path=>assets.set(path,check(fileURLToPath(new URL(path.slice(1),web))));
+  asset(entry.pathname);
+  for(const [,path] of readFileSync(assets.get(entry.pathname),'utf8').matchAll(/\b(?:src|href)="(\.[^"]+)"/g))
+    asset(new URL(path,entry).pathname);
+  for(const name of ['pdf.mjs','pdf.worker.mjs'])asset('/vendor/pdfjs/legacy/build/'+name);
+  for(const name of ['cmaps','standard_fonts']){
+    const dir=new URL('vendor/pdfjs/'+name+'/',web);
+    for(const item of readdirSync(dir,{withFileTypes:true}))
+      if(item.isFile()&&/\.(?:bcmap|pfb|ttf)$/.test(item.name))
+        assets.set('/vendor/pdfjs/'+name+'/'+item.name,join(fileURLToPath(dir),item.name));
+  }
   const root=process.env.LINEAE_PLAYWRIGHT_ROOT;
   if(root&&!isAbsolute(root))throw Error('LINEAE_PLAYWRIGHT_ROOT must be an absolute project folder.');
   const require=createRequire(root?join(root,'package.json'):import.meta.url);
@@ -30,7 +42,7 @@ export function checkFolioRuntime({headless=false}={}){
     throw Error('Set LINEAE_PLAYWRIGHT_ROOT to the project containing node_modules/playwright.',{cause:error});
   }
   if(!headless)check(chromium.executablePath());
-  return {entry,chromium,...rtexRuntime()};
+  return {entry,assets,chromium,...rtexRuntime()};
 }
 
 async function confirmDocument(page,{mainFile,language}){
@@ -79,8 +91,7 @@ async function retainDownload(download,folder){
 export async function launchFolio({headless=false,inspect=false,trust,
   downloadsDirectory=headless?null:join(homedir(),'Downloads','Lineae')}={}){
   if(trust!=null&&typeof trust!=='function')throw TypeError('Expected a document trust callback.');
-  const {chromium}=checkFolioRuntime({headless});
-  const entry=new URL('https://folio.invalid/folio/index.html');
+  const {entry,assets,chromium}=checkFolioRuntime({headless});
   if(inspect)entry.search='?inspect';
   const browser=await chromium.launch({headless});
   let page,active,generation=0,closing;
@@ -130,10 +141,7 @@ export async function launchFolio({headless=false,inspect=false,trust,
       const payload={sessionId:next.id,event:next.stamp(event)};
       next.tail=next.tail.then(()=>{
         if(active!==next||closing)return;
-        // The event is JSON from rtex. Avoid wrapping every glyph, coordinate
-        // and array in an individual Playwright protocol descriptor.
-        return page.evaluate(json=>window.dispatchEvent(new CustomEvent('lineae-native-tex',
-          {detail:JSON.parse(json)})),JSON.stringify(payload));
+        return page.evaluate(payload=>window.dispatchEvent(new CustomEvent('lineae-native-tex',{detail:payload})),payload);
       }).catch(error=>{
         if(!closing&&active===next)console.error(error);
       });
@@ -145,10 +153,7 @@ export async function launchFolio({headless=false,inspect=false,trust,
       if(!valid())throw Error('Document changed during compilation.');
       const old=active;
       active=next;
-      // The new session is already live. An old process can take seconds
-      // to exit mid-pass. Its cleanup must never invalidate this opening.
-      // close() still joins unfinished releases through hosts.
-      if(old)void release(old).catch(error=>console.warn('Previous Folio session cleanup failed',error));
+      if(old)await release(old);
       return {...result,sessionId:next.id};
     }catch(error){
       await release(next);
@@ -163,21 +168,27 @@ export async function launchFolio({headless=false,inspect=false,trust,
     if(opening||cmd==='native_tex_update'&&(args.files||args.mainFile)){
       const task=start(args,opening?null:session);
       starting.add(task);
-      try{return JSON.stringify(await task);}finally{starting.delete(task);}
+      try{return await task;}finally{starting.delete(task);}
     }
     if(cmd==='native_tex_close')return release(session);
     const value=await session.invoke(cmd,{...args,sessionId:'local'});
     if(session!==active||closing)throw Error('Stale native session.');
-    if(cmd==='native_tex_poll')return JSON.stringify(value.map(session.stamp));
-    if(cmd==='native_tex_update')return JSON.stringify({...value,sessionId:session.id});
-    // Use native Buffer and TypedArray codecs even for multi-MB CJK faces.
-    if(Buffer.isBuffer(value))return value.toString('base64');
-    if(Buffer.isBuffer(value?.bytes))return {...value,bytes:value.bytes.toString('base64')};
+    if(cmd==='native_tex_poll')return value.map(session.stamp);
+    if(cmd==='native_tex_update')return {...value,sessionId:session.id};
+    if(Buffer.isBuffer(value))return new Uint8Array(value);
+    if(Buffer.isBuffer(value?.bytes))return {...value,bytes:new Uint8Array(value.bytes)};
     return value;
   }
 
   try{
     page=await browser.newPage({offline:true,serviceWorkers:'block',viewport:headless?{width:1440,height:960}:null});
+    // file: gives the PDF module and its worker separate opaque origins.
+    // Fulfil only staged resources in this offline context, without a listener.
+    await page.context().route('**/*',route=>{
+      const url=new URL(route.request().url());
+      const path=url.origin===entry.origin&&assets.get(url.pathname);
+      return path?route.fulfill({path}):route.abort();
+    });
     if(downloadsDirectory)page.on('download',download=>{
       const save=retainDownload(download,downloadsDirectory).then(path=>({path}),reason=>{
         console.error('Could not save export',reason);
@@ -191,24 +202,11 @@ export async function launchFolio({headless=false,inspect=false,trust,
     await page.exposeBinding('__folioInvoke',invoke);
     await page.addInitScript(url=>{
       if(location.href!==url||top!==window)return;
-      const decode=text=>{
-        if(Uint8Array.fromBase64)return Uint8Array.fromBase64(text);
-        const binary=atob(text),bytes=new Uint8Array(binary.length);
-        for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
-        return bytes;
-      };
       window.folioNative={
         windowOwner:'local',
         invoke(cmd,args){
           if(args.files)args={...args,files:args.files.map(f=>({path:f.path,bytes:Uint8Array.from(f.bytes)}))};
-          return window.__folioInvoke(cmd,args).then(value=>{
-            if(cmd==='native_tex_poll'||cmd==='native_tex_open'||cmd==='native_tex_update')
-              return JSON.parse(value);
-            if(cmd==='native_tex_type_one_font')return {...value,bytes:decode(value.bytes)};
-            if(cmd==='native_tex_font'||cmd==='native_tex_pdf'||cmd==='native_tex_render_pdf')
-              return decode(value);
-            return value;
-          });
+          return window.__folioInvoke(cmd,args);
         },
         async listen(name,callback){
           const receive=event=>callback({payload:event.detail});
@@ -219,21 +217,6 @@ export async function launchFolio({headless=false,inspect=false,trust,
     },entry.href);
     page.once('close',close);
     browser.once('disconnected',close);
-    // Module workers cannot import the PDF renderer from file URLs.
-    // Keep Chromium offline. Only serve packaged assets through the pipe.
-    await page.context().route('**/*',route=>{
-      const url=new URL(route.request().url());
-      const app=/^\/folio\/(?:index\.html|folio\.js|(?:folio|formula|fonts|focus|find)\.css)$/;
-      const brand=/^\/assets\/brand\/(?:lineae-icon\.svg|theme\.css)$/;
-      const pdf=/^\/vendor\/pdfjs\/(?:legacy\/build|cmaps|standard_fonts)\/[a-zA-Z0-9_.-]+$/;
-      if(url.origin!==entry.origin||!(
-        app.test(url.pathname)||brand.test(url.pathname)||pdf.test(url.pathname)||
-        url.pathname==='/vendor/mathlive/mathlive.min.js'))return route.abort();
-      const path=fileURLToPath(new URL('../apps/web'+url.pathname,import.meta.url));
-      if(!statSync(path,{throwIfNoEntry:false})?.isFile())return route.abort();
-      const mime=path.endsWith('.mjs')?{contentType:'text/javascript'}:{};
-      return route.fulfill({path,...mime});
-    });
     await page.goto(entry.href);
     return {page,browser,close};
   }catch(error){

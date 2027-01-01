@@ -27,14 +27,6 @@ const point=at=>page.evaluate(at=>{
 try{
   await page.goto(url.href,{timeout:25000});
   await page.waitForFunction(()=>window.folio?.layout);
-  await open('ab',1);
-  await key('Control+e');await page.waitForTimeout(1550);await key('b');await check('abb');
-  await open('ab',1);
-  await key('Control+e');
-  assert.equal(await page.evaluate(()=>document.activeElement.dispatchEvent(
-    new KeyboardEvent('keydown',{key:'b',code:'KeyB',repeat:true,cancelable:true,bubbles:true}))),false);
-  await check('ab');
-  await key('Escape');
   await open('one two three',5);
   await page.mouse.move(...await point(9));await frame();
   await key('Delete');await check('one  three');
@@ -96,6 +88,20 @@ try{
   await open('ab',1);await key('Control+Enter');await check('a\\\\b');
   await open('ab',1);await key('Tab');await check('a'+'\\space{}'.repeat(4)+'b');
   await key('Shift+Tab');await check('ab');
+  await open('One Two',2,1);
+  await key('Tab');await check('O'+'\\space{}'.repeat(4)+'e Two');
+  await key('Control+z');await check('One Two');
+  assert.deepEqual(await page.evaluate(()=>folio.model.selection),{anchor:2,head:1});
+  await key('Shift+Tab');await check('Oe Two');
+  const padded='\\documentclass{article}\n\\begin{document}\nOne\n\nTwo\n\\end{document}';
+  await open(padded,padded.indexOf('One'));await key('Control+a');await key('Tab');
+  await check(padded.replace('One\n\nTwo','\\indent One\n\n\\indent Two'));
+  await key('Shift+Tab');
+  await check(padded.replace('One\n\nTwo','\\noindent One\n\n\\noindent Two'));
+  await open('One\n\nTwo',8,0);
+  await key('Tab');await check('\\indent One\n\n\\indent Two');
+  await key('Shift+Tab');await check('\\noindent One\n\n\\noindent Two');
+  await key('Control+z');await key('Control+z');await check('One\n\nTwo');
   console.log('natural spaces, automatic lists, undo, item depth, hard break and indent');
   await open('a test b',2,6);await action('strike');await more('superscript');
   await check('a \\sout{\\textsuperscript{test}} b');

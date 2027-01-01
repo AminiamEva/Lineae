@@ -1,3 +1,4 @@
+import {portablePathKey,validateProjectText} from '../project/paths.mjs';
 import {safeProjectPath} from './project-path.mjs';
 export {safeProjectPath};
 export {projectDependencies} from '../project/resource-references.mjs';
@@ -23,7 +24,7 @@ export async function buildProjectZip(entries) {
   if(entries.length>65535)throw new RangeError('Too many ZIP entries');
   for(const [path,value] of entries) {
     if(!safeProjectPath(path))throw new TypeError('Invalid ZIP entry: '+path);
-    const key=path.toLowerCase();
+    const key=portablePathKey(path);
     if(seen.has(key)||directories.has(key))throw new TypeError('Conflicting ZIP entry: '+path);
     for(let i=key.indexOf('/');i>=0;i=key.indexOf('/',i+1)){
       const parent=key.slice(0,i);
@@ -31,6 +32,7 @@ export async function buildProjectZip(entries) {
       directories.add(parent);
     }
     seen.add(key);
+    if(typeof value==='string')validateProjectText(value);
     const name=utf8.encode(path);
     const bytes=typeof value==='string'?utf8.encode(value):new Uint8Array(await value.arrayBuffer());
     if(name.length>65535 || offset+bytes.length+name.length+76>0xffffffff)throw new RangeError('ZIP entry too large');

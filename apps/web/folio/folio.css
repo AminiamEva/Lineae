@@ -1,6 +1,6 @@
 :root{color-scheme:light;--border:#dcdee1;--muted:#686f74;--paper:#fff;--wash:#eff0f2;--focus:#4f6543;--side:37%;font:14px "Segoe UI",system-ui,sans-serif;color:#25282c}
 *{box-sizing:border-box}
-body{margin:0;display:grid;height:100dvh;grid-template-rows:51px 43px 1fr 29px;overflow:hidden}
+body{margin:0;display:grid;grid-template-columns:minmax(0,1fr);height:100dvh;grid-template-rows:51px 43px 1fr 29px;overflow:hidden}
 header,header>div,nav,#bar,#tools,#tools>div,footer,#zoom,#codehead,#codebuttons,button{display:flex;align-items:center}
 header,#bar,footer,#codehead{background:white;user-select:none}
 header{padding:0 18px;gap:6px;border-bottom:1px solid #ecedef}
@@ -42,17 +42,33 @@ main{min-height:0;display:flex}
 #paper[data-notice] #space:has(#sheets:empty){display:none}
 #stack{position:absolute;top:0;left:0;transform-origin:top left;user-select:none;cursor:text}
 #sheets canvas{position:absolute;background:var(--paper);box-shadow:0 2px 8px #101a2510,0 0 0 1px #121e2b0a;display:block}
+#stack[data-compact] #sheets{position:absolute;inset:0;overflow:clip}
+#stack[data-compact] #sheets canvas{box-shadow:none}
+#stack .paper-page-gap{position:absolute;left:0;width:100%;height:24px;transform:translateY(-50%);padding:0;border:none;border-radius:0;background:transparent;cursor:row-resize;z-index:2}
+#stack[data-compact] .paper-page-gap{height:6px}
+#stack[data-compact] .paper-page-gap::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--border)}
+#stack .paper-page-gap:focus-visible{outline:1px solid var(--focus)}
 #math{position:absolute;inset:0;pointer-events:none}
 #input,#cursor{position:absolute;border:0;padding:0;margin:0;resize:none;pointer-events:none;width:1px}
 /* The OS anchors the candidate window to the first composition row.
    A one-pixel sink must scroll horizontally only. */
 #input{white-space:pre;overflow-wrap:normal;word-break:normal;font:14px/1 "FandolSong","KaTeX_Main",serif;background:transparent;opacity:0;outline:0;overflow:hidden}
 #cursor{background:#232724;width:1.5px;animation:blink 1s steps(2,jump-none) infinite}
+.folio-input-context{position:absolute;z-index:2;user-select:text;white-space:pre;overflow:hidden;font:14px/1.15 "Lineae Roman 10","FandolSong","SimSun","Songti SC","Noto Serif CJK SC",serif;color:#000;background:#fff}
+.folio-input-context .entry-baseline{display:inline-block;height:0;width:0;vertical-align:baseline}
+.folio-input-context .entry-preedit{text-decoration:underline;text-underline-offset:.1em}
+.folio-input-context .entry-selected{background:Highlight;color:HighlightText}
+#cursor{z-index:3}
 @keyframes blink{0%,50%{opacity:1}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){#cursor{animation:none}}
-#grip,.resize-handle,#drop{display:none;position:absolute}
+#grip,[data-image-resize],#handle,#drop{display:none;position:absolute}
 #grip{font-size:22px;cursor:grab;color:#89918c;height:28px;touch-action:none}
-.resize-handle{height:13px;width:13px;min-width:0;border:2px solid white;padding:0;background:var(--focus);box-shadow:0 0 0 1px var(--focus);cursor:nwse-resize;touch-action:none}
+[data-image-resize]{height:13px;width:13px;min-width:0;border:2px solid white;padding:0;background:var(--focus);box-shadow:0 0 0 1px var(--focus);cursor:nwse-resize;touch-action:none}
+.xe-picture{position:absolute;outline:1px solid var(--focus);pointer-events:none;touch-action:none;z-index:4}
+.xe-picture [data-resize],.xe-picture #handle{display:block;position:absolute;transform:translate(-50%,-50%);min-width:0;width:9px;height:9px;border:1px solid var(--focus);background:white;box-shadow:none;padding:0;pointer-events:auto;touch-action:none}
+.xe-picture.cropping{pointer-events:auto;cursor:move;outline:2px dashed var(--focus);background:color-mix(in srgb,var(--focus) 12%,transparent)}
+.xe-picture.cropping [data-resize]{border-radius:0;background:var(--focus)}
+.xe-crop-buttons:not([hidden]){display:flex;position:absolute;background:var(--lineae-raised);box-shadow:0 2px 10px var(--lineae-shadow-soft);border-radius:6px;z-index:5}
 #drop{height:2px;background:var(--focus);pointer-events:none}
 aside{display:flex;flex-direction:column;min-width:0;width:var(--side)}
 #divider{width:5px;margin-right:-2px;margin-left:-2px;z-index:3;cursor:col-resize;position:relative;touch-action:none}
@@ -188,41 +204,12 @@ body.desktop.embedded .insert-dialog [role=alert]{color:var(--lineae-error)}
 body.desktop.embedded #settings{margin:auto}
 body.desktop.embedded #message{bottom:12px}
 
-#interactions canvas{position:absolute;display:block;background:transparent;pointer-events:none}
-
-.resize-mask,.resize-preview{position:absolute;pointer-events:none;background:var(--paper);z-index:5}
-.resize-preview{outline:1px solid #427d66}
-#stack:has(.resize-preview) .resize-handle{z-index:6}
-
-#input.preedit{opacity:1;background:var(--paper);color:#202222;z-index:8;width:auto!important;
-  field-sizing:content;min-width:1em;max-width:18em;text-decoration:underline}
-#stack:has(#input.preedit) #cursor{visibility:hidden}
-
-#table-tools [data-action=resizeColumn]{cursor:col-resize;touch-action:none}
-.column-guide{position:fixed;pointer-events:none;z-index:9;width:2px;background:var(--focus)}
-
-.loading-sheet{position:absolute;display:grid;place-items:center;background:var(--paper);color:#58636e;pointer-events:none;z-index:4}
-
-.rendering-sheet{position:absolute;z-index:10;display:grid;place-items:center;background:rgba(248,249,250,.55);cursor:progress;color:#28332f;font:500 16px system-ui;user-select:none}
-.rendering-sheet.has-preview{align-items:end;padding-bottom:12px;box-sizing:border-box;overflow:hidden}
-
-.typing-context:not([hidden]){position:absolute;display:flex;z-index:12;pointer-events:none;user-select:none;
-  background:var(--paper);color:#202222;border:1px solid var(--focus);border-radius:5px;padding:.24em .5em;
-  box-sizing:border-box;line-height:1.35;white-space:pre;box-shadow:0 2px 6px #0002}
-.typing-context span:first-child{border-right:2px solid var(--focus);overflow:hidden;display:flex;justify-content:flex-end}
-.typing-context span+span{flex:none;color:var(--muted)}
-#stack:has(#input.preedit) .typing-context{visibility:hidden}
-
-.folio-loading{position:fixed;inset:0;display:grid;place-items:center;background:#26384b22;z-index:20;pointer-events:none}
-.folio-loading section{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;width:min(380px,90vw);padding:20px;background:var(--paper);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 24px #16233429}
-.folio-loading strong{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.folio-loading time,.folio-loading small{color:var(--muted);font-variant-numeric:tabular-nums}
-.folio-loading ol{grid-column:1/-1;margin:0;padding:0;display:grid;gap:12px}
-.folio-loading li{display:flex;gap:12px;align-items:center;color:var(--muted)}
-.folio-loading li small{margin-left:auto}
-.folio-loading li::before{content:'•';width:16px;text-align:center}
-.folio-loading li.done::before{content:'✓';color:#598642}
-.folio-loading li.current{color:inherit}
-.folio-loading li.current::before{content:'';box-sizing:border-box;height:16px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:folio-spin .9s linear infinite}
-@keyframes folio-spin{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.folio-loading li.current::before{animation:none}}
+.insert-dialog.picture-settings{width:min(590px,95vw)}
+.picture-settings section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;max-height:calc(100dvh - 172px);overflow:auto}
+.picture-settings label{display:grid;grid-template-columns:7.8em minmax(0,1fr);gap:6px;align-items:center;min-width:0;margin:0}
+.picture-settings label[hidden]{display:none}
+.picture-settings :is(input,select){margin:0;width:100%;min-width:0;height:30px;padding:4px 6px;font:inherit;border:1px solid var(--border);border-radius:5px}
+.picture-settings input[type=checkbox]{width:auto;height:auto;justify-self:start}
+.picture-settings form>div{flex-wrap:wrap}
+body.desktop.embedded .picture-settings select{background:var(--lineae-field);color:var(--lineae-ink)}
+@media(max-width:575px){.picture-settings section{grid-template-columns:1fr}}

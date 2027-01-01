@@ -9,7 +9,7 @@ import {editorSourceBlocks,importEditorBlocks,sourceProjection,prepareSourceTran
 import {includeEdges,referenceResource,referenceTarget} from './include-operations.mjs';
 import {staticCommands} from '../../latex/source-structure.mjs';
 import {projectPageContext} from './page-context.mjs';
-import {referenceFilePath} from './reference-paths.mjs';
+import {packageReferences,referenceFilePath} from './reference-paths.mjs';
 
 // Replace the preamble of a computed draft with a rewritten one. The draft was
 // computed from the compose-time source, so it must still begin with the old
@@ -99,9 +99,8 @@ export function composeProject(project, rootId, {boundariesOnly=false,repeated='
   const included = new Map();
   let expanded=0;
   // shortcut: cover the stock subfiles loader, check its import context before handling custom loaders or subfileinclude.
-  const packages = engine==='xelatex'&&preamble ? [...staticCommands(preamble)].filter(token=>token.value==='\\usepackage') : [];
-  const uses = name => packages.some(({end})=>new RegExp('^\\s*\\{'+name+'\\}').test(preamble.slice(end)));
-  const subfiles=uses('subfiles'), imports=uses('import');
+  const packages=engine==='xelatex'&&preamble ? [...packageReferences(preamble,true)].map(ref=>ref.path) : [];
+  const subfiles=packages.includes('subfiles'), imports=packages.includes('import');
   function visit(id, ancestry, importOwner) {
     const file = project.file(id);
     if (ancestry.has(id)) { result.issues.push('Cycle: ' + file.path); return; }

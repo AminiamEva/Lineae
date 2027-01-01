@@ -133,6 +133,10 @@ function patchEntry(entry, document, eol) {
       text += raw.slice(cursor, old.value.start);
       text += field.dirty ? formatValue(field.value, entry, field.name) : raw.slice(old.value.start, old.value.end);
       text += raw.slice(old.value.end, old.end);
+    } else {
+      // The separator belongs to the removed field, the comments do not.
+      const gap = raw.slice(cursor, old.start);
+      if (gap.includes('%')) text += gap.replace(/%[^\r\n]*|,/g, token => token === ',' ? '' : token);
     }
     cursor = old.end;
   }
@@ -142,6 +146,11 @@ function patchEntry(entry, document, eol) {
     text += ',' + (multiline ? eol + indent : ' ') + formatField(field, entry, equals, document);
   }
   return text + raw.slice(cursor);
+}
+
+export function serializeBibEntry(entry, document, eol = document.source.eol) {
+  return entry.dirty ? patchEntry(entry, document, eol) ?? formatEntry(entry, document, eol)
+    : document.source.text.slice(entry.start, entry.end);
 }
 
 function serializeBlocks(document, eol, preserveFormatting) {
@@ -159,9 +168,9 @@ function serializeBlocks(document, eol, preserveFormatting) {
         );
       }
       const prefix = block.prefix ?? '';
-      parts.push(prefix + (entry.dirty || !preserveFormatting
-        ? (preserveFormatting ? patchEntry(entry, document, eol) : null) ?? formatEntry(entry, document, eol)
-        : document.source.text.slice(entry.start, entry.end)));
+      parts.push(prefix + (preserveFormatting
+        ? serializeBibEntry(entry, document, eol)
+        : formatEntry(entry, document, eol)));
       continue;
     }
     parts.push(document.source.text.slice(block.start, block.end));

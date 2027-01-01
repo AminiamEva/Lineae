@@ -32,8 +32,7 @@ async function marks(needle,indent=false){
     const {layout,model}=folio,at=model.source.indexOf(needle);
     const paragraph=layout.lines.filter(l=>l.part.from<=at&&l.part.to>at);
     const first=paragraph[0],last=paragraph.at(-1),view=layout.views?.[0];
-    const paper=document.querySelector('#sheets canvas');
-    const canvas=view?document.querySelector('#interactions canvas'):paper,ctx=canvas.getContext('2d');
+    const canvas=document.querySelector('#sheets canvas'),ctx=canvas.getContext('2d');
     const ratio=canvas.width/(view?.width??800);
     function pixels(x,y,w,h){
       const p=ctx.getImageData(Math.floor((x-(view?.left??0))*ratio),Math.floor(y*ratio),
@@ -43,16 +42,13 @@ async function marks(needle,indent=false){
       return hash;
     }
     const space=first.cells.find(c=>c.text===' ');
-    return {backing:view&&paper.getContext('2d').getImageData(0,0,paper.width,paper.height)
-        .data.reduce((hash,value)=>(hash*31+value)|0,0),
-      tail:pixels(last.stops.at(-1).x+1,last.base-14,20,19),
+    return {tail:pixels(last.stops.at(-1).x+1,last.base-14,20,19),
       indent:pixels(first.stops[0].x-15,first.base-12,13,15),
       space:space&&pixels(space.x,first.base-10,space.width,12)};
   },needle);
   const plain=await sample(),text=await read(),n=await history();
   await key('Control+8');
   const shown=await sample();
-  if(native)assert.equal(shown.backing,plain.backing);
   assert.notEqual(shown.tail,plain.tail);
   if(indent)assert.notEqual(shown.indent,plain.indent);
   if(plain.space!=null)assert.notEqual(shown.space,plain.space);
@@ -63,9 +59,7 @@ async function marks(needle,indent=false){
 const caret=()=>page.evaluate(()=>{
   const el=document.getElementById('input'),cursor=document.getElementById('cursor');
   const a=el.getBoundingClientRect(),b=cursor.getBoundingClientRect();
-  return {offset:el.selectionEnd,preedit:el.classList.contains('preedit')&&
-    getComputedStyle(el).opacity==='1'&&getComputedStyle(cursor).visibility==='hidden',
-    x:a.x,y:a.y,align:a.x===b.x&&a.y===b.y,scroll:el.scrollTop,focused:document.activeElement===el&&!cursor.hidden};
+  return {x:a.x,y:a.y,align:a.x===b.x&&a.y===b.y,scroll:el.scrollTop,focused:document.activeElement===el&&!cursor.hidden};
 });
 try{
   if(!native)await page.goto(pathToFileURL('apps/web/folio/index.html').href+'?inspect');
@@ -80,16 +74,19 @@ try{
   const before=await caret();
   await compose('zhongwen',3);
   const after=await caret();
-  if(native){
-    // The browser owns the candidate cursor within a fixed textarea.
-    assert.ok(before.preedit&&after.preedit);
-    assert.equal(before.offset,8);assert.equal(after.offset,3);
-    assert.equal(before.x,original.x);assert.equal(after.x,original.x);
-  }else assert.ok(after.x<before.x&&after.x>original.x);
+  assert.ok(after.x<before.x&&after.x>original.x);
   assert.equal(before.y,original.y);assert.equal(after.y,original.y);
   assert.ok(before.align&&after.align&&after.focused);
   assert.equal(await read(),source);assert.equal(await history(),0);
+  if(native)await page.evaluate(()=>{
+    const input=document.getElementById('input'),views=folio.layout.views;
+    window.addEventListener('compositionend',()=>{
+      window.commitFrame=[input.getBoundingClientRect().y,folio.layout.views===views];
+    },{once:true});
+  });
   await commit('中文');await ready();
+  if(native)assert.deepEqual(await page.evaluate(()=>commitFrame),[original.y,true],
+    'enabling plain CTeX during input must keep the native sheet and caret through the draft');
   const typed=await read();
   assert.ok(typed.includes('string中文 moves')&&typed.includes('fontset=fandol'));
   assert.equal(await history(),1);

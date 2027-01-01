@@ -86,8 +86,32 @@ export const footnoteAt = source => {
     source: source.slice(0, arg.end),
   };
 };
+// Keep math delimiters and their contents together during entry and layout.
+export function footnoteParts(source) {
+  const parts=[];
+  const tokens=/\\[\s\S]|\$\$|\$/g;
+  let start=0;
+  for(let token;(token=tokens.exec(source));){
+    const opener=token[0];
+    if(opener!=='$'&&opener!=='$$'&&opener!=='\\('&&opener!=='\\[')continue;
+    const span=mathSpan(source,token.index,opener);
+    if(!span||!span.latex.trim())continue;
+    if(token.index>start)parts.push({text:source.slice(start,token.index)});
+    parts.push({...span,source:source.slice(token.index,span.end)});
+    start=tokens.lastIndex=span.end;
+  }
+  if(start<source.length)parts.push({text:source.slice(start)});
+  return parts;
+}
+
+// Remove TeX comments before detecting math, only when displaying saved TeX.
+export function footnoteDisplaySource(source) {
+  return source.replace(/\\[\s\S]|%[^\r\n]*(?:(?:\r\n?|\n)[ \t]*)?/g,token=>token[0]==='%'?'':token);
+}
+
 // Keep unsupported note content visible in its original spelling.
 export function footnoteDisplayText(source) {
+  source=footnoteDisplaySource(source);
   if (!source.includes('\\')) return source;
   const parts = parseInline(source);
   if (!parts.every(part => typeof part === 'string' || part.textCommand)) return source;
@@ -165,15 +189,13 @@ export const ignoredInlineLayoutAt = source => ignoredPattern.exec(source)?.[0] 
 import {referenceAt} from './reference-commands.mjs';
 import {readBreakableWord} from './breakable-word.mjs';
 import {group as balancedGroup,trivia} from './tblr.mjs';
-import {colorHex,inlineColorCommand,mixedColor,texColor,xcolorBaseColors,xcolorBaseName} from './colors.mjs';
+import {colorHex,inlineColorCommand,mixedColor,texColor,xcolorBaseColors} from './colors.mjs';
 import {dateTimeCommandAt,dateTimePreview} from './date-time.mjs';
 
 function highlightColorNumber(name,context){
-  const key=name.trim().toLowerCase();
-  if(xcolorBaseColors[key])return xcolorBaseColors[key];
-  if(!context)return null;
   const color=texColor(name,context);
-  return color?colorHex(color):null;
+  if(color)return colorHex(color);
+  return Object.hasOwn(xcolorBaseColors,name)?xcolorBaseColors[name]:null;
 }
 
 export function highlightAt(source,context=null){
@@ -213,7 +235,7 @@ export function highlightAt(source,context=null){
     }else{
       color=highlightColorNumber(requested,context);
       if(!color)return null;
-      colorName=xcolorBaseName(color)===requested.toLowerCase()?requested.toLowerCase():null;
+      colorName=requested;
     }
     at=trivia(content,name.end);
     command=/^\\hl(?![A-Za-z])/.exec(content.slice(at));
@@ -288,7 +310,7 @@ export function applyDeclaration(state, step) {
   if (step.em) next.italic = !next.italic;
   // Explicit roman type is an authored family selection. Inheriting the
   // surrounding family instead would erase the declaration on re-import.
-  if (step.family) next.family = step.family;
+  if ('family' in step) next.family = step.family;
   if (step.baseline !== undefined) next.baseline = step.baseline;
   else if ('size' in step || step.selectfont) next.baseline = null;
   return next;
@@ -691,7 +713,10 @@ export function parseInline(source, depth = 0, options = {}) {
       const scoped=options.colors&&rest[0]==='{'&&balancedGroup(rest,0);
       const parsedStyle=options.colors&&inlineColorCommand(scoped?scoped.value:rest);
       if(parsedStyle&&(!scoped||parsedStyle.command==='color'&&parsedStyle.end===scoped.value.length)&&
-          (options.colors.xxcolor||parsedStyle.model!=='HTML'||!['textcolor','colorbox'].includes(parsedStyle.command))){
+          (options.colors.xxcolor||parsedStyle.model!=='HTML'||!['textcolor','colorbox'].includes(parsedStyle.command)||
+           // Nested foregrounds require the ordered color stack, including
+           // the current color (.). Keep simple HTML palette runs editable.
+           parsedStyle.command==='textcolor'&&/\\(?:textcolor|color|f?colorbox)(?![A-Za-z])/.test(parsedStyle.body))){
         const context=options.colors,pass=parsedStyle.command==='textpdfrender'&&context.pdfrender;
         if(parsedStyle.command==='textpdfrender'&&!pass)return null;
         if(parsedStyle.fillModel!==undefined&&!context.xcolor)return null;
@@ -1106,18 +1131,31 @@ export function parseInline(source, depth = 0, options = {}) {
         else if (rest[end] === '}') balance--;
       }
       if (balance) return null;
+      const body = rest.slice(start, end - 1);
+      const ulForEm = options.ulem === 'ulforem' ||
+        options.ulem && typeof options.ulem === 'object' && options.ulem.ulForEm &&
+        options.ulem.normalem === false;
+      // If a nested command changes font axes, compute the actual style of
+      // each leaf. An outer mark would otherwise reapply a reset axis.
+      const nestedFont = /\\(?:textnormal|textup|textmd|emph|em|mdseries|upshape)(?![A-Za-z])/.test(body);
+      const font = emphasis?.[1] ?? fontCommand?.[1];
+      const fontStep = font==='emph' && !ulForEm && (state.italic || nestedFont) ? {em:true}
+        : nestedFont ? {
+          textbf:{bold:true}, textit:{italic:true}, textsl:{italic:true},
+          texttt:{family:'tt'}, textsf:{family:'sf'}, textrm:{family:'rm'},
+        }[font] : null;
       let childState = state;
-      if (points) childState = nextState({size: {pt: Number(points[1]), baseline: Number(points[2])}});
+      if (fontStep) childState = nextState(fontStep);
+      else if (points) childState = nextState({size: {pt: Number(points[1]), baseline: Number(points[2])}});
       else if (groupStep) childState = nextState(groupStep);
       else if (plain) {
         const reset = {textup: {italic: false}, textmd: {bold: false},
-          textnormal: {size: null, family: null, bold: false, italic: false}}[plain[1]];
+          textnormal: {family: null, bold: false, italic: false}}[plain[1]];
         if (reset) childState = nextState(reset);
       }
-      const children = parseInline(rest.slice(start, end - 1), depth + 1, {...options, state: childState, base});
+      const children = parseInline(body, depth + 1, {...options, state: childState, base});
       if (!children) return null;
-      if (plain) { nodes.push(...children); cursor += end; continue; }
-      if (points || groupStep) { nodes.push(...children); cursor += end; continue; }
+      if (plain || fontStep || points || groupStep) { nodes.push(...children); cursor += end; continue; }
       if (style) {
         nodes.push({ tag: style[1], children });
         cursor += end;
@@ -1202,9 +1240,6 @@ export function parseInline(source, depth = 0, options = {}) {
         // ulem's default (no normalem) replaces \emph with an underline and
         // leaves the surrounding font upright. A caller that knows the package
         // options asks for that here; the exporter keeps the \emph spelling.
-        const ulForEm = options.ulem === 'ulforem' ||
-          options.ulem && typeof options.ulem === 'object' && options.ulem.ulForEm &&
-          options.ulem.normalem === false;
         if (command === 'emph' && ulForEm) {
           node = {latexStyle:{id:styleId,before:emphasis[0],after:'}',command:'emph',ulforem:true},
             children:[{tag:'u',children:[node]}]};

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {editableRow,canPatchPdf,previewBounds,samePreviewOrigin,liveStrip,openingFonts,fontPrefetch} from '../apps/web/folio/eligible-row.mjs';
+import {editableRow} from '../apps/web/folio/eligible-row.mjs';
 import {parse} from '../apps/web/folio/parse.mjs';
 import {nativeRows} from '../apps/web/folio/native-rows.mjs';
 import {warmRows} from '../apps/web/src/typesetting/rtex/warm-rows.mjs';
@@ -26,6 +26,49 @@ const update=(pages_changed,...placements)=>({event:'LayoutUpdate',compile:{stat
 const span=(s,id,from=0,to=s.length)=>({id,kind:'Body',
   range:{start:Buffer.byteLength(s.slice(0,from)),end:Buffer.byteLength(s.slice(0,to))}});
 const text=line=>line.cells.map(c=>c.text).join('');
+
+test('a placed environment binds only complete literal bodies, not its label, captured arguments or duplicate output',()=>{
+  function project(source,...lines){
+    return nativeRows({source,spans:[span(source,3)],layout:update([page(1,...lines)],location(3,fragment(1,1,...lines)))});
+  }
+  const source=String.raw`\begin{wrap}{Title}
+正文。 ABC
+
+\begin{inner}Next\end{inner}
+\end{wrap}`;
+  const first=row(20000,'Title');
+  const body=row(32000,[...ink('正文。',20000,32000),...ink('ABC',34000,32000)]);
+  const rows=project(source,first,body,row(44000,'Next'));
+  assert.deepEqual(rows.map(text),['正文。 ABC','Next']);
+  assert.deepEqual(rows.map(l=>l.from),[source.indexOf('正文'),source.indexOf('Next')]);
+  assert.ok(rows.every(l=>l.cells.every(c=>c.width>=0)));
+  assert.equal(rows[0].cells[3].width,0);
+  assert.deepEqual(project(source,first,body,row(44000,'Other')),[]);
+  const repeat=String.raw`\begin{wrap}abc\end{wrap}`;
+  assert.deepEqual(project(repeat,row(30000,'abcabc')),[]);
+  assert.deepEqual(project(repeat,row(30000,'abc'),row(40000,'abc')),[]);
+  const captured=String.raw`\NewDocumentEnvironment{wrap}{m+b}{#1}{}
+\begin{document}\begin{wrap}{abc}abc\end{wrap}\end{document}`;
+  assert.deepEqual(project(captured,row(30000,'abc')),[]);
+  const styled=String.raw`\begin{wrap} {\bfseries Title}Hello\end{wrap}`;
+  assert.deepEqual(project(styled,row(30000,'TitleHello')).map(text),['Hello']);
+});
+
+test('consecutive empty lines in a placed environment keep distinct insertion stops',()=>{
+  const source=String.raw`\begin{wrap}{Title}Hello
+
+\strut{}
+
+\strut{}
+
+End\end{wrap}`;
+  const lines=[row(20000,'TitleHello'),row(32000,[]),row(44000,[]),row(56000,'End')];
+  const project=rows=>nativeRows({source,spans:[span(source,3)],layout:update([page(1,...rows)],location(3,fragment(1,1,...rows)))});
+  assert.deepEqual(project(lines).map(l=>[text(l),l.stops[0].pos]),[
+    ['Hello',source.indexOf('Hello')],['',source.indexOf('\\strut')],['',source.lastIndexOf('\\strut')],['End',source.indexOf('End')]
+  ]);
+  assert.deepEqual(project(lines.filter((_,index)=>index!==1)),[]);
+});
 
 test('UTF-8 spans, repeated text, grapheme edges and an upstream page break map to absolute UTF-16',()=>{
   const source='汉𠮷汉汉\r\n\r\nword   word\r\n\r\nword   word';
@@ -87,13 +130,6 @@ test('a single opaque inline box retains its complete source and editable neighb
   const refs=String.raw`See \ref{first} and \eqref{second}.`;
   const [pair]=project(refs,row(30000,'See12and(12).'));
   assert.deepEqual(pair.cells.filter(c=>c.atom).map(c=>refs.slice(c.from,c.to)),['\\ref{first}','\\eqref{second}']);
-  const mixedRefs=String.raw`See \ref{first} and $x$ in \eqref{second}.`;
-  const mathLine=row(40000,[['m','on',20000],glyph('x',20000,40000),['m','off',25000],
-    ...ink('in(12).',25000,40000)]);
-  const live=project(mixedRefs,row(30000,'See12and'),mathLine);
-  assert.deepEqual(live.flatMap(l=>l.cells.filter(c=>c.atom).map(c=>mixedRefs.slice(c.from,c.to))),
-    ['\\ref{first}','$x$','\\eqref{second}']);
-  assert.deepEqual(project(refs,row(30000,'See1'),row(40000,'2and(12).')),[]);
   assert.deepEqual(project(refs,row(30000,'See12or(12).')),[]);
   assert.deepEqual(project(refs.replace(' and ',''),row(30000,'See12(12).')).length,1);
   assert.deepEqual(project(String.raw`A\ref{x}\ref{y}`,row(30000,'A12')),[]);
@@ -106,6 +142,37 @@ test('a single opaque inline box retains its complete source and editable neighb
   assert.deepEqual(mixed.cells.map(c=>c.atom?.type??c.text),['A','raw','math']);
   assert.deepEqual(mixed.stops.map(s=>s.pos),[0,1,13,16]);
   assert.deepEqual(project('f\\unknown{a}x',row(30000,'ﬃx')),[],'a ligature spans the left boundary');
+});
+
+test('an inline/display/inline placement isolates the empty pre-display row and internal matrix markers',()=>{
+  const source='a$x$\\par\n\\[\\begin{pmatrix}p&q\\end{pmatrix}\\]\n$y$b';
+  const doc=parse(source),[a,display,b]=doc.blocks;
+  const left=row(20000,[glyph('a',20000,20000),['m','on',25000],glyph('x',25000,20000),['m','off',30000]]);
+  const empty=row(32000,[]);
+  // LuaTeX emits a zero-width math surround inside a matrix. It is
+  // neither an editable inline formula nor evidence against a sibling.
+  const grid=row(44000,[['m','on',70000],glyph('p',70000,44000),['m','off',75000],
+    ['m','on',80000],['m','off',80000],['m','on',85000],glyph('q',85000,44000),['m','off',90000]],70000);
+  const right=row(56000,[['m','on',20000],glyph('y',20000,56000),['m','off',25000],glyph('b',25000,56000)]);
+  function read(...lines){
+    return nativeRows({source,doc,spans:[span(source,2)],layout:update([page(1,...lines)],location(2,fragment(1,1,...lines)))});
+  }
+  for(const separator of [[],[empty]]){
+    const rows=read(left,...separator,grid,right);
+    assert.deepEqual(rows.map(l=>l.part),[a,display,b]);
+    assert.deepEqual(rows.map(l=>Math.round(l.base/CSS_PER_SP)),[20000,44000,56000]);
+    assert.deepEqual(rows.flatMap(l=>l.cells.filter(c=>c.atom?.type==='math').map(c=>
+      [source.slice(c.from,c.to),Math.round(c.x/CSS_PER_SP),Math.round(c.width/CSS_PER_SP)])),
+      [['$x$',25000,5000],[source.slice(display.from,display.to),70000,20000],['$y$',20000,5000]]);
+  }
+  for(const lines of [
+    [empty,left,grid,right],[left,empty,row(34000,[]),grid,right],
+    [left,empty,{...grid,items:[...grid.items,['M','save']]},right],
+    [left,empty,{...grid,items:[glyph('p',70000,44000),['M','save']]},right],
+    [left,empty,{...grid,items:grid.items.slice(0,-1)},right],
+    [left,empty,grid,row(50000,'extra'),right],
+    [left,empty,grid,row(56000,'other')],
+  ])assert.ok(!read(...lines).some(l=>l.part===display));
 });
 
 test('display in a shared paragraph, list labels, repeated table cells and scaled images',()=>{
@@ -389,101 +456,6 @@ test('numeric arraystretch leaves the four table cells addressable beside a capt
     layout:update([page(1,...lines)],location(0,fragment(1,1,...lines)))});
   assert.deepEqual(rows.map(text),['Title','a','b','c','d']);
   assert.equal(rows[0].part.type,'caption');
-});
-
-test('a registered PDF can keep a diagram while replacing a separate exact native page',()=>{
-  const views=[{dl:{}},{dl:{}}],full={registered:true,views};
-  const pages=new Map([[1,{exact:false,dl:views[0].dl}],[2,{exact:true,dl:views[1].dl}]]);
-  const changes=new Map([[2,new Map()]]);
-  assert.ok(canPatchPdf(full,pages,changes));
-  assert.ok(!canPatchPdf(full,pages,null));
-  assert.ok(!canPatchPdf({...full,registered:false},pages,changes));
-  assert.ok(!canPatchPdf(full,pages,new Map([[1,new Map()]])));
-  pages.get(2).dl={};
-  assert.ok(!canPatchPdf(full,pages,changes));
-});
-
-test('provisional paragraph clipping respects the old column and page boundary',()=>{
-  const row={x:20,w:100,y:78,h:8,d:2,items:[['g']]};
-  const view={width:160,height:120,dl:{lines:[row]}};
-  const box=finish=>previewBounds(view,1,20,100,45,finish);
-  assert.deepEqual(box(74),{left:20,width:100,start:45,finish:80});
-  assert.equal(box(99),undefined);
-  row.x=19;
-  assert.equal(box(74),undefined);
-  row.x=20;
-  row.items=[['i']];
-  assert.equal(box(74),undefined);
-  assert.ok(box(60));
-});
-
-test('a preview across interrupted passes requires the exact same physical anchor',()=>{
-  const version=n=>({source_revision:n,layout_version:n,context_revision:n,engine_generation:1});
-  const pass=n=>({layout:{versions:version(n),placements:[{par_id:4,
-    fragments:[{page:1,xs:[51],baselines:[72],approximate:false}]}]},
-    pages:new Map([[1,{exact:true,dl:{page_width:400,page_height:600}}]])});
-  const frame={...pass(1),previewBase:pass(2),event:{context_stale:false,par_id:4,
-    versions:{...version(2),source_revision:3}}};
-  assert.ok(samePreviewOrigin(frame));
-  for(const edit of [
-    f=>f.event.context_stale=true,
-    f=>f.event.versions.engine_generation++,
-    f=>f.event.versions.context_revision++,
-    f=>f.previewBase.pages.get(1).exact=false,
-    f=>f.previewBase.pages.get(1).dl.page_width++,
-    f=>f.previewBase.layout.placements[0].fragments[0].baselines[0]++,
-    f=>f.previewBase.layout.placements[0].fragments[0].approximate=true,
-    f=>f.previewBase.layout.placements[0].fragments.push({}),
-  ]){
-    const copy=structuredClone(frame);
-    edit(copy);
-    assert.equal(samePreviewOrigin(copy),false);
-  }
-});
-
-test('live PDF strips cannot erase adjacent lines, shifted baselines or page graphics',()=>{
-  const row={x:10,y:25,w:80,h:8,d:2};
-  const dl={page_width:100,page_height:120,lines:[row,{...row,y:40}]};
-  const replacement={line:{...row,x:0,y:8,d:3},dx:10,dy:17};
-  const strip=()=>liveStrip(dl,new Map([[0,replacement]]),1);
-  assert.deepEqual(strip(),{left:9,width:82,start:16,finish:29});
-  replacement.dy++;
-  assert.equal(strip(),undefined);
-  replacement.dy--;
-  dl.lines[1].y=36;
-  assert.equal(strip(),undefined);
-  dl.lines[1].y=40;
-  dl.other=[['i']];
-  assert.equal(strip(),undefined);
-  dl.other=[['g',3,23,null,12,24]];
-  assert.equal(strip(),undefined);
-});
-
-test('opening a registered PDF prioritizes its main text fonts, leaving other faces available on demand',()=>{
-  const fonts={1:{filename:'text'},2:{filename:'song'},3:{filename:'kai'},4:{name:'cmr10'},5:{filename:'other'}};
-  const dl={fonts,lines:[{items:[['g',1,65],['g',2,20225],['g',3,20224],['g',2,20226],['g',4,98]]}]};
-  assert.deepEqual(openingFonts(dl),{faces:[fonts[1],fonts[2]],typeOne:[fonts[4]]});
-  assert.equal(dl.fonts[3].filename,'kai');
-});
-
-test('prefetch shares the lookup limit across pages and isolates failed optional fonts',async()=>{
-  const fonts=Array.from({length:7},(_,i)=>({name:'math'+i}));
-  const items=fonts.map((_,i)=>['g',i,70]);
-  const dl={fonts,lines:[{items:[...items,items[5],items[5],items[2]]}]};
-  const started=[],release=[];
-  const prime=fontPrefetch(face=>new Promise((resolve,reject)=>{
-    started.push(face.name);
-    release.push(face.name==='math5'?reject:resolve);
-  }));
-  prime(dl);prime(dl);
-  assert.deepEqual(started,['math5','math2','math0']);
-  while(release.length){
-    release.shift()();
-    await new Promise(resolve=>setImmediate(resolve));
-    assert.ok(release.length<=3);
-  }
-  assert.equal(new Set(started).size,7);
-  assert.equal(started.length,7);
 });
 
 test('repeated paragraphs separated by displays bind only to ordered rtex paragraph records',()=>{

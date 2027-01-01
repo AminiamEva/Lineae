@@ -99,6 +99,12 @@ const server=createServer(async(req,res)=>{
   try {
     page=await browser.newPage({locale:'en-US',viewport:{width:1600,height:1100}});
     const address='http://127.0.0.1:'+server.address().port;
+    async function openLegacyEditor(tab){
+      await tab.goto(address);
+      // #file is static. MathLive can still be loading after network idle,
+      // before the editor mounts and installs the file change listener.
+      await tab.locator('.ProseMirror').waitFor({state:'attached'});
+    }
     const trust=await browser.newPage({viewport:{width:460,height:264}});
     await trust.goto(address+'/assets/trust/index.html');
     assert.equal(await trust.evaluate(()=>document.activeElement.id),'cancel');
@@ -257,6 +263,11 @@ const server=createServer(async(req,res)=>{
         // Typing must update the paragraph every frame without repaginating the
         // hidden rich document once per key. The trailing pass must still run.
         const burst=await rich.evaluate(async el=>{
+          // A pending font load invalidates the entire page independently of typing.
+          // Let that work finish before measuring the scope of a prose edit.
+          await document.fonts.ready;
+          await new Promise(requestAnimationFrame);
+          await new Promise(resolve=>requestIdleCallback(resolve));
           const before=el.textContent;
           const trace={passes:0,updates:0};
           const onLayout=()=>trace.passes++;
@@ -2099,6 +2110,8 @@ const server=createServer(async(req,res)=>{
       await page.locator('[data-source-mode=body]').click();
       const blank='\\documentclass{article}\n\\begin{document}\n\n\\end{document}\n';
       await page.locator('input#file').setInputFiles({name:'empty-workspace.tex',mimeType:'text/plain',buffer:Buffer.from(blank)});
+      await page.waitForFunction(expected=>nativeProbe.source===expected&&
+        document.querySelector('#native-tex-preview').dataset.state==='current',blank);
       await page.getByRole('button',{name:'Start typing',exact:true}).click();
       await page.keyboard.type('$$');
       await panel.getByText('Type a display formula',{exact:true}).waitFor();
@@ -2425,7 +2438,7 @@ const server=createServer(async(req,res)=>{
       console.log('PASS native mixed editing with MathLive and JS pagination disabled');
       return;
     }
-    await page.goto('http://127.0.0.1:'+server.address().port,{waitUntil:'networkidle'});
+    await openLegacyEditor(page);
     await page.locator('input#file').setInputFiles({name:'native.tex',mimeType:'text/plain',
       buffer:Buffer.from('\\documentclass{article}\n\\begin{document}\nBefore $abc$ after.\n\\end{document}\n')});
     const field=page.locator('math-field');
@@ -2484,7 +2497,7 @@ const server=createServer(async(req,res)=>{
     const cropped=await browser.newPage();
     try{
       await cropped.addInitScript(installMockNativeTex);
-      await cropped.goto('http://127.0.0.1:'+server.address().port,{waitUntil:'networkidle'});
+      await openLegacyEditor(cropped);
       await cropped.evaluate(()=>{nativeProbe.failFont=true;nativeProbe.registeredPdf=true;});
       const source='\\documentclass{article}\n\\usepackage[active,tightpage]{preview}\n\\begin{document}\nA cropped figure.\n\\end{document}\n';
       await cropped.locator('input#file').setInputFiles({name:'cropped.tex',mimeType:'text/plain',buffer:Buffer.from(source)});
@@ -2499,7 +2512,7 @@ const server=createServer(async(req,res)=>{
     const images=await browser.newPage();
     try{
       await images.addInitScript(installMockNativeTex);
-      await images.goto('http://127.0.0.1:'+server.address().port,{waitUntil:'networkidle'});
+      await openLegacyEditor(images);
       await images.locator('#native-tex-toggle').click();
       const preview=images.locator('#native-tex-preview');
       await images.waitForFunction(()=>document.querySelector('#native-tex-preview')?.dataset.state==='current');
@@ -3068,7 +3081,7 @@ const server=createServer(async(req,res)=>{
           return invoke(command,args);
         };
       });
-      await page.goto('http://127.0.0.1:'+server.address().port,{waitUntil:'networkidle'});
+      await openLegacyEditor(page);
       await page.locator('input#file').setInputFiles({name:'preview.tex',mimeType:'text/plain',buffer:input});
       await page.locator('#native-tex-toggle').click();
       await page.waitForFunction(()=>document.querySelector('#native-tex-preview').dataset.state==='current'&&
@@ -3491,6 +3504,7 @@ const server=createServer(async(req,res)=>{
       editorStatus:document.querySelector('#status')?.textContent,
       sourceStatus:document.querySelector('.tex-message')?.textContent,
       docTitle:document.querySelector('.doc-title')?.textContent,
+      pendingFiles:document.querySelector('input#file')?.files.length,
       source:window.nativeProbe?.source?.slice(0,1600),
       value:document.querySelector('math-field')?.value,
       focus:document.activeElement?.tagName,

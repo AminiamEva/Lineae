@@ -12,7 +12,6 @@ const server=createXeReferenceServer();
     const page=await browser.newPage({viewport:{width:1440,height:1100},locale:'en-US'});
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
     await page.goto(`http://127.0.0.1:${server.address().port}`,{waitUntil:'networkidle'});
-    await page.locator('.ProseMirror[data-paragraph-profile]').first().waitFor({state:'attached'});
     await page.locator('input[type=file]').setInputFiles({name:'import.tex',mimeType:'text/plain',buffer:Buffer.from(String.raw`\documentclass{article}
 \begin{document}
 \begin{enumerate}

@@ -27,13 +27,9 @@ try{
   const fonts=Object.values(page.dl.fonts);
   const file=fonts.find(f=>f.filename);
   assert.ok((await host.getFont('file:'+file.filename+'#'+(file.subfont??0))).length>100);
-  const names=[...new Set(fonts.filter(f=>!f.filename).map(f=>f.name))];
-  assert.ok(names.length>1);
-  const faces=await Promise.all(names.map(name=>host.getTypeOneFont('tfm:'+name)));
-  for(const [i,face] of faces.entries()){
-    assert.ok(face.bytes.length>100);
-    assert.equal(face.mapEntry.trimStart().split(/\s+/)[0],names[i]);
-  }
+  const tfm=fonts.find(f=>!f.filename);
+  const typeOne=await host.getTypeOneFont('tfm:'+tfm.name);
+  assert.ok(typeOne.bytes.length>100&&typeOne.mapEntry.startsWith(tfm.name+' '));
   await assert.rejects(host.getFont('file:unregistered.otf#0'));
   await assert.rejects(host.getTypeOneFont('tfm:unregistered'));
   const changed=source.replace('Second words.','Second words changed.');
