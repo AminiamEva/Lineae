@@ -2,7 +2,38 @@ import {t} from '../ui/i18n.mjs';
 import {openColorPalette} from '../ui/color-palette.js';
 import {FONT_FAMILIES,selectionTypography} from './selection-typography.js';
 
-export function createFormatControls(parent, {unavailable,applyStyle,read,pickColor}) {
+export function installFormatControls(editor, parent, {isUnavailable = () => false,isParked = () => false,
+  applyStyle=patch=>editor.chain().focus().setMark('textStyle',patch).run()} = {}) {
+  let disposed = false;
+  const {synchronize,refreshDisabled}=createFormatControls(parent,{
+    read:()=>selectionTypography(editor),isUnavailable,isParked:()=>disposed||isParked(),applyStyle,
+  });
+  let frame;
+  function schedule() {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(synchronize);
+  }
+  refreshDisabled();
+  const onFocus = () => requestAnimationFrame(refreshDisabled);
+  document.addEventListener('focusin',onFocus,true);
+  document.addEventListener('focusout',onFocus,true);
+  editor.on('transaction',schedule);
+  const observer = new MutationObserver(schedule);
+  const page = editor.view.dom.closest('.document-page');
+  if (page) observer.observe(page,{attributes:true,attributeFilter:['style']});
+  editor.on('destroy',() => {
+    disposed = true;
+    observer.disconnect();
+    cancelAnimationFrame(frame);
+    document.removeEventListener('focusin',onFocus,true);
+    document.removeEventListener('focusout',onFocus,true);
+  });
+  synchronize();
+  return {synchronize,refreshDisabled};
+}
+
+export function createFormatControls(parent,{read,isUnavailable,isParked=()=>false,applyStyle,palette=openColorPalette,pickColor}) {
+  const unavailable = () => Boolean(isUnavailable());
   const color = document.createElement('button');
   color.type = 'button';
   color.className = 'color-control';
@@ -18,7 +49,7 @@ export function createFormatControls(parent, {unavailable,applyStyle,read,pickCo
   color.addEventListener('click',() => {
     if (unavailable()) return;
     if (pickColor) return pickColor(color);
-    openColorPalette({
+    palette({
       anchor: color,
       value: read().color,
       allowAuto: true,
@@ -56,7 +87,8 @@ export function createFormatControls(parent, {unavailable,applyStyle,read,pickCo
     menus.set(definition.attribute,menu);
     parent.append(menu);
   }
-  function update() {
+  function synchronize() {
+    if (isParked()) return;
     const format = read();
     glyph.style.borderBottomColor = format.color;
     for (const [attribute,menu] of menus) {
@@ -65,44 +97,12 @@ export function createFormatControls(parent, {unavailable,applyStyle,read,pickCo
       menu.value = value;
     }
   }
-  return {color,menus,update};
-}
-
-export function installFormatControls(editor, parent, {isUnavailable = () => false,isParked = () => false,
-  applyStyle=patch=>editor.chain().focus().setMark('textStyle',patch).run()} = {}) {
-  const unavailable = () => Boolean(isUnavailable());
-  const {color,menus,update} = createFormatControls(parent, {unavailable,applyStyle,read:()=>selectionTypography(editor)});
-  let disposed = false;
-  let frame;
-  function synchronize() {
-    if (!disposed&&!isParked()) update();
-  }
-  function schedule() {
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(synchronize);
-  }
   function refreshDisabled() {
-    if (disposed||isParked()) return;
+    if (isParked()) return;
     const blocked = unavailable();
     color.disabled = blocked;
     color.classList.toggle('is-unavailable',blocked);
     for (const menu of menus.values()) menu.disabled = blocked;
   }
-  refreshDisabled();
-  const onFocus = () => requestAnimationFrame(refreshDisabled);
-  document.addEventListener('focusin',onFocus,true);
-  document.addEventListener('focusout',onFocus,true);
-  editor.on('transaction',schedule);
-  const observer = new MutationObserver(schedule);
-  const page = editor.view.dom.closest('.document-page');
-  if (page) observer.observe(page,{attributes:true,attributeFilter:['style']});
-  editor.on('destroy',() => {
-    disposed = true;
-    observer.disconnect();
-    cancelAnimationFrame(frame);
-    document.removeEventListener('focusin',onFocus,true);
-    document.removeEventListener('focusout',onFocus,true);
-  });
-  synchronize();
-  return {synchronize,refreshDisabled};
+  return {synchronize,refreshDisabled,color,menus};
 }

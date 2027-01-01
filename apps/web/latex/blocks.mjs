@@ -1,4 +1,5 @@
-import {bracedGroup,unwrapParagraphWrappers} from './paragraph-style.mjs';
+import {bracedGroup,unwrapParagraphWrappers} from './paragraph-wrappers.mjs';
+export {unwrapParagraphWrappers};
 import {printEnd} from './package-print.mjs';
 import {bibliographyParts} from './inline-bibliography.mjs';
 import {literalGeometryScope} from './geometry.mjs';
@@ -2881,8 +2882,6 @@ export function listParagraphRanges(source,options={}) {
     record:(node,path,from,to)=>ranges.push({node,path,from,to})},null,options.environmentDefinitions,1,options);
   return list?ranges.map(range=>({...range,container:list.type})):[];
 }
-
-export {unwrapParagraphWrappers};
 
 export function multicolParts(source){
   const parsed=parseMulticolumn(source);

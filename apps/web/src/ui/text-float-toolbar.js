@@ -4,13 +4,13 @@ import { installFormatControls } from '../editor/format-controls.js';
 import { measureSelection } from '../editor/selection-motion.js';
 import { selectionHoverVisibility } from './math-float-toolbar.js';
 
-export function textToolbar(actions,install) {
+export function createTextFloatBar(actions, installControls) {
   const bar = document.createElement('div');
   bar.className = 'text-float-toolbar';
   bar.hidden = true;
-  document.body.append(bar);
 
   const pressed = new Map();
+
   const makeButton = (iconName, zh, en, action, toggle) => {
     const control = document.createElement('button');
     control.type = 'button';
@@ -33,7 +33,7 @@ export function textToolbar(actions,install) {
   function build() {
     const slot = document.createElement('span');
     slot.className = 'tft-format';
-    install(slot);
+    installControls(slot);
     // installFormatControls appends color first; Word puts it after the size.
     const color = slot.querySelector('.color-control');
     if (color) slot.append(color);
@@ -52,11 +52,13 @@ export function textToolbar(actions,install) {
     bar.append(makeButton('clearFormat', '清除格式', 'Clear formatting', () => actions.clearFormatting?.()));
   }
 
-  return {bar,pressed,build};
+  return { bar, pressed, build };
 }
 
 export function installTextFloatToolbar({ editor, actions = {}, applyStyle, isUnavailable = () => false }) {
-  const {bar,pressed,build} = textToolbar(actions,slot=>installFormatControls(editor,slot,{isUnavailable,applyStyle}));
+  const { bar, pressed, build } = createTextFloatBar(actions, slot =>
+    installFormatControls(editor, slot, { isUnavailable, applyStyle }));
+  document.body.append(bar);
   let built = false;
   let dragging = false;
   let pointer;

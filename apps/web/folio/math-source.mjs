@@ -81,15 +81,77 @@ function correspondence(source,initial,compact=compactFraction.test(initial)||co
   return {raw,old};
 }
 
+// Preserve the spelling of a pasted TeX span only when both the selected
+// range and the resulting token stream agree with the live math model.
+export function pastedBody(source,initial,current,cut,body){
+  let range;
+  if(!initial&&!source.trim())range=[0,source.length];
+  else if(cut?.[0]!=null&&cut[1]!=null)range=source===initial?cut:mappedRange(initial,source,...cut);
+  if(!range||range[1]<range[0]||source.slice(...range).includes('%'))return null;
+  const left=source.slice(0,range[0]),right=source.slice(range[1]);
+  const candidate=join(join(left,body),right);
+  return correspondence(candidate,current)?{candidate,left,right}:null;
+}
+
 function styleGroup(text){
-  return /^\{\\(?:display|text)style /.test(text)&&text.endsWith('}')&&balanced(text.slice(1,-1));
+  return /^\{\\(?:display|text|script|scriptscript)style /.test(text)&&text.endsWith('}')&&balanced(text.slice(1,-1));
+}
+
+// A delimiter switch changes two distant names. A single contiguous
+// replacement would also rewrite all the cells, whitespace and comments.
+function matrixNames(source,initial,current,raw,old){
+  const pattern=/\\(?:begin|end)\{(?:[pbBvV]?matrix|smallmatrix)\}/g;
+  const a=[...initial.matchAll(pattern)],b=[...current.matchAll(pattern)];
+  if(a.length!==b.length)return;
+  const changes=a.flatMap((match,i)=>match[0]===b[i][0]?[]:[i]);
+  if(changes.length!==2||!a[changes[0]][0].startsWith('\\begin')||!a[changes[1]][0].startsWith('\\end'))return;
+  let check=initial,result=source;
+  for(const index of changes.reverse()){
+    const match=a[index],start=match.index+match[0].indexOf('{')+1,end=match.index+match[0].length-1;
+    const replacement=b[index][0].slice(b[index][0].indexOf('{')+1,-1);
+    const from=raw[old.findIndex(t=>t.from===start)]?.from,to=raw[old.findIndex(t=>t.to===end)]?.to;
+    if(from==null||to==null||source.slice(from,to)!==initial.slice(start,end))return;
+    result=result.slice(0,from)+replacement+result.slice(to);
+    check=check.slice(0,start)+replacement+check.slice(end);
+  }
+  if(check===current)return result;
+}
+
+// Styling a range of cells is one history edit but several disjoint
+// source edits. Keep the author's trivia in each cell, including comments
+// immediately before & or \\. Never use this path to change the grid.
+function cellStyles(source,initial,current,raw,old,next,from,to,end){
+  const cuts=(tokens,start,stop)=>{
+    const list=[];
+    for(let index=start;index<stop;index++){
+      const t=tokens[index];
+      if(t.text==='&'||t.text==='\\\\')list.push({...t,index});
+    }
+    return list;
+  };
+  const a=cuts(old,from,to),b=cuts(next,from,end);
+  if(!a.length||a.length!==b.length||a.some((t,i)=>t.text!==b[i].text))return;
+  let left=raw[from].from,i=old[from].from,j=next[from].from,result=source.slice(0,left);
+  for(let n=0;n<=a.length;n++){
+    const separator=a[n]&&raw[a[n].index];
+    const part=source.slice(left,separator?.from??raw[to-1].to);
+    const before=initial.slice(i,a[n]?.from??old[to-1].to),after=current.slice(j,b[n]?.from??next[end-1].to);
+    const replacement=correspondence(part,after)?part:tokenPatch(part,before,after);
+    if(replacement==null)return;
+    result+=replacement;
+    if(separator){
+      result+=separator.text;
+      left=separator.to;i=a[n].to;j=b[n].to;
+    }
+  }
+  return result+source.slice(raw[to-1].to);
 }
 
 export function tokenPatch(source,initial,current,cut){
   // MathLive gives a top-level style declaration its own synthetic group.
   // Writing that group literally would create an extra one on every reopen.
-  const scoped=/^\{\s*\\(?:display|text)style\b/.test(source.trimStart());
-  if(scoped?styleGroup(initial.slice(1,-1)):styleGroup(initial)&&/^\\(?:display|text)style\b/.test(source.trimStart())){
+  const scoped=/^\{\s*\\(?:display|text|script|scriptscript)style\b/.test(source.trimStart());
+  if(scoped?styleGroup(initial.slice(1,-1)):styleGroup(initial)&&/^\\(?:display|text|script|scriptscript)style\b/.test(source.trimStart())){
     initial=initial.slice(1,-1);
     if(cut)cut=cut.map(at=>at==null?null:at-1);
   }
@@ -99,6 +161,10 @@ export function tokenPatch(source,initial,current,cut){
   const map=correspondence(source,initial,compact),next=tokens(current,compact);
   if(!map||!next)return null;
   const {raw,old}=map;
+  if(initial.includes('matrix}')&&current.includes('matrix}')){
+    const switched=matrixNames(source,initial,current,raw,old);
+    if(switched)return switched;
+  }
   // The first manual line break adds both an environment and a separator.
   // Validate the two unchanged sides before using the original boundary.
   const gathered=displayRows.exec(current);
@@ -148,16 +214,21 @@ export function tokenPatch(source,initial,current,cut){
   // the exact position of each template's operand, including a root
   // after its optional index and the contents of a delimiter pair.
   if(j>i&&k>i+1){
+    if(initial.includes('\\begin{')&&/[&]|\\\\/.test(insert)){
+      const cells=cellStyles(source,initial,current,raw,old,next,i,j,k);
+      if(cells)return cells;
+    }
     const command=next[i],arg=next[i+1];
     let start,stop;
     if(command.text==='\\left'&&next[k-2].text==='\\right'){
       start=next[i+2].from;stop=next[k-2].from;
-    }else if(/^\\(?:display|text)style$/.test(command.text)){
+    }else if(/^\\(?:display|text|script|scriptscript)style$/.test(command.text)){
       start=arg.from;stop=end(next,k);
-    }else if(command.text==='{'&&/^\\(?:display|text)style$/.test(arg.text)&&command.closeAt===next[k-1].from){
+    }else if(command.text==='{'&&/^\\(?:display|text|script|scriptscript)style$/.test(arg.text)&&command.closeAt===next[k-1].from){
       start=next[i+2].from;stop=command.closeAt;
     }else if(command.text.startsWith('\\')){
-      const open=command.text==='\\sqrt'&&arg.text==='['?next.find((t,n)=>n>i+1&&n<k&&t.closeAt===next[k-1].from):arg;
+      const outer=command.text==='\\sqrt'&&arg.text==='['||command.text==='\\textcolor';
+      const open=outer?next.find((t,n)=>n>i+1&&n<k&&t.closeAt===next[k-1].from):arg;
       if(open?.text==='{'){start=open.to;stop=open.closeAt;}
     }
     if(stop<=end(next,k)){

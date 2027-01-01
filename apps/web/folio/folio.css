@@ -42,6 +42,12 @@ main{min-height:0;display:flex}
 #paper[data-notice] #space:has(#sheets:empty){display:none}
 #stack{position:absolute;top:0;left:0;transform-origin:top left;user-select:none;cursor:text}
 #sheets canvas{position:absolute;background:var(--paper);box-shadow:0 2px 8px #101a2510,0 0 0 1px #121e2b0a;display:block}
+#stack[data-compact] #sheets{position:absolute;inset:0;overflow:clip}
+#stack[data-compact] #sheets canvas{box-shadow:none}
+#stack .paper-page-gap{position:absolute;left:0;width:100%;height:24px;transform:translateY(-50%);padding:0;border:none;border-radius:0;background:transparent;cursor:row-resize;z-index:2}
+#stack[data-compact] .paper-page-gap{height:6px}
+#stack[data-compact] .paper-page-gap::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--border)}
+#stack .paper-page-gap:focus-visible{outline:1px solid var(--focus)}
 #math{position:absolute;inset:0;pointer-events:none}
 #input,#cursor{position:absolute;border:0;padding:0;margin:0;resize:none;pointer-events:none;width:1px}
 /* The OS anchors the candidate window to the first composition row.
@@ -55,9 +61,9 @@ main{min-height:0;display:flex}
 #cursor{z-index:3}
 @keyframes blink{0%,50%{opacity:1}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){#cursor{animation:none}}
-#grip,#handle,#drop{display:none;position:absolute}
+#grip,[data-image-resize],#handle,#drop{display:none;position:absolute}
 #grip{font-size:22px;cursor:grab;color:#89918c;height:28px;touch-action:none}
-#handle{height:13px;width:13px;min-width:0;border:2px solid white;padding:0;background:var(--focus);box-shadow:0 0 0 1px var(--focus);cursor:nwse-resize;touch-action:none}
+[data-image-resize]{height:13px;width:13px;min-width:0;border:2px solid white;padding:0;background:var(--focus);box-shadow:0 0 0 1px var(--focus);cursor:nwse-resize;touch-action:none}
 .xe-picture{position:absolute;outline:1px solid var(--focus);pointer-events:none;touch-action:none;z-index:4}
 .xe-picture [data-resize],.xe-picture #handle{display:block;position:absolute;transform:translate(-50%,-50%);min-width:0;width:9px;height:9px;border:1px solid var(--focus);background:white;box-shadow:none;padding:0;pointer-events:auto;touch-action:none}
 .xe-picture.cropping{pointer-events:auto;cursor:move;outline:2px dashed var(--focus);background:color-mix(in srgb,var(--focus) 12%,transparent)}

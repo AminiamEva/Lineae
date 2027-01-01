@@ -58,7 +58,10 @@ export function declarations(preamble,xe=false){
     if(['NewEnviron','RenewEnviron'].includes(def.declaration)||
         def.spec?.includes('b')&&!commandParameterSlots(def))captured.add(name);
   }
-  profile={...text,styles,captured,macros:same?profile.macros:macros};
+  const literalNames=new Set();
+  for(const [name,def] of parsed.definitions)if(def.literal)literalNames.add(name);
+  profile={...text,styles,captured,literalNames,macros:same?profile.macros:macros,
+    declaredEnvironments:new Set(parsed.definitions.keys())};
   precision={...profile,xe:true,parsed};
   return xe?precision:profile;
 }

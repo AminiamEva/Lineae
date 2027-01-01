@@ -1,8 +1,10 @@
+import {unwrapParagraphWrappers,wrapParagraph} from '../latex/paragraph-wrappers.mjs';
 import {parseTblr} from '../latex/tblr.mjs';
 import {niceTable} from '../latex/nicematrix.mjs';
-import {unwrapParagraphWrappers} from '../latex/paragraph-style.mjs';
 import {parseImageBlock,rasterDrawingRanges} from '../latex/images.mjs';
 import {referenceAt as readReference} from '../latex/reference-commands.mjs';
+import {indexTarget} from '../latex/index-configuration.mjs';
+import {indexTerm} from '../latex/package-print.mjs';
 import {packageDeclarations,readOptionList} from '../latex/packages.mjs';
 import {colorText,fontGroup,fragmentSizes,namedColors,packageText,resetStyle,runStyles} from './package-text.mjs';
 import {isCjk,isFullWidthPunctuation} from '../src/typesetting/cjk-characters.mjs';
@@ -10,8 +12,9 @@ import {declarations} from './declarations.mjs';
 import {proseStart,textArguments,candidateProse} from './prose-signatures.mjs';
 import {readLabelDefinition} from './list-formats.mjs';
 import {tableStyleParts} from '../latex/table-styles.mjs';
-import {documentOpening,groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
+import {staticCommands,sourceStructure,groupEnd,inlineListingAt,literalArgumentEnd,literalEnvironmentClose,skipTrivia} from '../latex/source-structure.mjs';
 import {mathSpan} from '../latex/math-delimiters.mjs';
+import {alignmentExpression} from './math-alignment.mjs';
 import {textCommands} from '../latex/inline.mjs';
 import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 
@@ -47,6 +50,8 @@ export function referenceAt(source,node){
   if(node?.type!=='raw'||node.arguments||node.shadowed)return;
   const keys=[];
   const ref=readReference(source,node.from,{keys});
+  if(node.writeMark&&ref?.kind==='index'&&ref.end===node.to&&indexTerm(ref.key))
+    return {...ref,fields:[{from:ref.keyFrom,to:ref.keyTo}]};
   if(!ref||ref.end!==node.to||!['cite','ref','label'].includes(ref.kind)||
     !keys.length||keys.length!==ref.args.length||keys.some(({list},i)=>!validKeys(ref.args[i],list)))return;
   return {...ref,fields:keys};
@@ -61,6 +66,23 @@ function argument(s,at,open='{'){
 
 export function imageWidth(options){
   return readOptionList(options).findLast(o=>o.key==='width'&&o.value!=null);
+}
+
+// A graphic inside a known one-child wrapper keeps its original command
+// and path offsets. Never unwrap a group that contains additional prose.
+const picturePrefix=/^(?:\\reflectbox\{|\\scalebox\{1\}\[-1\]\{|\\fbox\{|\\fcolorbox\[HTML\]\{[\da-fA-F]{6}\}\{[\da-fA-F]{6}\}\{|\\colorbox\[HTML\]\{[\da-fA-F]{6}\}\{|\{\\setlength\{\\fboxrule\}\{\d+(?:\.\d+)?pt\})/;
+function wrappedPicture(s,from,profile){
+  let at=from,depth=0;
+  while(depth<8){
+    const prefix=picturePrefix.exec(s.slice(at,at+84));
+    if(!prefix)break;
+    if(profile?.shadowed?.has(prefix[0].match(/\\(\w+)/)[1]))return;
+    at+=prefix[0].length;depth++;
+  }
+  if(!depth||!s.startsWith('\\includegraphics',at))return;
+  const picture=command(s,at,at+'\\includegraphics'.length,'includegraphics',profile);
+  if(picture.type!=='image'||!s.startsWith('}'.repeat(depth),picture.to))return;
+  return {...picture,from,to:picture.to+depth,canCrop:false};
 }
 
 function styleToken(name,range,profile,wrapper){
@@ -100,6 +122,14 @@ function command(s,from,end,name,profile){
       return {type:'raw',from,...call,profile};
     }
     return opaqueCall(s,from,s[end]==='*'?end+1:end);
+  }
+  if(name==='index'&&!profile?.xe&&profile?.declarationPreamble){
+    const ref=readReference(s,from);
+    if(ref?.kind==='index'&&indexTerm(ref.key)){
+      const target=indexTarget(profile.declarationPreamble,ref.options[0]??'default');
+      if(target&&(!ref.options.length||target.provider!=='makeidx'))
+        return {type:'raw',from,to:ref.end,writeMark:true};
+    }
   }
   if(profile?.xe){
     if(!profile.parsed?.commands.has(name)){
@@ -166,7 +196,7 @@ function command(s,from,end,name,profile){
   }
   const label=profile?.labels?.get(name);
   if(label){
-    const token=packageText(s,from,label);
+    const token=packageText(s,from,label,profile?.xe);
     if(token)return token;
   }
   const starAt=headings.has(name)||name==='part'||name==='subparagraph'?skipTrivia(s,end):end;
@@ -247,7 +277,14 @@ function command(s,from,end,name,profile){
       if(!path||/[{}\\%\r\n]/.test(path))return raw(from,range.to);
       const opts=options?s.slice(options.from,options.to):'';
       const width=imageWidth(opts)?.value;
+      const keys=readOptionList(opts);
+      const trim=keys.find(o=>o.key==='trim')?.value;
+      const clipped=trim&&keys.filter(o=>o.key==='trim').length===1&&
+        keys.filter(o=>o.key==='clip').length===1&&keys.some(o=>o.key==='clip'&&(o.value==null||o.value==='true'));
+      const canCrop=!profile?.xe&&keys.every(o=>['width','height','totalheight','keepaspectratio','scale','trim','clip'].includes(o.key))&&
+        (clipped||keys.every(o=>o.key!=='trim'&&o.key!=='clip'));
       return {type:'image',...range,path,width:width??null,optionAt,
+        canCrop,...(clipped&&{trim:trim.trim().split(/\s+/)}),
         commandFrom:from,commandTo:range.to,optionsFrom:options?.from??null,optionsTo:options?.to??null};
     }
     if(headings.has(name)||profile?.xe&&(name==='part'||name==='subparagraph'))
@@ -303,6 +340,51 @@ function opaqueCall(s,from,to){
   return raw(from,to);
 }
 
+// The shared lexer gives a compact \begin{document} a single token. In
+// \begin % comment followed by {document}, TeX still reads the same argument,
+// but the lexer reports the control word separately. Keep both offsets.
+function documentArgument(s,at){
+  const start=skipTrivia(s,at);
+  if(s.startsWith('{document}',start))return start+'{document}'.length;
+}
+function preambleEnd(source){
+  if(!source.includes('{document}'))return -1;
+  for(const token of staticCommands(source,{environments:true})){
+    if(token.value==='\\begin{document}'||token.value==='\\begin'&&documentArgument(source,token.end))return token.index;
+    if(token.value==='\\endinput')return -1;
+  }
+  // A literal reader sees \href or \url before the command iterator can
+  // skip \let's operands. Retry discovery with just those names hidden.
+  if(source.includes('\\let')){
+    const masked=source.replace(/\\let\b\s*\\[A-Za-z@]+\s*=?\s*\\[A-Za-z@]+/g,
+      pair=>pair.replace(/\\(?:href|url)\b/g,name=>'\\'+'x'.repeat(name.length-1)));
+    if(masked!==source)return preambleEnd(masked);
+  }
+  return -1;
+}
+
+// Package and definition readers stop at the first literal document. Before
+// the verified opener, only a sample exposed by enabling \iffalse is known
+// to be inactive. Blank its balanced range in the reader's view, preserving
+// all offsets for package insertions. Never resolve arbitrary conditions.
+function declarationPreamble(source){
+  if(!source.includes('\\iffalse')||!source.includes('\\begin{document}'))return source;
+  const branchValue=name=>name==='\\iffalse'?true:undefined;
+  let result=source;
+  for(const token of staticCommands(source,{environments:true,branchValue})){
+    if(token.value!=='\\begin{document}')continue;
+    let depth=0;
+    for(const t of sourceStructure(source.slice(token.index))){
+      if(t.kind==='begin')depth++;
+      if(t.kind!=='end'||--depth!==0)continue;
+      const end=token.index+t.end;
+      result=result.slice(0,token.index)+source.slice(token.index,end).replace(/[^\r\n]/g,' ')+source.slice(end);
+      break;
+    }
+  }
+  return result;
+}
+
 
 export function gridStyle(source,profile){
   const parts=tableStyleParts(source);
@@ -335,18 +417,29 @@ function scan(s,start=0,end=s.length,profile,allowTableStyles=true){
   let match;
   pattern.lastIndex=start;
   while(pattern.lastIndex<end&&(match=pattern.exec(s))){
-    const [value,env,name,cmd]=match;
-    const from=match.index,to=pattern.lastIndex;
+    let [value,env,name,cmd]=match;
+    const from=match.index;
+    let to=pattern.lastIndex;
     const parent=stack.at(-1);
+    if(cmd==='begin'&&parent===root||cmd==='end'&&parent.name==='document'){
+      const close=documentArgument(s,to);
+      if(close&&close<=end){
+        env=cmd;name='document';to=pattern.lastIndex=close;
+      }
+    }
     let token;
     if(env==='begin'){
-      const close=literalEnvironmentClose(s,name,to);
+      const custom=!profile?.xe&&profile?.literalNames?.has(name);
+      const close=literalEnvironmentClose(s,name,to,false,custom?profile.literalNames:undefined);
       if(close)token={type:'opaque',from,to:close.end};
       else{
         const option=['figure','figure*','table','table*','tabular','tabularx','itemize','enumerate'].includes(name)||profile?.xe&&name==='description'?argument(s,to,'['):null;
         const open={type:'environment',name,from,to:end,bodyFrom:option?option.to+1:to,bodyTo:end,tokens:[]};
         if(name==='document'&&stack.length===1){
-          profile=declarations(s.slice(0,from),profile?.xe);
+          open.declarationPreamble=declarationPreamble(s.slice(0,from));
+          profile=declarations(open.declarationPreamble,profile?.xe);
+          if(!profile.xe&&/\\(?:make|new|renew)index\b/.test(open.declarationPreamble))
+            profile={...profile,declarationPreamble:open.declarationPreamble};
         }else if(profile?.xe){
           const first=proseStart(s,to,name,profile);
           if(first!=null&&first<=end){open.bodyFrom=first;open.prose=true;}
@@ -377,12 +470,17 @@ function scan(s,start=0,end=s.length,profile,allowTableStyles=true){
     }
     else if(value==='{'){
       const close=groupEnd(s,from);
-      token=close<0?raw(from,end):{type:'group',from,to:close};
+      if(s.startsWith('{\\setlength{\\fboxrule}',from))token=wrappedPicture(s,from,profile);
+      token??=close<0?raw(from,end):{type:'group',from,to:close};
       if(close===from+3&&s[from+1]==='*')token={type:'literal',from,to:close,text:'*'};
       else if(close>0){
         if(profile?.xe&&allowTableStyles&&close<=end)
           token=styledGrid(s,from,close,profile)??token;
-        if(token.type==='group')token=fontGroup(s,from,close,profile)??token;
+        if(token.type==='group'){
+          if(!profile?.xe&&/^\{\\(?:fbox|colorbox|vspace\*?|linespread|raggedright|raggedleft|centering|justifying)\b/.test(s.slice(from,from+20)))
+            token.profile=profile;
+          else token=fontGroup(s,from,close,profile)??token;
+        }
       }
       if(profile?.xe&&close>0&&token.type==='group'&&s[from+1]==='\\'){
         const inner=unwrapParagraphWrappers(s.slice(from,close));
@@ -407,7 +505,11 @@ function scan(s,start=0,end=s.length,profile,allowTableStyles=true){
       const scale=argument(s,to),body=scale&&argument(s,scale.to+1);
       if(body&&body.to<end)token=styledGrid(s,from,body.to+1,profile);
       token??=command(s,from,to,cmd,profile);
-    }else if(cmd)token=command(s,from,to,cmd,profile);
+    }else if(cmd){
+      if(!profile?.xe&&['reflectbox','scalebox','fbox','colorbox','fcolorbox'].includes(cmd))
+        token=wrappedPicture(s,from,profile);
+      token??=command(s,from,to,cmd,profile);
+    }
     else if(value==='&')token={type:'amp',from,to};
     else if(value==='}')token=raw(from,to);
     else if(value==='~')token={type:'literal',from,to,text:'\u00a0'};
@@ -419,6 +521,19 @@ function scan(s,start=0,end=s.length,profile,allowTableStyles=true){
       if(!blank&&previous?.type==='literal'&&/[A-Za-z]/.test(s[from-1]))continue;
       token={type:blank?'blank':'space',from,to};
     }else token={type:'plain',from,to};
+    if(!profile?.xe&&(value==='{'||cmd==='scalebox')&&token.to<=end&&
+        (!parent.name||['document','table','table*','center'].includes(parent.name))){
+      // The desktop serializer scopes table styles in ordinary TeX groups.
+      // Reuse its validated wrapper boundaries, keeping every cell offset
+      // tied to the original manuscript and the outer float intact.
+      const spelling=s.slice(from,token.to);
+      const parts=tableStyleParts(spelling);
+      if(parts?.layers.size){
+        const [grid]=scan(s,from+parts.from,from+parts.to,profile);
+        if(grid?.name==='tabular'&&grid.closed&&grid.to===from+parts.to)
+          token={...grid,gridFrom:grid.from,gridTo:grid.to,from,to:token.to,tableStyle:parts.attrs};
+      }
+    }
     if(token.to>end)token=raw(from,end);
     if(profile?.xe&&token.type==='command'&&token.name==='label')token.type='comment';
     if(token.type==='raw'&&cmd&&profile?.shadowed?.has(cmd))token.shadowed=true;
@@ -469,6 +584,8 @@ function inline(s,tokens,scopes=[]){
     }else if(type==='command'&&token.name==='\\')text='\n';
     else {
       const atom=raw(from,to);
+      if(token.writeMark||type==='command'&&token.name==='label'&&referenceAt(s,atom)?.kind==='label')
+        atom.writeMark=true;
       if(token.shadowed)atom.shadowed=true;
       if(token.nullary||type==='prefix'||type==='command'&&token.name==='centering')atom.nullary=true;
       if(token.args&&(token.profile.nesting??0)<12){
@@ -537,7 +654,7 @@ function list(s,env,depth=0,enumerates=0,itemizes=0){
       if(first>=0)finish(i);
       first=i;
     }else if(first<0&&!trivia(t)){
-      const format=depth===0&&env.name!=='description'&&!t.shadowed&&readLabelDefinition(s.slice(t.from,t.to),ordered);
+      const format=name!=='description'&&!t.shadowed&&readLabelDefinition(s.slice(t.from,t.to),ordered,ordered?enumerates:itemizes);
       if(format&&!group.format){group.format=format;group.formatFrom=t.from;continue;}
       const source=s.slice(t.from,t.to);
       if(env.profile?.xe&&!t.shadowed&&/^\\(?:setlength|addtolength)\s*\{\\(?:itemsep|parsep|topsep|partopsep)\}\s*\{[^{}]+\}$/.test(source)){
@@ -583,9 +700,9 @@ function stackCell(s,content,profile){
 // Spanning cells must start with TeX's alignment primitive. The
 // observation belongs in the text argument, never before \multicolumn.
 function spanCell(s,content,profile){
-  if(!profile?.xe||content.runs.length!==1||content.runs[0].type!=='raw')return;
+  if(content.runs.length!==1||content.runs[0].type!=='raw'||content.runs[0].shadowed)return;
   const match=/^\\(multicolumn|multirow)/.exec(s.slice(content.bodyFrom,content.bodyTo));
-  if(!match)return;
+  if(!match||profile?.shadowed?.has(match[1]))return;
   const mandatory=at=>{
     const option=match[1]==='multirow'&&argument(s,at,'[');
     return argument(s,option?option.to+1:at);
@@ -597,14 +714,17 @@ function spanCell(s,content,profile){
   const count=s.slice(n.from,n.to).trim(),multi=match[1]==='multicolumn';
   if(!(multi?/^[1-9]\d*$/:/^-?\d+(?:\.\d+)?$/).test(count)||!Number(count))return;
   const columns=multi?Number(count):1;
+  if(!profile?.xe&&!multi&&(!/^[1-9]\d*$/.test(count)||s.slice(align.from,align.to)!=='*'))return;
   const body=editable(s,scan(s,text.from,text.to,profile),text.from);
+  const span=multi?{columns,stackable:/^\s*\|?\s*[lcr]\s*\|?\s*$/.test(s.slice(align.from,align.to))}:
+    {columns,rowspan:Number(count)};
   // A legal rectangular span puts \multirow inside \multicolumn.
   // Preserve both declarations while exposing only the innermost payload.
   if(multi&&s.startsWith('\\multirow',body.bodyFrom)){
     const inner=spanCell(s,body,profile);
-    if(inner)return {...inner,columns};
+    if(inner)return {...inner,...span};
   }
-  return {...body,columns};
+  return {...(stackCell(s,body,profile)??body),...span};
 }
 
 function table(s,env){
@@ -647,7 +767,7 @@ function table(s,env){
   const columns=s.slice(columnFrom,columnTo);
   const align=[],columnRanges=[],paragraphColumns=[];
   // Only rectangular grids with simple separators permit structural edits.
-  let fixedGrid=false,headerOverride=false;
+  let fixedGrid=false,singleSpans=false,headerOverride=false;
   for(let i=columnFrom;i<columnTo;){
     if(env.profile?.xe&&s[i]==='%'){
       i=skipTrivia(s,i);
@@ -721,11 +841,21 @@ function table(s,env){
     const to=token?.from??env.bodyTo;
     const content=editable(s,tokens.slice(start,i),cellFrom);
     const cell={from:cellFrom,to,...(spanCell(s,content,env.profile)??stackCell(s,content,env.profile)??content)};
+    // This is the logical column, including all preceding spans. A
+    // multicolumn owns a private template instead of the outer one.
+    const spec=columnRanges[column];
+    cell.stackable??=!!spec&&spec.to===spec.from+1&&'lcr'.includes(s[spec.from]);
     // The preceding control word is outside the cell's editable runs.
     if(cellFrom===wordEnd)cell.afterControl=true;
     if(paragraphColumns[column]&&!cell.columns&&cell.runs.length)cell.paragraphColumn=true;
+    // Lua preserves \noalign as an opaque prefix rather than a divider.
+    if(!column&&cell.runs[0]?.type==='raw'&&/^\\noalign(?![A-Za-z@])/.test(s.slice(cell.bodyFrom,cell.bodyTo)))fixedGrid=true;
     cells.push(cell);
-    if(cell.columns===1&&!rows.length)headerOverride=true;
+    // A split keeps the first cell's original one-column alignment.
+    // The row count and payloads remain editable, but column edits still
+    // cannot rewrite that separate alignment declaration.
+    if(cell.columns===1&&!rows.length&&env.profile?.xe)headerOverride=true;
+    else if(cell.columns===1&&!cell.rowspan&&!env.profile?.xe)singleSpans=true;
     else if(cell.columns)fixedGrid=true;
     column+=cell.columns??1;
     if(!amp){
@@ -744,10 +874,30 @@ function table(s,env){
     cellFrom=token?.to;
   }
   if(!rows.length||env.name==='longtable'&&(!head||rows.length<2||fixedGrid||headerOverride))return;
+  if(!env.profile?.xe&&fixedGrid){
+    // Only an empty slot at the same physical column belongs to a vertical
+    // span. A malformed or conflicting span must not hide another cell.
+    for(const [i,row] of rows.entries()){
+      let column=0;
+      for(const cell of row){
+        if(cell.rowspan>1){
+          if(i+cell.rowspan>rows.length)return;
+          for(let k=i+1;k<i+cell.rowspan;k++){
+            const slot=rows[k][column];
+            if(rows[k].length!==align.length||slot.columns||slot.covered||slot.runs.length)return;
+            slot.covered=true;
+          }
+        }
+        column+=cell.columns??1;
+      }
+    }
+  }
   return {type:'table',from:env.from,to:env.to,bodyFrom:spec.to,bodyTo:env.bodyTo,
+    gridFrom:env.gridFrom??env.from,gridTo:env.gridTo??env.to,
+    styleFrom:env.from,styleTo:env.to,tableStyle:env.tableStyle,
     rows,rowRanges,hasCline,gridBars,columns,columnFrom,columnTo,columnRanges,align,rules,dividers,
     ...(env.profile?.xe&&env.name==='tabular'?{tableRange:{from:env.from,to:env.to},tableAttrs:env.tableAttrs}:{}),
-    ...(head?{fixedGrid:true,continuation:{head,scoped:!!env.scoped}}:fixedGrid?{fixedGrid:true}:headerOverride?{fixedGrid:true,headerOverride:true}:{}),stretch:env.name==='tabularx'};
+    ...(head?{fixedGrid:true,continuation:{head,scoped:!!env.scoped}}:fixedGrid?{fixedGrid:true}:headerOverride?{fixedGrid:true,headerOverride:true}:singleSpans?{fixedGrid:true,regularSpans:true}:{}),stretch:env.name==='tabularx'};
 }
 
 function captionPart(s,token){
@@ -812,10 +962,40 @@ function packageGrid(s,env){
   }
   return {type:'table',from,to,bodyFrom:rows[0][0].from,bodyTo:last,
     family:name,gridFrom:from,gridTo:to,rows,columns:grid.columns,align:[...grid.columns],rules:[],fixedGrid:true};
+
+}
+
+
+// The figure owns its separators and optional main caption. Only individual
+// child boxes get selection targets, never editable text in the gaps.
+function subfigures(s,env,depth){
+  const pictures=[];
+  let canSplit=env.name==='figure'&&s.slice(env.from,env.bodyFrom)==='\\begin{figure}';
+  for(const part of env.tokens){
+    if(part.type==='comment'||part.name==='caption'||part.name==='label'){
+      canSplit=false;continue;
+    }
+    if(trivia(part)||part.name==='centering'||/^\\(?:hfill|quad|qquad)\s*$/.test(s.slice(part.from,part.to)))continue;
+    if(part.type!=='environment'||part.name!=='subfigure'||!part.closed||part.profile?.captured?.has(part.name))return;
+    const pos=argument(s,part.bodyFrom,'[');
+    if(pos&&!/^[ctb]$/.test(s.slice(pos.from,pos.to)))return;
+    const width=argument(s,pos?pos.to+1:part.bodyFrom);
+    if(!width||!/^(?:(?:\d+(?:\.\d+)?|\.\d+)?\\(?:textwidth|linewidth|columnwidth)|(?:\d+(?:\.\d+)?|\.\d+)(?:cm|mm|pt|in))$/.test(s.slice(width.from,width.to)))return;
+    const tokens=part.tokens.filter(t=>t.to>width.to+1);
+    const node=environment(s,{...part,name:'figure',bodyFrom:width.to+1,tokens},depth+1);
+    if(node?.type!=='image')return;
+    const labels=tokens.filter(t=>t.name==='label');
+    if(labels.length>1)return;
+    pictures.push({...node,groupFrom:env.from,groupTo:env.to,subWidthFrom:width.from,subWidthTo:width.to,
+      width:s.slice(width.from,width.to),subPosition:pos,subLabel:labels[0],subEnd:part.bodyTo});
+  }
+  if(pictures.length)return {type:'subfigures',from:env.from,to:env.to,pictures,canSplit};
 }
 
 function environment(s,env,depth=0){
   if(!env.closed||depth>4||env.profile?.captured?.has(env.name))return;
+  if(!env.profile?.xe&&(env.name==='figure'||env.name==='figure*')&&env.tokens.some(t=>t.name==='subfigure'))
+    return subfigures(s,env,depth);
   if(['flushleft','flushright','quote','center'].includes(env.name)&&
       env.tokens.every(t=>['mark','plain','strut','math','space','literal','comment'].includes(t.type)||
           t.type==='command'&&t.name==='\\')){
@@ -858,10 +1038,24 @@ function environment(s,env,depth=0){
       }
       return node;
     }
-    case 'figure':case 'figure*':case 'table':case 'table*':case 'center':{
-      let object,caption;
+    case 'figure':case 'figure*':case 'wrapfigure':case 'table':case 'table*':case 'center':case 'flushleft':case 'flushright':{
+      let object,caption,wrapSide,wrapWidth;
+      let start=env.bodyFrom;
+      if(env.name==='wrapfigure'){
+        const lines=argument(s,start,'[');
+        const side=argument(s,lines?lines.to+1:start);
+        if(!side||!/^[rlioRLIO]$/.test(s.slice(side.from,side.to)))return;
+        wrapSide=s[side.from].toLowerCase();
+        const overhang=argument(s,side.to+1,'[');
+        wrapWidth=argument(s,(overhang??side).to+1);
+        if(!wrapWidth)return;
+        start=wrapWidth.to+1;
+      }
       for(const token of env.tokens){
+        if(token.to<=start)continue;
+        if(token.from<start)return;
         if(trivia(token)||token.type==='command'&&['label','centering'].includes(token.name))continue;
+        if(!env.name.startsWith('table')&&/^\\ragged(?:left|right)\s*$/.test(s.slice(token.from,token.to)))continue;
         if(env.profile?.xe&&token.type==='prefix'&&(sizes.has(token.name)||['raggedright','raggedleft'].includes(token.name)))continue;
         if(token.type==='command'&&token.name==='caption'&&!caption){
           caption=captionPart(s,token);
@@ -871,8 +1065,8 @@ function environment(s,env,depth=0){
         object=token.type==='environment'?environment(s,token,depth+1):token;
         if(!object||!['image','table'].includes(object.type))return;
       }
-      if(!object||env.name.startsWith('figure')&&object.type!=='image'||env.name.startsWith('table')&&object.type!=='table')return;
-      return {...object,from:env.from,to:env.to,caption};
+      if(!object||env.name!=='center'&&object.type!==(env.name.startsWith('table')?'table':'image'))return;
+      return {...object,from:env.from,to:env.to,caption,...(wrapSide&&{wrapSide,wrapWidth})};
     }
   }
 }
@@ -926,7 +1120,7 @@ export function editParagraph(doc,before,source,block,edits){
   if(delta)for(let i=index+1;i<blocks.length;i++){
     const b=blocks[i];
     if(b.container)return;
-    if(b.type==='paragraph'&&!b.wrapper&&!b.indentation&&!b.emptyTo&&
+    if(b.type==='paragraph'&&!b.paragraphAttrs&&!b.wrapper&&!b.indentation&&!b.emptyTo&&
        b.runs.every(r=>r.type==='text'&&!r.scopes&&!r.offsets)){
       blocks[i]={...b,from:b.from+delta,to:b.to+delta,bodyFrom:b.bodyFrom+delta,bodyTo:b.bodyTo+delta,
         runs:b.runs.map(r=>({...r,from:r.from+delta,to:r.to+delta}))};
@@ -996,36 +1190,49 @@ function protectedEnvironment(source,env){
 // Share only declarations, never the entry's source or its offsets. A
 // document opening in the child still selects its own preamble in scan().
 export function projectProfile(entrySource,xe=false){
-  const end=documentOpening(entrySource);
+  const end=preambleEnd(entrySource);
   if(end<0)return;
   const preamble=entrySource.slice(0,end);
-  const loaded=new Set(packageDeclarations(preamble).filter(p=>p.scope==='document').map(p=>p.name));
-  return {...declarations(preamble,xe),loaded};
+  const view=declarationPreamble(preamble);
+  const loaded=new Set(packageDeclarations(view).filter(p=>p.scope==='document').map(p=>p.name));
+  return {...declarations(view,xe),loaded,preamble,declarationPreamble:view};
 }
 
 export function parse(source,{xe=false,inherited}={}){
-  // Observe the same top-level document selected by the project profile
-  // and page hook. An inactive preamble can contain a complete sample.
-  const start=source.includes('\\begin{document}')?Math.max(0,documentOpening(source)):0;
-  const tokens=scan(source,start,source.length,inherited??(xe?{xe:true}:undefined));
-  const document=tokens.find(t=>t.type==='environment'&&t.name==='document');
+  // An inactive preamble can contain a complete sample. Package edits
+  // must use the very same verified opening as body and chapter edits.
+  const start=preambleEnd(source);
+  const tokens=scan(source,Math.max(0,start),source.length,inherited??(xe?{xe:true}:undefined));
+  const document=tokens.find(t=>t.type==='environment'&&t.name==='document'&&t.from===start);
   const from=document?.bodyFrom??0;
   let to=document?.bodyTo??source.length,body=document?.tokens??tokens;
   // While a source edit leaves a formula or environment open, keep a
   // standalone document terminator outside its writable range.
   if(document&&!document.closed){
-    const closer=/^[ \t]*\\end\{document\}[ \t]*(?:%[^\r\n]*)?$/gm;
+    const closer=/^[ \t]*\\end\b/gm;
     closer.lastIndex=from;
-    const marker=closer.exec(source);
-    if(marker){
+    for(let marker;marker=closer.exec(source);){
+      const close=documentArgument(source,closer.lastIndex);
+      if(!close||!/^[ \t]*(?:%[^\r\n]*)?(?:[\r\n]|$)/.test(source.slice(close)))continue;
       to=source.indexOf('\\end',marker.index);
       body=scan(source,from,to,document.profile);
+      break;
     }
   }
   const blocks=paragraphs(source,body,xe,document?.profile??inherited);
+  // A dynamic or incomplete opener can leave the class and some apparent
+  // prose in one paragraph. A frame around it would capture the preamble.
+  if(!document&&source.includes('\\documentclass')){
+    for(const t of staticCommands(source)){
+      if(t.value!=='\\documentclass')continue;
+      const i=blocks.findIndex(b=>b.from<=t.index&&t.index<b.to);
+      if(i>=0)blocks[i]=raw(blocks[i].from,blocks[i].to);
+      break;
+    }
+  }
   if(!blocks.length)blocks.push({type:'paragraph',from:to,to,bodyFrom:to,bodyTo:to,runs:[]});
   const sizes=(document?document.profile:inherited)?.sizes??fragmentSizes;
-  return {from,to,blocks,sizes,...(inherited&&!document?{inherited}:{})};
+  return {from,to,blocks,sizes,...(document?{declarationPreamble:document.declarationPreamble}:inherited?{inherited}:{})};
 }
 
 // AMS alignments own their separators, tags, labels and row spacing.
@@ -1033,6 +1240,9 @@ export function parse(source,{xe=false,inherited}={}){
 // and command arguments were already delimited by the source scanner.
 function equationFields(s,env,parent){
   if(!env.closed||env.profile?.captured?.has(env.name))return;
+  const lua=!env.profile?.xe;
+  if(lua&&(!env.profile||!/^(?:align|alignat|flalign|gather|multline)\*?$/.test(env.name)||
+      env.profile.declaredEnvironments?.has(env.name)||env.profile.shadowed?.has(env.name)))return;
   const container={name:env.name,from:env.from,to:env.to,parent};
   if(/^equation\*?$/.test(env.name)){
     const body=env.tokens.filter(t=>!trivia(t));
@@ -1043,24 +1253,46 @@ function equationFields(s,env,parent){
   if(!/^(?:align|flalign|x{0,2}alignat|gather|multline|eqnarray)\*?$/.test(env.name)&&
      !(env.name==='split'&&/^equation\*?$/.test(parent?.name)))return;
   const cells=[];
-  let start,end,arity=env.name.includes('alignat');
+  let start,end,arity=env.name.includes('alignat'),row=0,column=0,amsGuard;
   const flush=()=>{
     if(start!=null)cells.push({type:'math',display:true,aligned:true,container,macros:env.profile.macros,
-      from:start,bodyFrom:start,to:end,bodyTo:end});
+      from:start,bodyFrom:start,to:end,bodyTo:end,...(lua?{amsRow:row,amsColumn:column,amsGuard}:{})});
     start=end=undefined;
   };
   for(const t of env.tokens){
-    if(t.name==='label'){flush();continue;}
+    if(t.name==='label'){flush();amsGuard=undefined;continue;}
     if(trivia(t))continue;
     if(arity){
       if(t.type!=='group'||!/^\{\s*\d+\s*\}$/.test(s.slice(t.from,t.to)))return;
       arity=false;continue;
     }
-    if(t.type==='amp'||t.type==='command'&&t.name==='\\'){flush();continue;}
+    if(t.type==='amp'||t.type==='command'&&t.name==='\\'){
+      flush();
+      if(t.type==='amp'){column++;amsGuard=undefined;}
+      else{
+        row++;column=0;
+        amsGuard=t.option?undefined:s[t.to-1]==='*'?'bracket':'break';
+      }
+      continue;
+    }
     if(t.type==='raw'){
       const name=/^\\([A-Za-z]+)/.exec(s.slice(t.from,t.to))?.[1];
-      if(['notag','nonumber','tag','displaybreak'].includes(name)){flush();continue;}
+      if(['notag','nonumber','tag','displaybreak'].includes(name)){
+        // Opaque text commands may have consumed additional groups. Never
+        // count those as metadata without proving the exact argument end.
+        if(lua){
+          if(t.shadowed)return;
+          const after=t.from+name.length+1;
+          const arg=name==='tag'?argument(s,after+(s[after]==='*'?1:0)):
+            name==='displaybreak'?argument(s,after,'['):null;
+          if(name==='tag'&&!arg||t.to!==(arg?arg.to+1:after))return;
+        }
+        flush();
+        amsGuard=name==='displaybreak'&&s[t.to-1]!==']'?'bracket':undefined;
+        continue;
+      }
       if(name==='intertext'||name==='shortintertext'){
+        if(lua)return;
         flush();
         const body=argument(s,t.from+1+name.length);
         if(!body||body.to+1!==t.to)return;
@@ -1072,7 +1304,32 @@ function equationFields(s,env,parent){
     start??=t.from;end=t.to;
   }
   flush();
+  if(lua){
+    // Keep a single native placement for the environment. A label in
+    // the middle of an expression would give one cell two source ranges.
+    if(!cells.length||cells.some((c,i)=>i&&c.amsRow===cells[i-1].amsRow&&c.amsColumn===cells[i-1].amsColumn||
+        !alignmentExpression(s.slice(c.from,c.to))))return;
+    return [{...raw(env.from,env.to),aligned:true,prose:cells}];
+  }
   if(cells.length)return cells;
+}
+
+// Only recognize complete, reversibly spelled paragraph controls. An
+// arbitrary group, user-defined wrapper or nested environment stays opaque.
+function formattedParagraph(s,token){
+  const {from,to,profile}=token;
+  const source=s.slice(from,to);
+  const {text,attrs,from:offset}=unwrapParagraphWrappers(source);
+  if(!offset||wrapParagraph(text,attrs)!==source)return;
+  const outer=source.slice(0,offset)+source.slice(offset+text.length);
+  if(profile?.shadowed?.size&&[...outer.matchAll(/\\([a-zA-Z]+)/g)].some(m=>profile.shadowed.has(m[1])))return;
+  const start=from+offset;
+  const tokens=scan(s,start,start+text.length,profile);
+  if(tokens.some(t=>['environment','blank','opaque','group','heading'].includes(t.type)||t.display))return;
+  // The first editable glyph may follow comments. Only the TeX outside
+  // these boundaries belongs to the formatting, including when splitting.
+  return {type:'paragraph',from,to,paragraphAttrs:attrs,frameFrom:start,frameTo:start+text.length,
+    ...editable(s,tokens,start)};
 }
 
 function decoratedPicture(source,from,to,profile){
@@ -1101,11 +1358,17 @@ function paragraphs(source,body,xe,profile,container,depth=0){
     if(start===end)return;
     const first=body[start],last=body[end-1];
     const picture=xe&&decoratedPicture(source,first.from,last.to,profile);
-    if(picture)blocks.push(picture);
+    const formatted=!xe&&first===last&&first.type==='group'&&formattedParagraph(source,first);
+    if(formatted){
+      if(indentation)formatted.indentation=indentation;
+      blocks.push(formatted);
+    }
+    else if(picture)blocks.push(picture);
     else if(first===last&&first.paragraph){
       const {text,from,attrs,profile}=first.paragraph;
       const at=first.from+from,items=scan(source,at,at+text.length,profile);
-      blocks.push({type:'paragraph',from:first.from,to:first.to,paragraphAttrs:attrs,...editable(source,items,at)});
+      blocks.push({type:'paragraph',from:first.from,to:first.to,paragraphAttrs:attrs,
+        frameFrom:at,frameTo:at+text.length,...editable(source,items,at)});
     }else if(first===last&&!first.args&&['image','raw'].includes(first.type)&&!referenceAt(source,first))blocks.push(first);
     else{
       const block={type:'paragraph',from:first.from,to:last.to,...editable(source,body.slice(start,end),first.from)};
@@ -1118,7 +1381,7 @@ function paragraphs(source,body,xe,profile,container,depth=0){
        t.type==='blank'||t.type==='command'&&(xe?breaks.has(t.name):['par','hrule'].includes(t.name))){
       flush(i);
       if(t.type==='environment'){
-        const cells=xe&&equationFields(source,t,container);
+        const cells=equationFields(source,t,container);
         const pictures=xe&&pictureParts(source,t);
         const object=!pictures&&environment(source,t);
         if(pictures)blocks.push(...pictures);

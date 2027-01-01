@@ -1,3 +1,4 @@
+import {gridControl} from './grid-controls.mjs';
 import {fontSizes} from './prose.mjs';
 
 // The standalone controls and the desktop ribbon describe the same selection.
@@ -188,6 +189,10 @@ export function controls(action,t){
       for(const key of ({math:['palette','fraction','root','superscript','subscript','int','sum','prod','matrix','cases','addRow','addColumn','removeRow','removeColumn'],table:['row','column','removeRow','removeColumn','inline'],image:['replace','remove']}[state]??[]))add(context,key);
       normal.style.display=state?'none':'flex';
       previous=state;
+    }
+    if(state==='table'||style.disabled){
+      style.disabled=!!m.selection.grid;
+      for(const [key,button] of buttons)if(!gridControl(key))button.disabled=style.disabled;
     }
     if(state==='table'){
       buttons.get('column').disabled=block.hasCline;

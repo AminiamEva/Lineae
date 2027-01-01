@@ -199,7 +199,7 @@ export class TikzEditor {
     this.wirePts=[];this._wirePreviewPath=[];
     this.placingDef=null;
   }
-  open(onDone, initialCode = '') {
+  open(onDone, initialCode = '', onUnsupported) {
     this.history=[];this.future=[];
     this.items=[];this.selected=null;this.selection=[];
     this.importedDrawing=null;this.baseline=undefined;
@@ -212,7 +212,17 @@ export class TikzEditor {
     const overlay=this.overlay;
     this.loadSymbolArtwork().then(() => {
       if(this.overlay!==overlay)return;
-      if (initialCode) this.importTikz(initialCode);
+      if (initialCode) {
+        this.importTikz(initialCode);
+        // The paper can open a non-reversible circuit in TikZ Studio before
+        // the first edit. Never infer round-trip safety from a cached export.
+        if (onUnsupported && (this.unparsed.length ||
+            this.rebuildCode() !== initialCode.replace(/\r\n?/g, '\n'))) {
+          this.close(true);
+          onUnsupported();
+          return;
+        }
+      }
       this.baseline = this.snapshotKey();
       this.canvas.fit(this.contentBBox());
       this.render();
@@ -511,6 +521,10 @@ export class TikzEditor {
   exportCode() {
     const imported = this.exportImportedDrawing();
     if (imported !== null) return imported;
+    return this.rebuildCode();
+  }
+
+  rebuildCode() {
     const environment = [...new Set([...(this.tikzEnvironment || []), ...this.environmentOptions()])];
     const ctikzset = [...new Set([...(this.tikzCtikzset || []), ...this.environmentPreamble()])];
     const origin = this.importedDrawing ? { x: 0, y: 0 } : null;

@@ -1,4 +1,4 @@
-import {wrapParagraph} from '../../latex/paragraph-style.mjs';
+import {wrapParagraph} from '../../latex/paragraph-wrappers.mjs';
 import {codeListing,serializeListing} from '../../latex/code-listing.mjs';
 import {fancyvrbListing} from '../../latex/fancyvrb.mjs';
 import {firstRowFormats,richTableRow,wrapCell} from '../../latex/table-spans.mjs';
@@ -415,9 +415,7 @@ export function serialize(node, options) {
       let body=(node.attrs?.indent === false && !inheritedEmptyIndent ? '\\noindent ' : node.attrs?.explicitIndent ? '\\indent ' : '') +
         (content || (node.attrs?.blankLine === true ? '\\strut{}' :
           node.attrs?.blankLine ? '\\vspace{'+node.attrs.blankLine+'\\baselineskip}' : ''));
-      // An aligned empty paragraph still needs a typeset line for LuaLaTeX's page.
-      if (node.attrs?.align && !content && !node.attrs.blankLine) body+='\\strut{}';
-      body=wrapParagraph(body,node.attrs??{});
+      body=wrapParagraph(body,node.attrs,!content);
       return body+'\n\n';
     }
     case 'heading': {

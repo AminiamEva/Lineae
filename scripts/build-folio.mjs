@@ -38,6 +38,10 @@ if (!families.has('KaTeX_Main')) throw new Error('Missing MathLive fonts');
 // standalone paths. Keep weights, the optical size adjustments and mappings
 // in the shipping stylesheet rather than maintaining another copy of them.
 const rules = await text(web + 'pages.css');
+// The embedded editor uses the same math selection controls. Include only
+// their rules, since the main application stylesheet also lays out the body.
+for (const [rule] of rules.matchAll(/^\.(?:math-float-toolbar|mft-)[^{}]*\{[^{}]*\}/gm))
+  css += rule + '\n';
 const faces = new Set();
 for (const [rule] of rules.matchAll(/@font-face\s*\{[^{}]*\}/g)) {
   const file = /url\("\.\/(assets\/fonts\/[^"]+)"\)/.exec(rule)?.[1];

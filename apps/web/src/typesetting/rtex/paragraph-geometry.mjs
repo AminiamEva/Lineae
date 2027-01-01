@@ -207,7 +207,7 @@ function matchListParagraph(entry,rows,next,limit){
   return group;
 }
 
-function paragraphRowGroups(entries,rows){
+function paragraphRowGroups(entries,rows,displayAt){
   const groups=[];
   let first=0,last=rows.length;
   const opaque=entries.findIndex(entry=>entry.text===null);
@@ -236,6 +236,9 @@ function paragraphRowGroups(entries,rows){
     }
     if(!matched)break;
   }
+  // A pre-display blank or a row of nested math surrounds is valid only
+  // at the single gap left by two fully accounted-for source flanks.
+  if(displayAt!=null&&(first!==displayAt||last!==first+1||prefix+suffix.length+1!==entries.length))return [];
   return groups.concat(suffix.reverse());
 }
 
@@ -264,7 +267,7 @@ export function paragraphFrame(layout, pages, owners, warm) {
     const blankLine=entry.node?.attrs?.blankLine||entry.proseParagraphs?.some(p=>p.node?.attrs?.blankLine);
     const fragments=warm?.update.par_id===place.par_id ? warm.update.fragments : place.fragments;
     const rows=[];
-    let valid=true,mathValid=true,anchors;
+    let valid=true,mathValid=true,anchors,displayAt;
     for(const frag of fragments??[]) {
       const page=pages.get(frag.page);
       const count=frag.last_line-frag.first_line+1;
@@ -274,9 +277,20 @@ export function paragraphFrame(layout, pages, owners, warm) {
         const row=placedRow(indices.get(frag.page),frag.xs[i],frag.baselines[i]);
         // A display entered in vertical mode is preceded by TeX's empty
         // paragraph line. Its placement is real, but it owns no painted ink.
-        if(entry.node?.type.name==='mathBlock' && row?.line.items.length===0)continue;
+        if((entry.node?.type.name==='mathBlock'||entry.displayRow) && row?.line.items.length===0){
+          if(entry.displayRow){
+            if(displayAt!=null){valid=false;break;}
+            displayAt=rows.length;
+          }
+          continue;
+        }
         const record=row && entry.inlineMath ? mathAtomRow(row) : row;
-        if(!record)mathValid=false;
+        // Matrix cells can contain zero-width surrounds. They cannot be
+        // collapsed to inline atoms, but belong to a single display box.
+        if(entry.displayRow&&(!record||displayAt===rows.length)){
+          displayAt??=rows.length;
+          if(displayAt!==rows.length||!row||!entry.displayRow(row.line.items)){valid=false;break;}
+        }else if(!record)mathValid=false;
         const geometry=row && rowGeometry(record??row,frag.page,blankLine);
         if (!geometry) {valid=false;break;}
         const body=entry.node?.type.name==='paragraph' && entry.text ? wrapAnchorRow(row,geometry) : geometry;
@@ -296,7 +310,7 @@ export function paragraphFrame(layout, pages, owners, warm) {
     // Most paragraphs never receive a caret in this frame. Shape-to-text
     // alignment is only needed for a hit or the active selection.
     const members=entry.listParagraphs??entry.proseParagraphs;
-    for(const group of members?paragraphRowGroups(members,rows):[{entry,rows}]){
+    for(const group of members?paragraphRowGroups(members,rows,displayAt):[{entry,rows}]){
       let stops=mathValid?aligned:null;
       const paragraph={...group,get stops(){
         if(stops===undefined)stops=caretStops(group.rows,group.entry);

@@ -47,6 +47,11 @@
 /* TeX owns settled formula ink. Only the active input field draws MathLive. */
 .folio-formula[data-native]:not([data-lineae-editing]){opacity:0;pointer-events:none}
 .folio-formula[data-native][data-lineae-editing]{background:white;z-index:1}
+.math-float-toolbar[hidden],.math-float-toolbar [hidden]{display:none}
+.math-float-toolbar button{min-width:0}
+.math-float-toolbar .mft-swatch,.math-float-toolbar .mft-color-custom{height:16px}
+.math-float-toolbar .mft-font{height:22px}
+.math-float-toolbar .mft-accents.above{bottom:calc(100% + 4px);top:auto}
 
 .folio-math-tools{
   position:fixed;z-index:25;display:flex;flex-wrap:wrap;align-items:center;gap:4px;

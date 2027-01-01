@@ -1,13 +1,13 @@
 import {bounds,caret,inside,literalBracket,hasLabel} from './model.mjs';
 import {alphaSequence} from '../latex/counter-profile.mjs';
-import {inputLabel,counterLabel,labelDefinition,labelFormats,stems,homeNumbers,bullets} from './list-formats.mjs';
+import {labelDefinition,labelFormats,stems,legacyBullets,bullets,inputLabel,counterLabel,homeNumbers,bulletName,chineseNumbers,circled} from './list-formats.mjs';
 import {toRoman} from '../latex/document-numbering.mjs';
 import {asParagraphs,selectedBlocks} from './prose.mjs';
 import {chineseNumber} from '../latex/chinese-numbering.mjs';
 import {chineseSupport} from './chinese.mjs';
 import {analyzeCtexSource} from '../latex/ctex-source.mjs';
 import {around} from './ribbon-edits.mjs';
-import {bulletLabel,bulletMarker,markerInput,listMarker as readMarker} from '../latex/list-numbering.mjs';
+import {bulletLabel,markerInput,listMarker as readMarker} from '../latex/list-numbering.mjs';
 import {skipTrivia} from '../latex/source-structure.mjs';
 
 // The parser also marks a recognized \setcounter as options. It stays
@@ -26,7 +26,7 @@ export function itemAnchor(s,block,part){
 function liftRoot(m,block,items,before,next){
   const s=m.source,g=items[0].group,first=items[0],last=items.at(-1),gap=m.eol.repeat(2);
   const header=s.slice(g.bodyFrom,block.items[0].from);
-  const declared=g.format?labelDefinition(g.format,g.name==='enumerate'):'';
+  const declared=g.format?labelDefinition(g.format):'';
   const counter=block.items[0].ordinal-1;
   if(header.replace(/\s/g,'')!==(declared+(counter?'\\setcounter{enumi}{'+counter+'}':'')).replace(/\s/g,''))return;
   if(g.name==='description'||!s.startsWith('\\begin{'+g.name+'}',g.from)||!s.endsWith('\\end{'+g.name+'}',g.to))return;
@@ -87,7 +87,7 @@ export function changeLevel(m,out){
       add(part.from,part.bodyFrom,part.bodyFrom===part.bodyTo&&!part.emptyTo?'\\strut{}':'');
     }
     if(next)add(last.treeTo,last.treeTo,nl+(part.depth?'':nl)+open.trimEnd()+
-      (g.format?nl+labelDefinition(g.format,g.name==='enumerate')+nl:''));
+      (g.format?nl+labelDefinition(g.format,part.markerDepth)+nl:''));
     else add(last.treeTo,g.to,gaps?gaps.tail:'');
   }
   const move=pos=>pos+edits.reduce((d,e)=>e.from<=part.from?
@@ -150,10 +150,21 @@ function counterText(kind,n){
 export function listMarker(part){
   const {markerDepth:depth=part.depth,ordinal,ordered}=part;
   if(part.label!=null)return part.label;
+  if(!ordered)return bulletName(part.group?.format)??['•','–','∗','·'][depth]??'•';
   const format=part.group?.format;
-  if(!ordered)return format?bulletMarker(format):['•','–','∗','·'][depth]??'•';
+  if(format===labelFormats['a.']||format===labelFormats['A.']){
+    const base=format===labelFormats['a.']?96:64;
+    return (ordinal<=26?String.fromCharCode(base+ordinal):ordinal)+'.';
+  }
+  if(format===labelFormats['I.'])return (ordinal<4000?toRoman(ordinal).toUpperCase():ordinal)+'.';
+  if(format===labelFormats['i.'])return toRoman(ordinal)+'.';
+  if(format===labelFormats['天干'])return stems[ordinal-1]??String(ordinal);
+  if(format===labelFormats['中文'])return (chineseNumbers[ordinal-1]??ordinal)+'、';
+  if(format===labelFormats['圈'])return circled[ordinal-1]??String(ordinal);
+  if(format===labelFormats['甲'])return (stems[ordinal-1]??ordinal)+'、';
   const label=counterLabel(format);
   if(label)return label.left+counterText(label.kind,ordinal)+label.right;
+  if(format)return format.replace('\\arabic{enumi}',String(ordinal));
   if(depth===1&&ordinal<=26)return '('+String.fromCharCode(96+ordinal)+')';
   if(depth===2)return toRoman(ordinal)+'.';
   if(depth===3&&ordinal<=26)return String.fromCharCode(64+ordinal)+'.';
@@ -193,19 +204,26 @@ export function listFormatEdit(m,style,marker,home){
   const [a,b]=bounds(m.selection),{block,part}=inside(m.doc,a);
   const s=m.source,nl=m.eol,edits=[];
   const add=(from,to,insert)=>edits.push({from,to,insert});
-  const custom=style==='desc'||style==='•';
+  const custom=style==='desc'||style==='•'&&marker!=null;
   if(custom&&!/^[^\\{}\[\]%$&#^_~\r\n]+$/u.test(marker??''))return;
   if(!block)return;
   if(style==='切换标记'){
-    const keys=Object.keys(labelFormats);
-    const index=keys.findIndex(k=>labelFormats[k]===part?.group?.format);
-    style=keys[(index<0&&block.ordered?1:index+1)%keys.length];
+    if(block.type==='list'&&!part?.ordered){
+      const choices=['•','◦','▪'],current=bulletName(part.group?.format)??'•';
+      style=choices[(choices.indexOf(current)+1)%choices.length];
+    }else{
+      const keys=Object.keys(labelFormats);
+      const index=keys.findIndex(k=>labelFormats[k]===part?.group?.format);
+      style=keys[(index<0&&part?.ordered?1:index+1)%keys.length];
+    }
   }
-  if(!home&&!custom&&!Object.hasOwn(labelFormats,style))return;
-  const ordered=home?.ordered??true;
-  const definition=custom?'':labelDefinition(home?.format??labelFormats[style],ordered);
+  const bullet=!custom&&Object.hasOwn(legacyBullets,style);
+  if(!home&&!custom&&!bullet&&!Object.hasOwn(labelFormats,style))return;
+  const env=custom&&style==='desc'?'description':custom||bullet||home?.ordered===false?'itemize':'enumerate';
+  const level=part?.markerDepth??0;
+  const definition=custom?'':labelDefinition(home?.format??(bullet?legacyBullets[style]:labelFormats[style]),level);
   if(block.type==='list'){
-    if(!part?.group||b>block.bodyTo||part.depth||hasOptions(part.group))return;
+    if(!part?.group||b>part.group.bodyTo||hasOptions(part.group))return;
     const g=part.group;
     if(custom){
       if(b>part.bodyTo||(style==='desc')!==(g.name==='description'))return;
@@ -215,15 +233,15 @@ export function listFormatEdit(m,style,marker,home){
       if(explicit&&(!s.startsWith('['+part.label+']',at)||/[\\{}%\r\n]/.test(part.label)))return;
       add(at,explicit?at+part.label.length+2:at,'['+marker+']');
     }else{
-      if(block.items.some(item=>item.depth||item.custom)||g.name==='description')return;
-      if(block.ordered!==ordered){
-        if(g.options||hasLabel(s.slice(g.from,g.to)))return;
-        const env=ordered?'enumerate':'itemize';
+      if(block.items.some(item=>m.xe&&item.depth||item.group===g&&item.custom)||g.name==='description')return;
+      if(g.name!==env){
+        // Changing the environment kind would renumber descendants.
+        if(g.options||part.depth||block.items.some(item=>item.depth)||hasLabel(s.slice(g.from,g.to)))return;
         if(!s.startsWith('\\begin{'+g.name+'}',g.from)||!s.startsWith('\\end{'+g.name+'}',g.bodyTo))return;
         add(g.from+7,g.bodyFrom-1,env);
         add(g.bodyTo+5,g.to-1,env);
       }
-      if(g.format)add(g.formatFrom,g.formatFrom+labelDefinition(g.format,block.ordered).length,definition);
+      if(g.format)add(g.formatFrom,g.formatFrom+labelDefinition(g.format,level).length,definition);
       else add(g.bodyFrom,g.bodyFrom,nl+definition+nl);
     }
   }else{
@@ -231,7 +249,6 @@ export function listFormatEdit(m,style,marker,home){
     if(!blocks.length||custom&&blocks.length!==1||
       blocks.some((p,i)=>p.type!=='paragraph'||p.wrapper||p.from!==p.bodyFrom||
         i&&s.slice(blocks[i-1].to,p.from).trim()))return;
-    const env=style==='desc'?'description':custom||!ordered?'itemize':'enumerate';
     const first=blocks[0],last=blocks.at(-1);
     const start='\\begin{'+env+'}'+nl+(definition?definition+nl:'');
     for(const p of blocks){

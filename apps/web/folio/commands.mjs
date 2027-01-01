@@ -1,3 +1,4 @@
+import {footnoteBody,editPageNote} from './page-footnote.mjs';
 import {bounds,caret,escapeText,inside} from './model.mjs';
 import {encodeSpaces} from './spaces.mjs';
 import {format,insertObject,patch,split} from './operations.mjs';
@@ -8,6 +9,11 @@ import {texDimension} from '../src/typesetting/paragraph-parameters.mjs';
 import {textCommands} from '../latex/inline.mjs';
 import {referenceAt,validKeys} from './parse.mjs';
 import {serializeReference} from '../latex/reference-commands.mjs';
+import {indexTarget} from '../latex/index-configuration.mjs';
+import {indexTerm} from '../latex/package-print.mjs';
+import {declarations} from './declarations.mjs';
+import {attachReferenceChoices,localReferences} from './reference-choices.mjs';
+import {attachCitationChoices} from './citation-choices.mjs';
 import {sourceStructure,staticCommands} from '../latex/source-structure.mjs';
 import {canInclude,commandOptions,includeCommand,includeEdit} from './command-options.mjs';
 
@@ -15,7 +21,9 @@ const shortcuts={
   emph:'italic',textsl:'italic',textsuperscript:'superscript',textsubscript:'subscript',fbox:'box',
   textrm:'roman',textsf:'sans',table:'table',find:'find',chapter:'chapter',paragraph:'heading4',
   center:'center',flushleft:'flushleft',flushright:'flushright',indentitem:'indent',outdentitem:'outdent',
-  figure:'image',textnormal:'clear',settings:'settings',lstlisting:'lstlisting',
+  figure:'image',textnormal:'clear',
+};
+const xeShortcuts={settings:'settings',lstlisting:'lstlisting',
   theorem:'theorem',definition:'definition',proof:'proof',lemma:'lemma',
 };
 const fields={title:'title',author:'author',date:'date',outline:'outline',description:'desc',descriptionterm:'desc'};
@@ -40,9 +48,13 @@ function keyInput(cite,list,i=0,n=1,value=''){
   const zh=cite?'文献键':'标签键';
   return [i?'key'+(i+1):'key',en+suffix,zh+suffix,value];
 }
-export function availableProseCommands({loaded,shadowed,m,project}){
+export function availableProseCommands({loaded,shadowed,m,project,preamble}){
   const extra=Object.entries(packageRefs).flatMap(([pkg,names])=>loaded?.has(pkg)?names:[]);
-  const preamble=project?.entry?.source??m?.source.slice(0,m.doc.from)??'';
+  if(!m?.xe){
+    if(preamble&&/\\(?:make|new|renew)index\b/.test(preamble)&&indexTarget(preamble,'default'))extra.push('index');
+    return [...new Set([...proseCommands,...extra])].filter(name=>!shadowed?.has(name));
+  }
+  preamble=project?.entry?.source??m?.source.slice(0,m.doc.from)??'';
   if(['book','ctexbook','amsbook'].includes(classMatch(preamble)?.name))extra.push(...book);
   if(m&&canInclude(m,project)){
     extra.push('input');
@@ -51,7 +63,7 @@ export function availableProseCommands({loaded,shadowed,m,project}){
   if(loaded?.has('lipsum'))extra.push('lipsum');
   if((loaded?.has('makeidx')||loaded?.has('imakeidx'))&&
      [...staticCommands(preamble)].some(token=>token.value==='\\makeindex'))extra.push('index','printindex');
-  return [...new Set([...proseCommands,...extra])].filter(name=>!shadowed?.has(name)&&
+  return [...new Set([...proseCommands,...xeCommands,...extra])].filter(name=>!shadowed?.has(name)&&
     !(name==='lstlisting'&&!loaded?.has('listings'))&&!(name==='toc'&&shadowed?.has('tableofcontents')));
 }
 
@@ -68,8 +80,9 @@ const parameters={
   footnote:[['text','Footnote','脚注','']],
   ...Object.fromEntries(refs.map(name=>[name,[keyInput(citations.has(name),keyList(name))]])),
 };
-export const proseCommands=[...Object.keys(shortcuts),...Object.keys(fields),...Object.keys(parameters).filter(k=>k!=='index'&&k!=='lipsum'),...Object.keys(directives),...plain,...skips,
-  'indent','noindent','newpage','clearpage','par','hline','togglemarker','multicols','multicols*'];
+const xeCommands=[...Object.keys(xeShortcuts),...Object.keys(fields),'togglemarker','multicols','multicols*'];
+export const proseCommands=[...Object.keys(shortcuts),...Object.keys(parameters).filter(k=>k!=='index'&&k!=='lipsum'),...Object.keys(directives),...plain,...skips,
+  'indent','noindent','newpage','clearpage','par','hline'];
 
 function dimension(value,positive=false){
   if(typeof value!=='string'||/[\r\n]/.test(value))return false;
@@ -167,14 +180,18 @@ export function proseCommandEdit(m,name,values={}){
   else if(name==='hspace'&&dimension(values.length))source='\\hspace{'+values.length+'}';
   else if(name==='rule'&&dimension(values.width,true)&&dimension(values.height,true))
     source='\\rule{'+values.width+'}{'+values.height+'}';
-  else if(name==='index'&&indexText(values.text))
+  else if(name==='footnote'&&values.text?.trim())source='\\footnote{'+(m.xe?encodeSpaces(escapeText(values.text)):footnoteBody(values.text))+'}';
+  else if(name==='index'&&!m.xe&&indexTerm(values.key)){
+    const preamble=m.doc.inherited?.declarationPreamble??m.doc.declarationPreamble;
+    if(!preamble||!indexTarget(preamble,'default')||declarations(preamble).shadowed?.has('index'))return;
+    source='\\index{'+values.key+'}';
+  }else if(name==='index'&&m.xe&&indexText(values.text))
     source='\\index{'+values.text.trim()+'}';
   else if(name==='lipsum'&&/^[1-9]\d{0,3}(?:-[1-9]\d{0,3})?$/.test(values.range)){
     const [first,last=first]=values.range.split('-').map(Number);
     if(first>last)return;
     source='\\lipsum['+values.range+']';
   }
-  else if(name==='footnote'&&values.text?.trim())source='\\footnote{'+encodeSpaces(escapeText(values.text))+'}';
   else if((refs.includes(name)||packagedRefs.has(name))&&validKeys(values.key,keyList(name)))
     source='\\'+name+'{'+values.key.trim()+'}';
   if(!source)return;
@@ -186,10 +203,10 @@ export function proseCommandEdit(m,name,values={}){
 // original star, notes, key separators, comments and line endings.
 export function editReference(m,target,values){
   const ref=referenceAt(m.source,target);
-  if(!ref||m.selection.anchor!==target.from||m.selection.head!==target.to||
-    values.length!==ref.fields.length||values.some((value,i)=>!validKeys(value,ref.fields[i].list)))return;
+  if(!ref||m.selection.anchor!==target.from||m.selection.head!==target.to||values.length!==ref.fields.length)return;
+  if(ref.kind==='index'?!indexTerm(values[0]):values.some((value,i)=>!validKeys(value,ref.fields[i].list)))return;
   if(ref.kind==='label'&&labelTaken(m,values[0].trim(),target.from))return;
-  const args=values.map((v,i)=>v===displayKeys(ref.args[i])?ref.args[i]:v.trim());
+  const args=ref.kind==='index'?values:values.map((v,i)=>v===displayKeys(ref.args[i])?ref.args[i]:v.trim());
   const insert=serializeReference({...ref,args},ref.kind);
   return patch(target.from,target.to,insert);
 }
@@ -207,11 +224,14 @@ export function indexEdit(m,target,value){
   return patch(target.from+7,target.to-1,value.trim(),target.from+8+value.trim().length);
 }
 
-export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedText,project},target){
+export function runProseCommand(name,{m,project,layout,t,focusPaper,transact,action,protectedText},target){
+  if(name==='footnote'&&!m.xe&&layout)
+    return editPageNote({m,layout,t,focusPaper,transact,protectedText,proseCommandEdit,action},target);
+  if(m.xe&&Object.hasOwn(xeShortcuts,name))return action(xeShortcuts[name]);
   if(Object.hasOwn(fields,name))return action('ribbonField',fields[name]);
   if(name==='togglemarker')return action('listFormat','切换标记');
   if(name==='multicols'||name==='multicols*')return action('columns',{count:2,starred:name.endsWith('*')});
-  if(name==='label'&&!target){
+  if(m.xe&&name==='label'&&!target){
     const {block}=inside(m.doc,m.selection.head);
     if(block?.type==='heading')return action('ribbonField','headingLabel');
     if(block?.type==='math')return action('ribbonField','equationLabel');
@@ -221,7 +241,7 @@ export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedTe
   if(Object.hasOwn(shortcuts,name))return action(shortcuts[name]);
   if(name==='hline')return inside(m.doc,m.selection.head).block?.type==='table'?action('hline'):action('rule');
   const selected=m.selection.head!==m.selection.anchor;
-  const currentIndex=target&&name==='index'&&indexEdit(m,target);
+  const currentIndex=m.xe&&target&&name==='index'&&indexEdit(m,target);
   const including=includeCommand(name);
   const ref=target&&referenceAt(m.source,target);
   if(target&&!currentIndex&&(!ref||ref.command!==name||m.selection.anchor!==target.from||m.selection.head!==target.to))return protectedText();
@@ -231,7 +251,8 @@ export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedTe
     return op?.edits?.length===0?focusPaper():transact(op);
   }
   if(selected&&!ref&&!currentIndex&&!wrapper.includes(name)&&name!=='vspace')return protectedText();
-  const controls=ref?ref.fields.map(({list},i)=>keyInput(ref.kind==='cite',list,i,ref.fields.length,
+  const controls=name==='index'&&!m.xe?[['key','Index entry','索引词条',ref?.key??'']]:
+    ref?ref.fields.map(({list},i)=>keyInput(ref.kind==='cite',list,i,ref.fields.length,
     displayKeys(ref.args[i]))):
     including?[['path','TeX file','TeX 文件']]:
     packaged?[keyInput(citations.has(name),keyList(name))]:parameters[name].slice();
@@ -242,14 +263,17 @@ export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedTe
   dialog.className='insert-dialog';dialog.dataset.kind=name;
   heading.textContent='\\'+name;dialog.setAttribute('aria-label',heading.textContent);
   dialog.append(form);form.append(heading);
-  const select=including||chooseLabel;
-  const optionsKind=including?name:ref?.kind==='cite'||citations.has(name)?'cite':
+  const labels=chooseLabel&&!m.xe?localReferences(m.source,m.doc.from,m.doc.to):null;
+  const local=labels?.filter(item=>!item.duplicate).map(item=>item.key)??[];
+  const select=including||chooseLabel&&(m.xe||local.length>0);
+  const optionsKind=!m.xe?null:including?name:ref?.kind==='cite'||citations.has(name)?'cite':
     name!=='label'&&(ref?.kind==='ref'||packaged||refs.includes(name))?'ref':null;
   const options=optionsKind&&!select?make('datalist'):null;
   if(options){options.id='folio-reference-choices';form.append(options);}
   let choices;
   for(const [key,en,zh,initial] of controls){
     const label=make('label'),input=make(select?'select':'input');
+    for(const value of local)input.add(new Option(value,value));
     label.textContent=t(en,zh);
     if(!select)input.value=initial;
     if(options)input.setAttribute('list',options.id);
@@ -289,7 +313,9 @@ export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedTe
       currentIndex?indexEdit(m,target,values.text):
       ref?editReference(m,target,controls.map(([key])=>values[key])):proseCommandEdit(m,name,values);
     if(!op){
-      if(including){
+      if(name==='index'){
+        error.textContent=t('Enter a plain entry or sort key@entry.','请输入纯文本词条，或用“排序键@词条”。');
+      }else if(including){
         error.textContent=t('Select a project file at a writable paragraph.','请在可编辑段落中选择工程文件。');
       }else if(name==='label'&&labelTaken(m,values.key.trim(),target?.from)){
         error.textContent=t('This label is already in use.','此标签已被使用。');
@@ -304,4 +330,7 @@ export function runProseCommand(name,{m,t,focusPaper,transact,action,protectedTe
   dialog.onclose=()=>{dialog.remove();focusPaper();};
   document.body.append(dialog);dialog.showModal();
   const first=form.querySelector('input,select');first.focus();first.select?.();
+  if(m.xe)return;
+  if(citations.has(name))void attachCitationChoices({m,project,t,transact,dialog,form,first,error});
+  else if(name==='ref'||name==='eqref')void attachReferenceChoices({m,project,name,first,dialog,labels});
 }

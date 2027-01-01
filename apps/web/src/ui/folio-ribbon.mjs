@@ -1,3 +1,5 @@
+import {gridControl} from '../../folio/grid-controls.mjs';
+import {tableControl} from './folio-table.mjs';
 import {fontSizes} from '../../folio/font-sizes.mjs';
 import {templates} from '../../folio/math-commands.mjs';
 
@@ -44,9 +46,17 @@ export function installFolioLinks(panel,t){
 // Only dispatch to the foreground editor. In particular a button supported
 // by the parked Source toolbar need not have a safe Folio equivalent.
 export function folioControl(group,control,refs,state){
+  const command=ribbonCommand(group,control,refs,state);
+  if(!state.xe&&state.grid&&command&&!gridControl(command.key))command.disabled=true;
+  return command;
+}
+
+function ribbonCommand(group,control,refs,state){
   const {sourceAction:action,style,documentAction,tool,symbolGroup,shortcut,zhTitle}=control.dataset;
   if(group==='image'&&state.xe)return {key:'host',disabled:!state.picture||state.view==='source'||state.sourceFocused||!refs.imagePanel?.enabledForPicture(control,state)};
   if(group==='modules'&&control.hasAttribute('aria-controls'))return {key:'module'};
+  if(!state.xe&&control===refs.continueTablesButton)
+    return {key:'menu',disabled:!state.lua||state.native,pressed:state.continuedTables};
   if(group==='files'){
     if(tool==='language'||action==='导入 YAML'||action==='导出 YAML')return {key:'host'};
     const key=fileCommands[documentAction||tool||control.id];
@@ -71,6 +81,34 @@ export function folioControl(group,control,refs,state){
     }
     if(control===refs.spacing||control===refs.paragraphSpacing||control===refs.sort||control===refs.shading)
       return {key:'host',disabled:paragraph};
+  }else if(group==='home'){
+    if(control.homeOwner){
+      const main=folioControl(group,control.homeOwner,refs,state);
+      return main&&{key:'menu',disabled:main.disabled};
+    }
+    const paragraph=state.math||!state.paragraphReady;
+    if(control===refs.formatPainter)return {key:'formatPainter',pressed:!!state.painter,
+      disabled:!state.lua||!state.painter&&!state.canPaint};
+    if(control===refs.border)return {key:'paragraphEdit',value:{key:'border'},pressed:!!state.border,disabled:paragraph};
+    if(control===refs.highlight)return {key:'highlight',disabled:state.math||!state.canHighlight};
+    if(control.classList?.contains('color-control'))return {key:'color',disabled:state.math||!state.canSetColor};
+    if(control.dataset.formatAttribute==='fontFamily')return {key:'fontFamily',value:control.value,
+      displayValue:state.fontFamily??'',disabled:state.math||!state.canSetFontFamily};
+    if(control.homeCommand){
+      const {name,args}=control.homeCommand,first=args[0];
+      if(name==='paste')return {key:'paste',value:first,disabled:!state.paperClipboard};
+      if(name==='strike')return {key:'strike',disabled:state.math};
+      if(name==='underlineStyle')return {key:name,value:first,disabled:state.math||!state.lua};
+      if(name==='numberStyle'||name==='bulletStyle'){
+        const value=name==='bulletStyle'?first:({decimal:'1.','lower-alpha':'a.','upper-alpha':'A.',
+          'lower-roman':'i.','upper-roman':'I.','cjk-heavenly-stem-bare':'天干',
+          'cjk-ideographic-comma':'中文','circled-decimal-bare':'圈'})[first];
+        return {key:'listFormat',value,disabled:state.math||!value||!['paragraph','list'].includes(state.kind)};
+      }
+      if(['lineSpacing','paragraphSpacing','paragraphShading','sort'].includes(name))
+        return {key:'paragraphEdit',disabled:paragraph||name==='sort'&&!state.hasSelection,
+          value:{key:name==='paragraphShading'?'shading':name,value:name==='paragraphSpacing'?args:first}};
+    }
   }
   if(group==='home'&&(control.dataset.formatAttribute==='fontSize'||control===refs.fontGrow||control===refs.fontShrink)){
     const displayValue=state.fontSize??'';
@@ -86,9 +124,10 @@ export function folioControl(group,control,refs,state){
     return {key:'style',value,disabled:state.math||state.table,pressed:state.style===value};
   }
   if(group==='layout'){
-    if(state.xe&&(control===refs.layoutBefore||control===refs.layoutAfter)){
+    if(control===refs.layoutBefore||control===refs.layoutAfter){
       const key=control===refs.layoutBefore?'spaceBefore':'spaceAfter';
-      return {key,disabled:!state.canParagraph,displayValue:state[key],value:control.value};
+      if(state.xe)return {key,disabled:!state.canParagraph,displayValue:state[key],value:control.value};
+      return {key:'paragraphEdit',value:{key,value:control.value},displayValue:state[key]??'0pt',disabled:state.math||!state.paragraphReady};
     }
     const field=control===refs.pagePaper?'paper':control===refs.pageOrientation?'orientation':
       control===refs.pageMarginPreset?'preset':control===refs.pageMarginTop?'top':
@@ -107,6 +146,10 @@ export function folioControl(group,control,refs,state){
   if(group==='insert'&&state.xe&&['TikZ','CircuiTikZ'].includes(action))
     return {key:'host',disabled:!state.canParagraph||state.hasSelection};
   if(group==='insert'&&state.xe&&action==='子图')return {key:'subfigures',disabled:!state.canParagraph||state.hasSelection};
+  if(group==='insert'&&action==='子图')
+    return {key:'subfigure',disabled:!state.lua||state.math||state.hasSelection||state.view==='source'};
+  if(group==='insert'&&(action==='TikZ'||action==='CircuiTikZ'))
+    return {key:'menu',disabled:!state.lua||state.math||state.hasSelection||!state.paragraphReady||state.view==='source'};
   if(group==='insert'&&['theorem','proof','definition','lemma'].includes(action))
     return {key:action,disabled:state.math||!state.canWrapTheorem};
   if(group==='insert'&&(action==='newpage'||action==='appendix')){
@@ -123,7 +166,7 @@ export function folioControl(group,control,refs,state){
     return {key:'prose',value:action.slice(1),disabled:state.math||state.hasSelection};
   if(group==='format'&&['1.','a.','A.','I.','甲','切换标记','desc','•'].includes(action))
     return {key:action==='desc'||action==='•'?'ribbonField':'listFormat',value:action,
-      disabled:state.math||state.table||!['paragraph','list'].includes(state.kind)};
+      disabled:state.math||state.table||!['paragraph','list'].includes(state.kind)&&!(action==='切换标记'&&state.kind==='heading')};
   if(group==='math'){
     if(action==='equation label')return {key:'ribbonField',value:'equationLabel',disabled:!state.math&&state.kind!=='math'};
     if(Object.hasOwn(fieldCommands,action))return {key:'mathField',value:fieldCommands[action],disabled:!state.math};
@@ -148,12 +191,19 @@ export function folioControl(group,control,refs,state){
       if(action==='线宽')return {key:'ruleWidth',disabled:!state.tableSettings};
       if(action==='merge')return {key:'mergeCells',disabled:!state.canMergeCells};
       if(action==='split')return {key:'splitCell',disabled:!state.canSplitCell};
+    }else{
+      const tool=tableControl(control,refs,state);
+      if(tool)return tool;
     }
     const key=({边框:'borders',booktabs:'booktabs',题注:'tableCaption',label:'tableLabel'})[action];
     if(key)return {key,disabled:state.math||!state.table||!!state.tableFamily||key==='tableLabel'&&state.tableHasCaption===false};
   }
   if(tableCommands[action]){
-    if(state.math&&matrixCommands[action])return {key:matrixCommands[action],disabled:!state.inArray};
+    if(state.math&&matrixCommands[action]){
+      const key=matrixCommands[action];
+      const allowed={addColumn:state.matrixCanAddColumn,removeRow:state.matrixCanRemoveRow,removeColumn:state.matrixCanRemoveColumn};
+      return {key,disabled:!state.inArray||allowed[key]===false};
+    }
     const key=tableCommands[action];
     if(state.tableFamily&&key!=='deleteTable'&&(state.tableFamily!=='tblr'||key.endsWith('Cell')))return null;
     return {key,disabled:state.math||!state.table||key==='removeRow'&&state.rows<=1||key==='removeColumn'&&state.cols<=1};

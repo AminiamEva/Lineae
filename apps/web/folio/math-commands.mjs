@@ -28,6 +28,7 @@ const symbols=new Set([...mathSymbols,...mathCommandCatalog.map(m=>m.name)]);
 const aliases={bold:'mathbf',italic:'mathit',op:'operatorname',rightparen:'leftparen',fraction:'frac',root:'sqrt'};
 const matrixCommands={addRow:'addRowAfter',addColumn:'addColumnAfter',removeRow:'removeRow',removeColumn:'removeColumn'};
 const slots='\\placeholder{}';
+export const matrixTypes=['matrix','pmatrix','bmatrix','Bmatrix','vmatrix','Vmatrix','smallmatrix'];
 
 function select(field,range){
   field.selection={ranges:[range],direction:'forward'};
@@ -36,6 +37,79 @@ function select(field,range){
 export function arrayAt(field){
   for(let a=field._mathfield.model.at(field.position);a;a=a.parent)if(a.type==='array')return a;
   return null;
+}
+
+export function arrayPosition(field,array){
+  let at=field._mathfield.model.at(field.position);
+  if(at===array)at=array.rows.at(-1)?.findLast(Boolean)?.[0];
+  while(at&&at.parent!==array)at=at.parent;
+  if(Array.isArray(at?.parentBranch))return at.parentBranch;
+}
+
+export function canEditArray(array,name){
+  if(!array)return false;
+  if(name==='removeRow')return array.rowCount>1;
+  if(name==='removeColumn')return array.colCount>array.minColumns;
+  // MathLive gives cases the ten-column default for matrices. amsmath
+  // implements it with a fixed pair of expression and condition columns.
+  if(name==='addColumn')return array.colCount<(array.environmentName==='cases'?2:array.maxColumns);
+  return name==='addRow';
+}
+
+function editArray(field,name){
+  const array=arrayAt(field);
+  if(!canEditArray(array,name))return false;
+  const math=field._mathfield,{model,undoManager:history}=math;
+  const {rowCount,colCount}=array;
+  const before=history.stack[history.index],selection=before?.selection;
+  // A caret on the closing delimiter belongs to the parent list in
+  // MathLive. Run the command from the last cell to avoid wrapping the
+  // entire formula in an unrelated split/displaylines environment.
+  if(model.at(field.position)===array){
+    const last=array.rows.at(-1)?.findLast(Boolean)?.at(-1);
+    if(!last||last.parent!==array)return false;
+    field.position=model.offsetOf(last);
+  }
+  const row=arrayPosition(field,array)?.[0];
+  field.executeCommand(matrixCommands[name]);
+  if(rowCount===array.rowCount&&colCount===array.colCount)return false;
+  // MathLive moves the cells but leaves explicit \\[length] gaps at
+  // their old indices. Each gap follows its row. Copy the array so that
+  // the pre-edit snapshot retains the original gap positions.
+  if(row!=null&&rowCount!==array.rowCount&&array.rowGaps?.some(g=>g?.dimension)){
+    const gaps=array.rowGaps.slice();
+    if(name==='addRow')gaps.splice(row+1,0,{dimension:0});
+    else gaps.splice(Math.min(row,rowCount-2),1);
+    array.rowGaps=gaps;
+    array.isDirty=true;
+  }
+  // MathLive 0.108 snapshots additions before the operation. Removals
+  // only overwrite the current undo step's caret. Complete the native
+  // step with the changed grid and keep the previous selection intact.
+  const after=history.stack[history.index];
+  if(before)before.selection=selection;
+  if(after===before)math.snapshot();
+  else Object.assign(after,model.getState());
+  return true;
+}
+
+// MathLive's setEnvironment snapshots before changing the delimiters. Use
+// its range insertion instead so redo owns the new array, including its
+// original cells and the smaller style of smallmatrix.
+export function changeMatrix(field,owner,name,read){
+  if(!matrixTypes.includes(name)||!matrixTypes.includes(owner?.environmentName)||name===owner.environmentName)return false;
+  const model=field._mathfield.model;
+  const a=model.offsetOf(owner.leftSibling),b=model.offsetOf(owner);
+  if(a<0||b<=a||model.at(b)!==owner)return false;
+  const before=read(a,b),open='\\begin{'+owner.environmentName+'}',close='\\end{'+owner.environmentName+'}';
+  if(!before?.startsWith(open)||!before.endsWith(close))return false;
+  const selected=structuredClone(field.selection);
+  field._mathfield.stopCoalescingUndo();
+  select(field,[a,b]);
+  insert(field,'\\begin{'+name+'}'+before.slice(open.length,-close.length)+'\\end{'+name+'}',{selectionMode:'after'});
+  if(field.position===b)field.selection=selected;
+  field._mathfield.stopCoalescingUndo();
+  return true;
 }
 
 // Same slot order as the main editor, including empty cells after reopening
@@ -82,7 +156,7 @@ function splitRow(entry,read){
     if(at===entry.rows)field.position=model.offsetOf(entry.rows.getCell(entry.rows.rowCount-1,0).at(-1));
     else if(at===entry.rows.leftSibling)field.position=model.offsetOf(entry.rows.getCell(0,0)[0]);
   }
-  if(arrayAt(field))return arrayCommand(field,'addRowAfter');
+  if(arrayAt(field))return entry.xe?arrayCommand(field,'addRowAfter'):editArray(field,'addRow');
   if(model.at(field.position).parent!==model.root||field.selection.ranges.some(([a,b])=>a!==b))return false;
   const at=field.position;
   const before=read(0,at),after=read(at,field.lastOffset);
@@ -177,7 +251,7 @@ export function runMath(entry,name,macros,read){
     if(name==='nextSlot'||name==='previousSlot'){navigateSlot(field,name==='previousSlot');return true;}
     if(name==='undo'||name==='redo')return field.executeCommand(name);
     if(name==='newline')return splitRow(entry,read);
-    if(Object.hasOwn(matrixCommands,name))return arrayCommand(field,matrixCommands[name]);
+    if(Object.hasOwn(matrixCommands,name))return entry.xe?arrayCommand(field,matrixCommands[name]):editArray(field,name);
     if(name==='subscript'||name==='superscript')
       return field.executeCommand(name==='subscript'?'moveToSubscript':'moveToSuperscript');
     if(a===b&&Object.hasOwn(mathFontStyles,name)){
@@ -220,7 +294,8 @@ export function runMath(entry,name,macros,read){
   return true;
 }
 
-const pairs={'!=':'ne','>=':'ge','<=':'le','<-':'leftarrow','->':'to','=>':'Rightarrow'};
+const pairs={'!=':'ne','>=':'ge','<=':'le','<-':'leftarrow','->':'to','=>':'Rightarrow',
+  '\\leftarrow>':'leftrightarrow','\\Leftarrow>':'Leftrightarrow','\\le>':'Leftrightarrow'};
 const turns={to:'uparrow',leftarrow:'downarrow',downarrow:'rightarrow',rightarrow:'uparrow',uparrow:'leftarrow',
   leftrightarrow:'updownarrow',updownarrow:'leftrightarrow',Leftrightarrow:'Updownarrow',Updownarrow:'Leftrightarrow',
   Rightarrow:'Uparrow',Uparrow:'Leftarrow',Leftarrow:'Downarrow',Downarrow:'Rightarrow'};
@@ -280,55 +355,74 @@ function literalRepeat(entry,previous,key){
   return insert(field,key==='/'?'/':key==='_'?'\\_':'\\mbox{ˆ}',{selectionMode:'after'});
 }
 
-export function mathKey(entry,event,{run,open,exit,promote,binding}){
+export function mathKey(entry,event,{run,open,exit,promote,binding},command=binding){
   const {field}=entry;
-  const slot=binding==='nextSlot'||binding==='previousSlot';
-  const key=slot?'Tab':binding==='enterLine'?'Enter':
-    binding==='eraseObject'&&event.key!=='Delete'?'Backspace':event.key;
-  const plain=!event.ctrlKey&&!event.metaKey&&!event.altKey;
+  const standalone=entry.xe?command===undefined:!entry.bound;
+  const key=command==='eraseObject'&&event.key!=='Delete'?'Backspace':event.key;
+  const plain=command==='eraseObject'||!event.ctrlKey&&!event.metaKey&&!event.altKey;
   const [from,to]=field.selection.ranges[0],collapsed=from===to;
   const model=field._mathfield.model;
-  const turn=entry.arrow;
-  const modifier=['Shift','Alt','Control','Meta'].includes(key);
-  const pending=entry.pendingKey;
-  if(!modifier){
+  const turn=entry.arrow,pending=entry.pendingKey;
+  if(!['Shift','Alt','Control','Meta'].includes(key)){
     entry.pendingKey=null;
     if(key!=='$')entry.dollar=false;
   }
-  if(!modifier||!entry.xe&&key!=='Shift')entry.arrow=null;
   if(key!=='ArrowRight')entry.exitedStyle=null;
+  const replacement=entry.replacement;
+  if(!['Shift','Alt','Control','Meta'].includes(key))entry.arrow=entry.replacement=null;
+  const repeat=collapsed&&replacement&&replacement.atom===model.at(to);
+  if((entry.xe||standalone||command==='eraseObject')&&plain&&key==='Backspace'&&repeat){
+    select(field,[replacement.from,to]);
+    return insert(field,replacement.literal,{selectionMode:'after'});
+  }
   if(entry.literalFence&&!['Shift','Alt','Control','Meta'].includes(key)){
     entry.literalFence=false;
     const literal={'(':'(',')':')','[':'[',']':']','{':'\\{','}':'\\}','|':'\\vert'}[key];
     if(plain&&literal)return insert(field,literal);
     if(key==='Escape')return true;
   }
-  if(entry.prefix&&!['Shift','Alt','Control','Meta'].includes(key)){
+  if(standalone&&entry.prefix&&!['Shift','Alt','Control','Meta'].includes(key)){
     entry.prefix=false;
     if(event.code==='KeyC'&&event.shiftKey){run('cases');return true;}
     if(event.code==='KeyP'&&event.shiftKey){entry.literalFence=true;return true;}
     const action={KeyR:'addRow',KeyC:'addColumn',KeyT:'toggleDisplayStyle'}[event.code];
     if(action){run(action);return true;}
   }
-  if(binding===undefined&&(event.ctrlKey||event.metaKey)&&!event.altKey){
+  if(standalone&&(event.ctrlKey||event.metaKey)&&!event.altKey){
     if(event.code==='KeyE'){entry.prefix=true;return true;}
-    if(event.code==='KeyJ')binding=event.shiftKey?'leaveFormula':'leaveEnvironment';
+    if(event.code==='KeyJ')command=event.shiftKey?'leaveFormula':'leaveEnvironment';
   }
-  if(binding==='leaveFormula'){exit('after');return true;}
-  if(binding==='leaveEnvironment'){
+  if(command==='leaveEnvironment'){
     entry.leavingStructure=true;
     try{if(leaveEnvironment(field))clearEmptyScripts(field,false,entry.authoredSlots);}
     finally{entry.leavingStructure=false;}
     return true;
   }
-  if(binding==='literalFence'){entry.literalFence=true;return true;}
-  if(binding==='palette'){open();return true;}
-  if(binding==='leaveFile')return false;
-  const builtin=slot||binding==='enterLine'||binding==='eraseObject';
-  const action=binding===undefined?shortcut(event):binding;
-  if(action&&!builtin){run(action);return true;}
-  if(!plain&&!builtin)return false;
-  if(key==='\\'){open();return true;}
+  if(command==='leaveFormula'){exit('after');return true;}
+  if(command==='literalFence'){entry.literalFence=true;return true;}
+  if(command==='leaveFile')return false;
+  if(command==='palette'||(entry.xe||standalone)&&plain&&key==='\\'){open();return true;}
+  if(command==='enterLine'){
+    // Ordinary Enter commits a Folio draft. A bound line command in
+    // a display or an array uses the same split as Shift+Enter.
+    if(arrayAt(field)||entry.node.display&&(!plain||key!=='Enter'||event.shiftKey))run('newline');
+    else exit('after');
+    return true;
+  }
+  if(command==='nextSlot'||command==='previousSlot'||(entry.xe||standalone)&&plain&&key==='Tab'){
+    const backward=command?command==='previousSlot':event.shiftKey;
+    if(!backward&&turn?.atom===model.at(to)&&collapsed&&turns[turn.name]){
+      select(field,[to-1,to]);
+      const name=turns[turn.name];insert(field,'\\'+name);
+      entry.arrow={name,atom:model.at(field.position)};
+      if(repeat)entry.replacement={...replacement,atom:entry.arrow.atom};
+    }else run(backward?'previousSlot':'nextSlot');
+    return true;
+  }
+  if(command&&command!=='eraseObject'){run(command);return true;}
+  const action=standalone||!entry.xe&&(event.code==='KeyB'||event.code==='KeyU')?shortcut(event):null;
+  if(action){run(action);return true;}
+  if(!plain)return false;
   if((key==='#'||key==='$')&&promote&&!field.value.trim()){
     promote(key);return true;
   }
@@ -339,16 +433,7 @@ export function mathKey(entry,event,{run,open,exit,promote,binding}){
     }
     return true;
   }
-  if(key==='Tab'){
-    const previous=slot?binding==='previousSlot':event.shiftKey;
-    if(!previous&&turn?.atom===model.at(to)&&collapsed&&turns[turn.name]){
-      select(field,[to-1,to]);
-      const name=turns[turn.name];insert(field,'\\'+name);
-      entry.arrow={...turn,name,atom:model.at(field.position)};
-    }else run(previous?'previousSlot':'nextSlot');
-    return true;
-  }
-  if(key==='Enter'&&(event.shiftKey||arrayAt(field))){run('newline');return true;}
+  if(key==='Enter'&&(event.shiftKey||(entry.xe||standalone)&&arrayAt(field))){run('newline');return true;}
   // A font run can be flat in MathLive. The first Right leaves its
   // formatting, the next Right advances past the glyph or formula.
   if(entry.xe&&key==='ArrowRight'&&!event.shiftKey&&collapsed&&from>0&&entry.exitedStyle!==from){
@@ -362,11 +447,7 @@ export function mathKey(entry,event,{run,open,exit,promote,binding}){
   if(!event.shiftKey&&collapsed&&(key==='ArrowLeft'&&from===0||key==='ArrowRight'&&to===field.lastOffset)){
     exit(key==='ArrowLeft'?'before':'after');return true;
   }
-  if(key==='Backspace'||key==='Delete'){
-    if(key==='Backspace'&&collapsed&&turn?.literal&&model.at(from)===turn.atom){
-      select(field,[turn.start,from]);
-      return insert(field,turn.literal,{selectionMode:'after'});
-    }
+  if(command==='eraseObject'||(entry.xe||standalone)&&(key==='Backspace'||key==='Delete')){
     // A new operator and its unfilled slot form one editing object.
     const caret=model.at(from);
     const op=key==='Backspace'&&caret.type==='placeholder'?caret.leftSibling:
@@ -394,14 +475,16 @@ export function mathKey(entry,event,{run,open,exit,promote,binding}){
     return true;
   }
   if(field.mode!=='math'||!collapsed||key.length!==1)return false;
-  const atom=model.at(from),pair=atom.command+key;
+  const atom=model.at(from);
+  const dots=key==='.'&&atom.command==='.'&&atom.leftSibling?.command==='.';
   const extended=entry.xe&&key==='>'&&({'\\leftarrow':'leftrightarrow','\\Leftarrow':'Leftrightarrow','\\le':'Leftrightarrow'})[atom.command];
-  const name=extended||pairs[pair];
+  const name=extended||(dots?'cdots':pairs[atom.command+key]);
   if(name&&from>0){
-    const start=from-1;
+    const start=from-(dots?2:1);
+    const literal=extended?(repeat?replacement.literal:atom.command):(repeat?replacement.literal:field.getValue(start,from))+key;
     select(field,[start,from]);insert(field,'\\'+name);
-    entry.arrow={name,atom:model.at(field.position)};
-    if(entry.xe)Object.assign(entry.arrow,{start,literal:extended?(turn?.atom===atom&&turn.literal||atom.command):pair});
+    entry.replacement={from:start,literal,atom:model.at(field.position)};
+    if(Object.hasOwn(turns,name))entry.arrow={name,atom:entry.replacement.atom};
     return true;
   }
   return false;

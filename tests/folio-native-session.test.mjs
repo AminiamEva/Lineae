@@ -455,3 +455,24 @@ test('an injected host streams a warm paragraph before convergence and only then
   await api.close();
   assert.equal(closed,1);
 });
+
+test('the streaming host returns only the requested staged TeX paths and keeps the entry as the edit buffer',
+  {skip:!process.env.LINEAE_RTEX_PATH,timeout:90000},async()=>{
+  const {startRtex}=await import('../scripts/folio-rtex-host.mjs');
+  const source='\\documentclass{article}\n\\begin{document}\nHead.\n\n\\input{a/body}\n\n\\newpage\\input{b/body}\n\\end{document}';
+  const a='a/body.tex',b='b/body.tex',mainFile='main.tex';
+  const files=new Map([[a,'Same text.'],[b,'Same text.']]);
+  const host=await startRtex({source,files,mainFile});
+  try{
+    const invoke=nativeHostInvoke(host);
+    const one=await invoke('native_tex_open',{source,mainFile,spanPaths:[b]});
+    assert.deepEqual(Object.keys(one.sourceSpans),[b]);
+    assert.ok(one.sourceSpans[b].length);
+    const two=await invoke('native_tex_update',{source:source.replace('Head','Revised'),spanPaths:[a,b]});
+    assert.ok(two.sourceRevision>one.sourceRevision);
+    assert.deepEqual(Object.keys(two.sourceSpans),[a,b]);
+    assert.ok(two.sourceSpans[a].length&&two.sourceSpans[b].length);
+    await assert.rejects(invoke('native_tex_update',{source,spanPaths:['../bad.tex']}),/relative project path/);
+    await assert.rejects(invoke('native_tex_update',{source,spanPaths:['absent.tex']}),/not staged/);
+  }finally{await host.close();}
+});

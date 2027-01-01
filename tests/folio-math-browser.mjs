@@ -1,6 +1,7 @@
 // Exercise the Folio MathLive boundary directly, without relying on a previously
 // built bundle. The full paper + source workflow lives in folio-browser.mjs.
 import assert from 'node:assert/strict';
+import {build} from 'esbuild';
 import {chromium} from 'playwright';
 import {createXeReferenceServer} from './xe-reference-page.cjs';
 
@@ -12,7 +13,12 @@ try{
   page.setDefaultTimeout(4000);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  await page.route('**/color-names.json',async route=>route.fulfill({response:await route.fetch(),contentType:'application/json'}));
+  // The source model imports CodeMirror by package name, just as the
+  // shipping entry does. Resolve it here without changing the served app.
+  const {outputFiles:[formula]}=await build({
+    entryPoints:['apps/web/folio/formula.mjs'],bundle:true,format:'esm',write:false,
+  });
+  await page.route('**/folio/formula.mjs',route=>route.fulfill({body:formula.text,contentType:'text/javascript'}));
   await page.route('**/folio/probe.html',route=>route.fulfill({contentType:'text/html',body:
     '<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="../pages.css"><link rel="stylesheet" href="./formula.css">'+
     '<script src="../vendor/mathlive/mathlive.min.js"></script><body><div id="host"></div><button id="next">Done</button></body></html>'}));
@@ -21,12 +27,26 @@ try{
     const {createFormulas}=await import('./formula.mjs');
     const host=document.querySelector('#host'),next=document.querySelector('#next');
     const macros={norm:{args:1,def:'\\left\\lVert #1 \\right\\rVert',captureSelection:false}};
-    const api=window.api=createFormulas(host,{
+    const options={
+      getSmartFences:()=>window.smartFences,
       focus(){},resize(){},selection(n,a,b){output.range=[a-n.bodyFrom,b-n.bodyFrom];},leave(n,way){output.leave=way;next.focus();},
       preview(n,s){output.preview=s;},commit(n,s){output.commits.push(s);},
+      matrixChange(inside){output.inMatrix=inside;},
+      clipboardError(){output.clipboardError=true;},
       promote(){output.promoted=true;next.focus();},
       invalid(){output.invalid=true;},
-    });
+    };
+    let api=window.api=createFormulas(host,options);
+    window.configure=async config=>{
+      const {compileKeybindings}=await import('../src/editor/keybindings.mjs');
+      const bindings=compileKeybindings(config);
+      if(!window.bindings){
+        api.destroy();
+        api=window.api=createFormulas(host,{...options,getBindings:()=>window.bindings,
+          hostShortcut(command){output.host=command;return true;}});
+      }
+      window.bindings=bindings;
+    };
     window.reset=(s=' ',display=false)=>{
       api.finish();api.begin('');api.end();
       window.output={commits:[]};
@@ -41,6 +61,12 @@ try{
   const reset=(s,display=false)=>page.evaluate(args=>reset(...args),[s,display]);
   const press=k=>page.keyboard.press(k);
   const type=text=>page.keyboard.type(text);
+  const pasteText=text=>page.evaluate(text=>{
+    const data=new DataTransfer();
+    data.setData('text/plain',text);
+    field.shadowRoot.querySelector('[part~="keyboard-sink"]').dispatchEvent(
+      new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true,composed:true}));
+  },text);
   const value=()=>page.evaluate(()=>field.value);
   const output=()=>page.evaluate(()=>output);
   const cmd=async name=>{await press('\\');await type(name);await press('Enter');};
@@ -57,6 +83,72 @@ try{
     assert.deepEqual(out.commits,[expected]);
     assert.equal(out.preview,expected);
   };
+  // Read the setting on the keystroke, not when a draft measurement
+  // first created this field. Incoming LaTeX must always use literal mode.
+  await page.evaluate(()=>window.smartFences=true);
+  await type('[a]');
+  await commit('\\left\\lbrack a\\right\\rbrack');
+  await reset();
+  await press('Shift+BracketLeft');await type('(x)');await press('Shift+BracketRight');
+  await commit('\\left\\lbrace\\left(x\\right)\\right\\rbrace');
+  await reset();
+  await press('Shift+Backslash');await type('x');await press('Shift+Backslash');
+  await commit('\\left|x\\right|');
+  await reset();
+  await type('(a');await press('Control+Shift+j');
+  assert.deepEqual((await output()).commits,['\\left(a\\right.']);
+  await reset();
+  await type('(a');await press('Control+z');await press('Control+y');await press('Enter');
+  assert.deepEqual((await output()).commits,['\\left(a\\right.']);
+  await reset();
+  await page.evaluate(()=>api.literalFence());await type('(');await commit('(');
+  await reset('\\log(p(m))');
+  await press('End');await type('+q');
+  await commit('\\log(p(m))+q');
+  for(const paste of [false,true]){
+    await reset();await type('(a)+');
+    if(paste)await pasteText('$\\log(p(m))$');
+    else await page.evaluate(()=>api.insert('\\log(p(m))'));
+    await commit('\\left(a\\right)+\\log(p(m))');
+  }
+  const pasted='a  + b% keep\r\n+ c';
+  for(const source of ['','x% before\r\n+']){
+    await reset(source);await press('End');await pasteText('$'+pasted+'$');
+    assert.equal((await output()).preview,source+pasted);
+    await press('Control+z');assert.equal((await output()).preview,null);
+    await press('Control+y');await type('+q');await commit(source+pasted+'+q');
+  }
+  for(const op of ['sum','int','prod']){
+    await reset('x');await cmd(op);await pasteText('\\frac{a}{b}');
+    assert.equal(await value(),'x\\'+op+'\\frac{a}{b}');
+    await press('Control+z');assert.equal(await value(),'x\\'+op+'\\placeholder{}');
+    await press('Control+y');await commit('x\\'+op+'\\frac{a}{b}');
+  }
+  await reset('\\log(p(m))');
+  await press('End');await type('(');await press('Escape');
+  assert.deepEqual((await output()).commits,[]);
+  assert.equal(await value(),'\\log(p(m))');
+  // The same field is reused when no source transaction was needed.
+  await page.evaluate(()=>api.edit(node));
+  assert.deepEqual(await page.evaluate(()=>[api.canUndo,api.canRedo]),[false,false]);
+  await press('Control+z');assert.equal(await value(),'\\log(p(m))');
+  await type('z');await press('Control+z');assert.equal(await value(),'\\log(p(m))');
+  await press('Enter');await page.evaluate(()=>api.edit(node));await press('Control+y');
+  assert.equal(await value(),'\\log(p(m))');
+  assert.deepEqual((await output()).commits,[]);
+  await reset('');
+  await type('(');await page.waitForFunction(()=>field.shadowRoot.querySelector('.ML__base')?.textContent==='()');
+  await press('Home');await press('Escape');
+  await page.waitForFunction(()=>field.shadowRoot.querySelector('.ML__base')?.textContent==='');
+  assert.equal(await value(),'');
+  assert.equal(await page.evaluate(()=>field.position),0);
+  await reset();
+  await type('(a)');
+  await page.evaluate(()=>window.smartFences=false);
+  await type('+[b]');await commit('\\left(a\\right)+[b]');
+  await reset();
+  await type('(a)');await commit('(a)');
+  await page.evaluate(()=>delete window.smartFences);await reset();
   const menu=page.locator('.folio-math-menu');
   await press('\\');
   assert.ok(await menu.isVisible());
@@ -91,13 +183,108 @@ try{
   await press('Control+Shift+j');
   assert.equal((await output()).commits[0].includes('\\placeholder'),false);
 
+  for(const [command,expected] of [['addRow',[3,2]],['addColumn',[2,3]],['removeRow',[1,2]],['removeColumn',[2,1]]]){
+    for(const position of [2,9]){ // First cell and immediately after the matrix.
+      await reset('\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}',true);
+      await select(position);
+      const before=await value();
+      await page.evaluate(command=>api.run(command),command);
+      assert.deepEqual(await dimensions(),expected,command+' at '+position);
+      const after=await value(),caret=await range();
+      assert.ok(after.startsWith('\\begin{pmatrix}'));
+      await press('Control+z');
+      assert.equal(await value(),before);assert.deepEqual(await range(),[position,position]);
+      await press('Control+y');
+      assert.equal(await value(),after);assert.deepEqual(await range(),caret);
+    }
+  }
+
+  const annotatedGrid='X+\\begin{pmatrix}a&b% keep\r\n\\\\ c&d\\end{pmatrix}+Y';
+  await reset(annotatedGrid,true);await select(4);await press('Enter');
+  const emptyRow=await value(),leftSlot=await range();
+  await type('x');await press('Tab');
+  const firstFilled=await value(),rightSlot=await range();
+  await type('y');
+  const filled=await value(),filledSource=(await output()).preview;
+  await press('Backspace');await press('Backspace');
+  for(const [expected,selection] of [[filled],[firstFilled,rightSlot],[emptyRow,leftSlot]]){
+    await press('Control+z');assert.equal(await value(),expected);
+    if(selection)assert.deepEqual(await range(),selection);
+  }
+  await press('Control+z');assert.equal((await output()).preview,null);
+  for(const expected of [emptyRow,firstFilled,filled]){
+    await press('Control+y');assert.equal(await value(),expected);
+  }
+  assert.match(filledSource,/a&b% keep\r\n/);
+  await commit(filledSource,'Control+Shift+j');
+  const spaced='a&b% one\r\n\\\\[1pt]c&d\\\\[2pt]e&f% three\r\n';
+  for(const [key,position,result] of [
+    ['Enter',12,spaced+'\\\\&'],
+    ['Enter',2,spaced.replace('c&d','&\\\\c&d')],
+    ['removeRow',2,'% one\r\nc&d\\\\[2pt]e&f% three\r\n'],
+    ['removeRow',6,spaced.replace('c&d\\\\[2pt]','')],
+    ['removeColumn',2,'b% one\r\n\\\\[1pt]d\\\\[2pt]f% three\r\n'],
+  ]){
+    const matrix=body=>'\\begin{pmatrix}'+body+'\\end{pmatrix}';
+    await reset(matrix(spaced),true);await select(position);
+    if(key==='Enter')await press(key);else await page.evaluate(name=>api.run(name),key);
+    assert.equal((await output()).preview,matrix(result),key+' at '+position);
+    await press('Control+z');assert.equal((await output()).preview,null);
+    await press('Control+y');await commit(matrix(result),'Control+Shift+j');
+  }
+  for(const [command,replacement] of [
+    ['addColumn','a&&b% keep\r\n\\\\ c&&d'],
+    ['removeColumn','b% keep\r\n\\\\d'],
+    ['removeRow','% keep\r\n c&d'],
+  ]){
+    await reset(annotatedGrid,true);
+    await select(4); // a
+    await page.evaluate(command=>api.run(command),command);
+    const expected='X+\\begin{pmatrix}'+replacement+'\\end{pmatrix}+Y';
+    assert.equal((await output()).preview,expected,command);
+    await press('Control+z');assert.equal((await output()).preview,null);
+    await press('Control+y');await commit(expected,'Control+Shift+j');
+  }
+
   await reset();await press('Control+e');await press('Shift+KeyC');
   await type('x');await press('Tab');await type('y');
   assert.match(await value(),/^\\begin\{cases\}x & y/);
+  const available=()=>page.evaluate(()=>[api.canAddColumn,api.canRemoveColumn,api.canRemoveRow]);
+  assert.deepEqual(await available(),[false,true,true]);
+  const cases=await value();
+  await press('Control+e');await press('c');
+  assert.equal(await value(),cases,'amsmath cases must not gain a third alignment column');
+  await reset('\\begin{pmatrix}a\\end{pmatrix}',true);
+  assert.deepEqual(await available(),[true,false,false]);
+  assert.deepEqual(await page.evaluate(()=>[api.run('removeColumn'),api.run('removeRow'),field.canUndo()]),[false,false,false]);
+  await reset(annotatedGrid,true);await select(4);await type('q');
+  const draft=(await output()).preview;
+  assert.equal((await output()).inMatrix,true);
+  await select(0);assert.equal((await output()).inMatrix,false);
+  assert.deepEqual(await available(),[false,false,false]);
+  await select(4);assert.equal((await output()).inMatrix,true);
+  assert.deepEqual(await available(),[true,true,true]);
+  assert.equal((await output()).preview,draft,'leaving and entering the matrix only changes the command target');
   await reset();await cmd('to');await press('Tab');
   assert.equal(await value(),'\\uparrow');
   await reset();await cmd('leftrightarrow');await press('Tab');
   assert.equal(await value(),'\\updownarrow');
+  for(const [text,command] of [['!=','ne'],['>=','ge'],['<=','le'],['<->','leftrightarrow'],['<=>','Leftrightarrow'],['...','cdots']]){
+    await reset();await type(text);
+    assert.equal(await value(),'\\'+command);
+    await press('Backspace');assert.equal(await value(),text);
+    await press('Control+z');assert.equal(await value(),'\\'+command);
+    await press('Control+y');assert.equal(await value(),text);
+  }
+  await reset();await type('a->');await press('Tab');await press('Backspace');
+  await commit('a->');
+  const matrix='A+\\begin{pmatrix}a&b\\\\ c  &d\\end{pmatrix}+z';
+  await reset(matrix);await select(10);
+  await page.evaluate(()=>api.matrixMenu((name,en,zh,run)=>{if(name==='matrix-bmatrix')run();}));
+  assert.equal((await output()).preview,matrix.replaceAll('pmatrix','bmatrix'));
+  await press('Control+z');assert.equal((await output()).preview,null);
+  await press('Control+y');assert.deepEqual(await range(),[10,10]);
+  await commit(matrix.replaceAll('pmatrix','bmatrix'),'Control+Shift+j');
   await reset();await cmd('sum');await type('_i^n');await press('Tab');await type('x');
   assert.match(await value(),/^\\sum(?:_\{i\}\^\{n\}|\^\{n\}_\{i\})x$/);
   await commit('\\sum_{i}^{n}x');
@@ -211,6 +398,40 @@ try{
   await press('ArrowLeft');await press('Backspace');await commit('aq'+annotated.slice(1));
   await reset('x+y');await press('Control+a');await press('Control+b');await press('Enter');
   assert.deepEqual((await output()).commits,['\\mathbf{x+y}']);
+  const bar=page.locator('.math-float-toolbar');
+  const font=cmd=>bar.locator('.mft-font[title="\\\\'+cmd+'"]');
+  await reset('\\mathbf{X}');await press('Control+a');
+  await font('mathbb').click();
+  assert.equal(await value(),'\\mathbb{X}');
+  await press('Control+z');assert.equal(await value(),'\\mathbf{X}');
+  await press('Control+y');await commit('\\mathbb{X}');
+  for(const name of ['pmb','boldsymbol']){
+    await reset('\\alpha');await press('Control+a');await font(name).click();
+    assert.deepEqual(await page.evaluate(()=>field.errors),[]);
+    await commit('\\'+name+'{\\alpha}');
+  }
+  await reset('x+y');await select(0,1);
+  await bar.locator('.mft-size').click();await press('ArrowDown');await press('Enter');
+  await commit('{\\scriptstyle x}+y');
+  await reset('x+y');await select(0,1);
+  await bar.locator('.mft-size').selectOption('displaystyle');
+  await commit('{\\displaystyle x}+y');
+  const cells='\\begin{pmatrix}a & b% keep\r\n\\\\ c & d\\end{pmatrix}';
+  const styled='\\begin{pmatrix}a & \\textcolor{red}{b}% keep\r\n\\\\ \\textcolor{red}{c} & \\textcolor{red}{d}\\end{pmatrix}';
+  await reset(cells);await select(2,8);
+  await bar.locator('[data-color=red]').click();assert.equal((await output()).preview,styled);
+  await press('Control+z');assert.equal((await output()).preview,null);
+  await press('Control+y');await commit(styled,'Control+Shift+j');
+  await reset(annotated);await press('Control+a');await bar.locator('[data-color=red]').click();
+  await commit('\\textcolor{red}{'+annotated+'}');
+  await reset('x+y');await select(0,1);await bar.waitFor({state:'visible'});
+  await bar.locator('input[type=color]').evaluate(el=>{
+    el.value='#aabbcc';el.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  const colored='\\textcolor[HTML]{AABBCC}{x}+y';
+  await commit(colored);
+  await reset(colored);assert.equal(await value(),'\\textcolor{#AABBCC}{x}+y');
+  await type('+z');await commit(colored+'+z');
   await reset('a\\,b');await select(1);await cmd('int');await type('q');
   for(let i=0;i<2;i++){
     await press('Control+z');assert.equal((await output()).preview,'a\\int\\,b');
@@ -235,6 +456,62 @@ try{
     api.openPalette({rect:{left:100,top:200,bottom:220},extra:['section'],choose:name=>output.command=name});
   });
   await type('section');await press('Tab');assert.equal((await output()).command,'section');
+  const bindings={
+    math:{frac:'ctrl+g',sqrt:'ctrl+k p',nextSlot:'ctrl+arrowright',previousSlot:'ctrl+arrowleft',
+      enterLine:'ctrl+enter',leaveFormula:'ctrl+u',leaveEnvironment:'ctrl+j',palette:'ctrl+q',
+      undo:'ctrl+z',redo:'ctrl+y',eraseObject:['ctrl+backspace','ctrl+delete'],sum:'ctrl+shift+s'},
+    global:{save:'ctrl+s',saveAs:'ctrl+shift+s'},
+    editor:{insertCases:'ctrl+k c'},system:{paste:'ctrl+shift+v'}
+  };
+  await page.evaluate(config=>configure(config),bindings);
+  await reset();
+  await press('Control+g');assert.equal(await value(),'\\frac{\\placeholder{}}{\\placeholder{}}');
+  const first=await range();
+  await press('Control+ArrowRight');assert.notDeepEqual(await range(),first);
+  await press('Control+ArrowLeft');assert.deepEqual(await range(),first);
+  await type('a');await press('Control+ArrowRight');await type('b');await commit('\\frac{a}{b}','Control+u');
+  await reset('x');await press('Control+f');assert.equal(await value(),'x');
+  await press('Control+k');await press('Control+p');assert.match(await value(),/^x\\sqrt/);
+  await press('Escape');
+  await reset();await press('Control+k');await press('c');assert.match(await value(),/^\\begin\{cases\}/);
+  await reset('x');await press('Control+k');await press('p');assert.match(await value(),/^x\\sqrt/);
+  await press('Escape');
+  await reset('x');await press('Control+k');
+  await reset('y');await press('p');assert.equal(await value(),'yp');
+  await press('Control+s');assert.equal((await output()).host,'save');
+  await press('Control+Shift+s');assert.match(await value(),/\\sum/);assert.equal((await output()).host,'save');
+  await reset();await press('Control+q');assert.ok(await menu.isVisible());await press('Escape');
+  await reset('ab',true);await select(1);await press('Control+Enter');
+  assert.deepEqual(await dimensions(),[2,1]);
+  await press('Control+Backspace');assert.equal(await value(),'ab');assert.deepEqual(await range(),[1,1]);
+  for(const [key,pos] of [['Control+Backspace',3],['Control+Delete',0]]){
+    await reset('\\sqrt{x}');await select(pos);await press(key);
+    assert.deepEqual(await range(),[0,3]);await press(key);assert.equal(await value(),'');
+    await press('Control+z');assert.equal(await value(),'\\sqrt{x}');
+    await press('Control+y');assert.equal(await value(),'');
+  }
+  // A delayed read may not follow the caret or revive a cancelled edit.
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+    readText(){return new Promise((resolve,reject)=>{window.returnPaste=resolve;window.rejectPaste=reject;});}
+  }}));
+  await reset('xy');await press('Control+Shift+v');await select(0);
+  await page.evaluate(()=>returnPaste('lost'));assert.equal(await value(),'xy');
+  await press('Control+Shift+v');await press('Escape');await page.evaluate(()=>api.edit(node,false));
+  await page.evaluate(()=>returnPaste('lost'));assert.equal(await value(),'xy');
+  await press('Control+Shift+v');
+  await page.evaluate(()=>{field.dispatchEvent(new CompositionEvent('compositionstart'));returnPaste('lost');});
+  await page.evaluate(()=>field.dispatchEvent(new CompositionEvent('compositionend')));
+  assert.equal(await value(),'xy');
+  await press('Control+Shift+v');await page.evaluate(()=>rejectPaste(Error('denied')));
+  assert.equal((await output()).clipboardError,true);
+  await press('Control+Shift+v');await page.evaluate(()=>returnPaste('$a  + b$'));
+  assert.equal((await output()).preview,'a  + bxy');
+  await press('Control+z');assert.equal(await value(),'xy');
+  await press('Control+y');await commit('a  + bxy','Control+u');
+  await page.evaluate(()=>delete navigator.clipboard);
+  await reset();await page.evaluate(()=>configure({math:{frac:null}}));
+  await press('Control+g');assert.equal(await value(),'');
+  await press('Control+f');assert.equal(await value(),'');
   await page.evaluate(()=>api.destroy());
   // Reference boxes from math-tex-rendering.cjs, 10 pt article. Both
   // profiles share the display box, but use different inline radicals.

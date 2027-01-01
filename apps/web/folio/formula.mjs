@@ -1,21 +1,38 @@
 import {mathToolbar,liveColors,texColors,packageEdit,styledMath,completeSelection,matrixName,matrixNames,mathEnvironments} from './math-tools.mjs';
 import {mathFontStyles} from '../src/editor/math-formatting.js';
-import {xcolorMaps} from '../latex/color-map.mjs';
-import {compileKeybindings,installKeybindings} from '../src/editor/keybindings.mjs';
-import {tokenPatch,balanced,mappedRange} from './math-source.mjs';
+import {tokenPatch,balanced,mappedRange,pastedBody} from './math-source.mjs';
 import {retainFields} from './rebase.mjs';
 import {clearEmptyScripts,splitRows} from '../src/editor/math-navigation.mjs';
 import {createPalette} from './math-palette.mjs';
-import {mathKey,runMath,arrayAt,pickDelimiters,markMath,finishScript,templates} from './math-commands.mjs';
+import {pickDelimiters,mathKey,runMath,arrayAt,arrayPosition,canEditArray,markMath,finishScript,templates,changeMatrix,matrixTypes} from './math-commands.mjs';
 import {mathSymbols} from '../latex/math-symbols.mjs';
 import {group,trivia,delimiters} from '../latex/tblr.mjs';
 import {createFormulaField,installMathFieldStyle,setFormulaProfile} from '../src/editor/math-field-style.js';
 import {containedMathEdit,mathSourceComments} from '../src/editor/math-align.mjs';
-import {withoutPlaceholders} from '../latex/math-delimiters.mjs';
+import {withoutPlaceholders,mathSpan} from '../latex/math-delimiters.mjs';
+import {xcolorMaps} from '../latex/color-map.mjs';
+import {formulaEdit,formulaPreamble} from './math-edit.mjs';
+import {mathStyleBar} from './math-style.mjs';
+import {compileKeybindings,installKeybindings,shortcutContexts} from '../src/editor/keybindings.mjs';
+
+// MathLive expects a CSS color as one argument. The manuscript needs
+// xcolor's explicit model, even for drafts mirrored in Source.
+const fieldColors=tex=>tex.replace(/\\textcolor\s*\[HTML\]\s*\{([0-9a-f]{6})\}/gi,'\\textcolor{#$1}');
+
+// The live field normally rewrites boldsymbol to bm and has no pmb.
+// Give both a reversible, single-argument draft. TeX still draws the
+// original command and decides how the glyph should be emboldened.
+function symbolMacros(field,macros,latex){
+  if(!/\\(?:boldsymbol|pmb)\b/.test(latex))return;
+  const font={args:1,def:'\\bm{#1}',captureSelection:false};
+  const defs={boldsymbol:font,pmb:font,...macros};
+  field._setOptions({macros:{...field._getOption('macros'),...defs}});
+  declared.set(field,defs);
+}
 
 // The displayed MathLive model is a draft. Only the body of its own delimited
 // source range can be changed. Never serialize the surrounding paragraph.
-function makeField(latex,display,macros,colors){
+function makeField(latex,display,macros,colors,xe){
   const field=createFormulaField();
   field.className='folio-formula';
   field.toggleAttribute('data-display',display);
@@ -55,13 +72,14 @@ function makeField(latex,display,macros,colors){
     field._setOptions({macros:{...field._getOption('macros'),...macros}});
     declared.set(field,macros);
   }
+  if(!xe)symbolMacros(field,macros,latex);
   if(!macros?.bm&&/\\mathbf\b/.test(latex)&&!/\\bm\b/.test(latex))useMathbf.add(field);
   if(colors){
     const fg=field._getOption('colorMap'),bg=field._getOption('backgroundColorMap');
     field._setOptions({colorMap:name=>colors.resolve(name)??fg?.(name),
       backgroundColorMap:name=>colors.resolve(name)??bg?.(name)});
   }
-  field.value=colors?liveColors(latex):latex;
+  field.value=xe?liveColors(latex):fieldColors(latex);
   return field;
 }
 
@@ -71,7 +89,7 @@ function makeField(latex,display,macros,colors){
 const declared=new WeakMap();
 const useMathbf=new WeakSet();
 const fonts={
-  boldsymbol:[null,'bold'],mathbb:['double-struck'],mathcal:['calligraphic'],
+  bm:[null,'bold'],boldsymbol:[null,'bold'],mathbb:['double-struck'],mathcal:['calligraphic'],
   mathfrak:['fraktur'],mathscr:['script'],mathsf:['sans-serif','up'],
   mathtt:['monospace','up'],mathrm:['normal','up'],mathit:['main','italic'],
   mathbf:['normal','bold'],
@@ -147,14 +165,25 @@ function normalized(field){
   return authored(field,()=>{
     // MathLive spells a bold run containing a symbol as \bm even when the
     // user chose \mathbf. Keep that command independent of the bm package.
-    const text=withoutPlaceholders(field.getValue('latex-without-placeholders'));
+    const text=texColors(withoutPlaceholders(field.getValue('latex-without-placeholders')));
     return useMathbf.has(field)?text.replace(/\\bm(?=\{)/g,'\\mathbf'):text;
   },true);
 }
 
+function clipboardBody(data){
+  const tex=data?.getData('application/x-latex');
+  const text=tex||data?.getData('text/plain')?.trim();
+  if(!text)return;
+  const opener=/^(?:\$\$?|\\[([])/.exec(text)?.[0];
+  const span=opener&&mathSpan(text,0,opener);
+  const body=span?.end===text.length?span.latex:!opener&&(tex||/\\[A-Za-z]/.test(text)&&text);
+  if(body&&withoutPlaceholders(body)===body&&balanced(body)&&
+    !/%[^\r\n]*$/.test(mathSourceComments(body)))return body;
+}
+
 function sameProjection(host,entry,candidate,value){
   const {node}=entry;
-  const probe=makeField(candidate,node.display,node.macros,entry.colors);
+  const probe=makeField(candidate,node.display,node.macros,entry.colors,entry.xe);
   probe.hidden=true;
   host.append(probe);
   try{return normalized(probe)===value;}
@@ -163,7 +192,9 @@ function sameProjection(host,entry,candidate,value){
 
 // Map one edit at a time. A single diff against the focus snapshot would
 // replace untouched expressions between two edits, including their comments.
-function editedBody(host,entry,current=normalized(entry.field)){
+function editedBody(host,entry,current=normalized(entry.field),grid){
+  const paste=entry.paste;
+  entry.paste=null;
   if(entry.initial===null)return entry.typed?null:entry.latex;
   if(current===entry.initial){entry.projection=null;return entry.latex;}
   if(current===null||!balanced(current))return null;
@@ -188,11 +219,19 @@ function editedBody(host,entry,current=normalized(entry.field)){
       if(known?.value===current)return accept(known.latex);
     }
   }
-  // A field created empty has no author spelling to preserve. Incremental
+  if(grid&&fits(grid))return accept(grid);
+  if(paste){
+    const patch=pastedBody(latex,initial,current,entry.cut,paste);
+    if(patch&&fits(patch.candidate,mathSourceComments(patch.left)+mathSourceComments(paste)+mathSourceComments(patch.right))){
+      entry.cut=null;
+      return accept(patch.candidate);
+    }
+  }
+  // An empty field has no author spelling until a verified paste. Incremental
   // patches would otherwise move template whitespace into matrix cells.
-  if(!entry.latex.trim())return accept(current);
-  function fits(candidate){
-    if(candidate==null||!balanced(candidate)||mathSourceComments(candidate)!==comments)return false;
+  if(!entry.latex.trim()&&(!entry.projection||latex===initial))return accept(current);
+  function fits(candidate,expected=comments){
+    if(candidate==null||!balanced(candidate)||mathSourceComments(candidate)!==expected)return false;
     if(candidate===current)return true;
     return sameProjection(host,entry,candidate,current);
   }
@@ -219,27 +258,94 @@ function editedBody(host,entry,current=normalized(entry.field)){
 
 // Matrix coordinates refer to a branch, not to the first cell whose
 // contents match. Respect nested environments, escaped & and grouped rows.
-function arrayCell(owner,branch,text){
+function arrayGrid(owner,text){
   const begin='\\begin{'+owner.environmentName+'}',end='\\end{'+owner.environmentName+'}';
   if(!text.startsWith(begin)||!text.endsWith(end))return;
   const body=text.slice(begin.length,-end.length);
   const cuts=delimiters(body,['&','\\\\']);
   if(!cuts)return;
-  let row=0,col=0,at=0,range;
+  const rows=[[]];
+  let at=0;
   for(const cut of [...cuts,{index:body.length}]){
-    if(!owner.rows[row]?.[col])return;
-    if(row===branch[0]&&col===branch[1]){
-      const start=trivia(body,at),last=body.slice(0,cut.index).trimEnd().length;
-      range=[begin.length+start,begin.length+Math.max(start,last)];
-    }
-    if(cut.value==='&')col++;
-    else{
-      if(col+1!==owner.rows[row].length)return;
-      row++;col=0;
-    }
+    rows.at(-1).push([begin.length+at,begin.length+cut.index]);
     at=cut.end;
+    if(cut.value==='\\\\'){
+      // A row gap belongs to the separator, never to the first cell.
+      at=group(body,trivia(body,at),'[',']')?.end??at;
+      rows.push([]);
+    }
   }
-  return row===owner.rows.length?range:undefined;
+  if(rows.length===owner.rows.length&&rows.every((row,i)=>row.length===owner.rows[i].length))return rows;
+}
+
+function arrayCell(owner,branch,text){
+  const cell=arrayGrid(owner,text)?.[branch[0]]?.[branch[1]];
+  if(!cell)return;
+  const start=trivia(text,cell[0]),last=text.slice(0,cell[1]).trimEnd().length;
+  return [start,Math.max(start,last)];
+}
+
+// Column operations change disjoint spans. A single replacement would
+// re-serialize untouched cells, including their comments and line endings.
+function gridEdit(entry,name){
+  const {field}=entry,owner=arrayAt(field);
+  if(!matrixTypes.includes(owner?.environmentName)||!owner.leftSibling)return;
+  const {model}=field._mathfield;
+  const position=arrayPosition(field,owner);
+  if(!position)return;
+  const [row,col]=position;
+  const {latex,value}=entry.projection??{latex:entry.latex,value:entry.initial};
+  if(!value)return;
+  const from=sourcePoint(field,value,model.offsetOf(owner.leftSibling)),to=sourcePoint(field,value,model.offsetOf(owner));
+  if(from==null||to==null)return;
+  const range=mappedRange(value,latex,from,to);
+  if(!range)return;
+  const text=latex.slice(...range),rows=arrayGrid(owner,text);
+  if(!rows||/\\(?:tag|label|notag|nonumber)\b/.test(text))return;
+  let next=text;
+  function replace(a,b,s){
+    next=next.slice(0,a)+s+mathSourceComments(text.slice(a,b))+next.slice(b);
+  }
+  if(name==='addRow'||name==='newline'){
+    const blank='&'.repeat(owner.colCount-1);
+    const nextStart=rows[row+1]?.[0][0];
+    const at=nextStart??rows[row].at(-1)[1];
+    replace(at,at,nextStart==null?'\\\\'+blank:blank+'\\\\');
+  }else if(name==='removeRow'){
+    if(rows.length<=1)return;
+    if(rows[row+1])replace(rows[row][0][0],rows[row+1][0][0],'');
+    else replace(rows[row-1].at(-1)[1],rows[row].at(-1)[1],'');
+  }else{
+    for(const cells of rows.reverse()){
+      if(!cells[col])return;
+      const [a,b]=cells[col];
+      if(name==='addColumn')replace(b,b,'&');
+      else if(cells.length>1)replace(a-(col?1:0),b+(col?0:1),'');
+      else return;
+    }
+  }
+  return latex.slice(0,range[0])+next+latex.slice(range[1]);
+}
+
+// A selection crossing cells serializes as "bcd", losing every separator.
+// Change only the selected portion of each cell, then let MathLive record
+// one insertion of the array. Reject a cut through an unresolved group.
+function styleCells(field,owner,from,to,transform){
+  const model=field._mathfield.model;
+  const read=(a,b)=>a===b?'':field.getValue(a,b);
+  let result=read(model.offsetOf(owner.leftSibling),model.offsetOf(owner));
+  const edits=[];
+  for(const row of owner.rows)for(const cell of row){
+    const start=model.offsetOf(cell[0]),end=model.offsetOf(cell.at(-1));
+    const a=Math.max(start,from),b=Math.min(end,to);
+    if(a>=b)continue;
+    const range=arrayCell(owner,cell[0].parentBranch,result);
+    const left=read(start,a),text=read(a,b),right=read(b,end);
+    if(!range||result.slice(...range)!==left+text+right)return;
+    edits.push({start:range[0]+left.length,end:range[1]-right.length,text:transform(text)});
+  }
+  for(const edit of edits.reverse())result=result.slice(0,edit.start)+edit.text+result.slice(edit.end);
+  if(edits.length)return result;
 }
 
 // A caret belongs to a particular branch, even when the same text occurs
@@ -412,18 +518,122 @@ function metrics(field){
   return {width,height,ascent};
 }
 
-export function createFormulas(host,{engine='lualatex',getBindings,globalShortcut,getModel,t=(en=>en),ownsRows,commit,resize,focus,leave,invalid,selection,preview,promote}){
+export function createFormulas(host,{engine='lualatex',ownsRows,commit,resize,focus,leave,invalid,selection,preview,promote,
+    getModel,globalShortcut,t=(en=>en),manuscript,parentSource,missingPackage,getSmartFences,getBindings,hostShortcut,clipboardError,matrixChange}){
   MathfieldElement.fontsDirectory=location.protocol==='file:'?null:new URL('../vendor/mathlive/fonts/',document.baseURI).href;
   MathfieldElement.soundsDirectory=null;
   const entries=new Map();
   const palette=createPalette();
   let active=null;
+  let whole=null;
+  const xe=engine==='xelatex'&&!!getModel;
+  const bound=engine==='lualatex'&&!!getBindings;
+  // MathLive's pasteFromClipboard inserts wherever the caret ends up
+  // when readText resolves. A remapped paste belongs to the original
+  // session and selection, just like an asynchronous paste on paper.
+  async function pasteSelection(entry){
+    const {field,spelling}=entry,doc=manuscript?.(),revision=doc?.revision;
+    const value=field.value,range=JSON.stringify(field.selection);
+    const text=await navigator.clipboard.readText();
+    if(!text||entry!==active||entry.composing||spelling!==entry.spelling||doc!==manuscript?.()||revision!==doc?.revision||
+       !field.isConnected||field.readOnly||!field.matches(':focus-within')||field.value!==value||
+       JSON.stringify(field.selection)!==range)return;
+    const data=new DataTransfer();
+    data.setData('text/plain',text);
+    field.shadowRoot.querySelector('[part~="keyboard-sink"]').dispatchEvent(
+      new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true,composed:true}));
+  }
+  let sourceBindings,fieldBindings;
+  if(bound)installKeybindings(host,{
+    getBindings(){
+      const current=getBindings();
+      if(current===sourceBindings)return fieldBindings;
+      sourceBindings=current;
+      // Cases is configured with prose insertion, but also wraps the live
+      // field selection. Keep the router's identity stable during a chord.
+      const scopes=new Map(current.scopes);
+      const cases=scopes.get('editor')?.filter(b=>b.command==='insertCases')??[];
+      scopes.set('math',[...(scopes.get('math')??[]),...cases]);
+      return fieldBindings={...current,scopes};
+    },
+    getContext:event=>{
+      const field=active?.field;
+      if(!field||field!==event.target||active.composing||field.mode==='latex'||palette.visible)return {scopes:[]};
+      return {element:field,entry:active,scopes:shortcutContexts.math};
+    },
+    run({scope,command},{entry},event){
+      if(scope==='global'||command==='leaveFile')return hostShortcut?.(command,event)??false;
+      if(scope==='system'){
+        // Keep the browser's trusted clipboard event for standard strokes.
+        if(command==='selectAll')return entry.field.executeCommand(command);
+        const key={copy:'c',paste:'v',cut:'x'}[command];
+        if(!key)return false;
+        if(!event.altKey&&!event.shiftKey&&(event.ctrlKey||event.metaKey)&&event.key.toLowerCase()===key)return 'native';
+        if(command==='paste'){pasteSelection(entry).catch(error=>clipboardError?.(error));return;}
+        return entry.field.executeCommand(command+'ToClipboard');
+      }
+      if(event.repeat&&!['undo','redo','eraseObject','leaveEnvironment','superscript','subscript'].includes(command))return;
+      entry.key(event,command==='insertCases'?'cases':command);
+    },
+  });
+  function selectedText(entry,all){
+    const {field}=entry;
+    if(!field.isConnected||!field._mathfield)return;
+    if(all)return whole===entry?{entry,whole:true,body:entry.latex}:null;
+    if(active!==entry||field.selection.ranges.length!==1||palette.visible)return;
+    const [from,to]=field.selection.ranges[0];
+    if(from===to)return;
+    const model=field._mathfield.model,left=model.at(from),right=model.at(to);
+    if(!left||!right||left.parent!==right.parent)return;
+    const body=authored(field,()=>field.getValue(from,to));
+    if(!body||body.includes('\\placeholder'))return;
+    const owner=left.parent;
+    if(owner?.branch(left.parentBranch)===owner?.branch(right.parentBranch))return {entry,from,to,body};
+    if(owner?.type==='array'&&Array.isArray(left.parentBranch)&&Array.isArray(right.parentBranch))
+      return {entry,from,to,body,owner,cells:transform=>authored(field,()=>styleCells(field,owner,from,to,transform))};
+  }
+  function change(entry,value,rows){
+    const m=manuscript?.(),node=entry.node;
+    const op=m&&formulaEdit(m,node,value,rows,parentSource?.());
+    if(m&&!op){invalid?.(node);return;}
+    if(op?.missing){
+      missingPackage?.(op.missing);
+      return;
+    }
+    commit(node,value,rows,op);
+    if(op?.edits.length>1){
+      const delta=op.edits[0].insert.length;
+      return {...node,from:node.from+delta,to:op.next.head};
+    }
+    return node;
+  }
+  const floating=xe?null:mathStyleBar(host,selectedText,({entry,whole,from,to,owner},next)=>{
+    if(whole){
+      floating?.hide();
+      change(entry,texColors(next),ownsRows?.(entry.node));
+      return;
+    }
+    const {field}=entry;
+    field.focus();focusInput(field);
+    if(owner){
+      const model=field._mathfield.model;
+      from=model.offsetOf(owner.leftSibling);
+      to=model.offsetOf(owner);
+    }
+    if(!declared.get(field)?.pmb)symbolMacros(field,entry.node.macros,next);
+    field.selection={ranges:[[from,to]]};
+    if(!entry.node.macros?.bm&&!/\\bm\b/.test(field.value)&&/\\mathbf\b/.test(next))useMathbf.add(field);
+    rememberCut(entry);
+    field._mathfield.stopCoalescingUndo();
+    literalInput(entry,()=>field.insert(fieldColors(next),{format:'latex',selectionMode:'item'}));
+    field._mathfield.stopCoalescingUndo();
+    notify(entry);
+  },()=>finish());
   const markers=new MutationObserver(()=>{if(active)markMath(active.field);});
   // Resolve chords once on the shared overlay. Let the owning field run
   // the command so its slot navigation and deletion history stay intact.
   const resolved=new WeakMap();
-  const xe=engine==='xelatex'&&!!getModel;
-  if(getBindings)installKeybindings(host,{
+  if(xe&&getBindings)installKeybindings(host,{
     getBindings,
     nativeBindings:xe?compileKeybindings({math:{
       undo:['ctrl+z','meta+z'],redo:['ctrl+y','meta+y','ctrl+shift+z','meta+shift+z'],
@@ -536,9 +746,11 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
       invalid?.(node);
       return false;
     }
-    const done=runMath(entry,name,node.macros,read);
+    const grid=!xe&&['addColumn','removeColumn','addRow','removeRow','newline'].includes(name)&&authored(field,()=>gridEdit(entry,name));
+    const done=literalInput(entry,()=>runMath(entry,name,node.macros,read));
     if(done&&environment)(entry.formats??=new Set()).add(name);
     if(command)field._mathfield.stopCoalescingUndo();
+    if(done&&grid)editedBody(host,entry,undefined,grid);
     notify(entry);
     return done;
   }
@@ -609,7 +821,15 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
     queueMicrotask(()=>{
       entry.pending=false;
       if(active!==entry)return;
+      floating?.update(entry);
       const {node,field,latex}=entry;
+      // Moving between matrix cells and surrounding atoms can leave the
+      // draft string unchanged. Update controls without resyncing Source.
+      const array=arrayAt(field);
+      if(entry.array!==array){
+        entry.array=array;
+        matrixChange?.(!!array);
+      }
       entry.syncSlots?.();
       // A history replay reconstructs atoms. Only snapshots containing
       // our generated rows own their breaks, never authored arrays.
@@ -662,11 +882,25 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
   function finish(cancel=false){
     if(!active)return;
     const entry=active;
+    floating?.hide();
     toolbar?.hide();
     palette.close();
     markers.disconnect();
     active=null;
+    entry.array=null;
     const {node,field,latex}=entry;
+    setFences(entry,false);
+    if(!cancel&&entry.paired){
+      // MathLive serializes a suggested closer like a typed one. Match
+      // commitUnclosedFences even if input arrives after the exit key.
+      for(const atom of field._mathfield.model.root.children){
+        if(atom.type!=='leftright'||atom.leftDelim!=='?'&&atom.rightDelim!=='?')continue;
+        if(atom.leftDelim==='?')atom.leftDelim='.';
+        if(atom.rightDelim==='?')atom.rightDelim='.';
+        atom.variant='left...right';
+        atom.isDirty=true;
+      }
+    }
     entry.syncSlots?.();
     // Moving into an empty script can create a branch without an input event.
     // The caret may already have left that slot by the time we commit.
@@ -677,32 +911,51 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
     field.removeAttribute('data-empty-matrix-cell');
     releaseInput(field);
     field.inert=field.hasAttribute('data-native');
+    function restore(){
+      if(entry.paired){
+        // replaceAll skips empty fences. After clearing the root, use
+        // the model setter so empty input also repaints and resets the caret.
+        field._mathfield.model.root.setChildren([],'body');
+        field._mathfield.setValue(fieldColors(latex),{silenceNotifications:true,mode:'math'});
+      }else{
+        if(declared.has(field))field.value='';
+        field.value=xe?liveColors(latex):fieldColors(latex);
+      }
+      field.toggleAttribute('data-empty',!latex.trim());
+    }
     if(next===null||cancel){
       preview?.(node,null);
-      if(declared.has(field))field.value='';
-      field.value=entry.colors?liveColors(latex):latex;
-      field.toggleAttribute('data-empty',!latex.trim());
+      restore();
       if(next===null)invalid?.(node);
     }else if(next!==latex){
       // Two adjacent dollars would open display math instead of an empty
       // inline object. Use TeX's invisible space between those delimiters.
       const empty=!node.display&&node.bodyFrom===node.from+1?' ':'';
       const value=next||empty;
-      const body=entry.colors?texColors(value):value;
-      const before=xe&&getModel().doc.from;
-      commit(node,body,Boolean(entry.rows&&entry.rows===splitRows(field._mathfield.model)),
-        entry.formats?formatted(entry.formats,node,body,false):undefined);
-      // A new package shifts every body offset before leave() looks up
-      // the formula in the relaid document. Use the applied preamble.
-      if(xe&&before){
-        const shift=getModel().doc.from-before;
-        if(shift)return {...node,from:node.from+shift,to:node.to+shift+body.length-(node.bodyTo-node.bodyFrom)};
+      if(xe){
+        const body=entry.colors?texColors(value):value;
+        const before=xe&&getModel().doc.from;
+        commit(node,body,Boolean(entry.rows&&entry.rows===splitRows(field._mathfield.model)),
+          entry.formats?formatted(entry.formats,node,body,false):undefined);
+        // A new package shifts every body offset before leave() looks up
+        // the formula in the relaid document. Use the applied preamble.
+        if(xe&&before){
+          const shift=getModel().doc.from-before;
+          if(shift)return {...node,from:node.from+shift,to:node.to+shift+body.length-(node.bodyTo-node.bodyFrom)};
+        }
+      }else{
+        const changed=change(entry,value,Boolean(entry.rows&&entry.rows===splitRows(field._mathfield.model)));
+        if(changed)return changed;
+        preview?.(node,null);
+        if(entry.paired)restore();
+        else field.value=fieldColors(latex);
       }
     }else if(entry.draft!=null)preview?.(node,null);
     return node;
   }
 
   function remove(entry){
+    if(entry===whole){whole=null;floating?.hide();}
     if(entry===active||entry===selected){selected=null;toolbar?.hide();}
     if(entry===active){palette.close();markers.disconnect();active=null;}
     observer.unobserve(entry.field);
@@ -710,6 +963,20 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
     entries.delete(Number(entry.field.dataset.from));
   }
 
+  function setFences(entry,enabled){
+    if(!!entry.smart===enabled)return;
+    entry.field._setOptions({smartFence:enabled});
+    entry.smart=enabled;
+  }
+  // Smart input also controls painting the suggested closing delimiter.
+  // Keep it through keyup, but never use MathLive's smart parser for TeX:
+  // it consumes inner parentheses in expressions such as \log(p(m)).
+  function literalInput(entry,insert){
+    if(!entry.smart)return insert();
+    setFences(entry,false);
+    try{return insert();}
+    finally{if(active===entry)setFences(entry,true);}
+  }
   function ensure(node,latex){
     let entry=entries.get(node.from);
     if(entry&&(entry.latex!==latex||entry.node.display!==node.display||entry.node.macros!==node.macros||
@@ -721,11 +988,11 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
       entry.node=node;
       return entry;
     }
-    const colors=xe&&colorProfile;
-    const field=makeField(latex,node.display,node.macros,colors);
+    const colors=xe?colorProfile:xcolorMaps(formulaPreamble(manuscript?.(),parentSource?.()));
+    const field=makeField(latex,node.display,node.macros,colors,xe);
     field.dataset.from=node.from;
     field.toggleAttribute('data-empty',!latex.trim());
-    entry={node,latex,field,colors,xe,placed:false};
+    entry={node,latex,field,colors,placed:false,bound,xe};
     entries.set(node.from,entry);
     field.addEventListener('mount',()=>{
       installMathFieldStyle(field,{matchLineHeight:true,profileOwner:host});
@@ -736,7 +1003,7 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
     // Attach the sink in this event turn so a fast first keystroke is not lost.
     field.addEventListener('pointerdown',event=>{
       if(event.button===0){
-        entry.exitedStyle=entry.pendingKey=entry.arrow=null;entry.dollar=false;
+        entry.exitedStyle=entry.pendingKey=entry.arrow=entry.replacement=null;entry.dollar=false;
         queueMicrotask(()=>{if(field.isConnected)focusInput(field);});
       }
     },true);
@@ -746,6 +1013,12 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
       entry.alternate=null;
       selected=null;toolbar?.hide();entry.formats=null;
       active=entry;
+      // An unchanged field can be retained after cancel or after undoing
+      // its last edit. An abandoned draft must not reappear on re-entry.
+      if(engine==='lualatex'&&(field.canUndo()||field.canRedo())){
+        field.resetUndo();
+        field._mathfield.snapshot();
+      }
       entry.initial=normalized(field);
       entry.rows=ownsRows?.(entry.node)?splitRows(field._mathfield.model):null;
       entry.rowSteps=null;
@@ -760,9 +1033,11 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
           if(xe)entry.syncSlots??=scriptHistory(field,entry.authoredSlots);
         }
       }
+      entry.typed=false;entry.cut=entry.paste=null;entry.spelling=new WeakMap();
+      entry.paired=entry.composing=false;
+      entry.arrow=entry.script=entry.replacement=null;entry.prefix=entry.literalFence=false;
       entry.syncSlots?.();
-      entry.typed=false;entry.cut=null;entry.spelling=new WeakMap();
-      entry.exitedStyle=entry.arrow=entry.script=entry.pendingKey=null;entry.prefix=entry.literalFence=entry.dollar=false;
+      entry.exitedStyle=entry.pendingKey=null;entry.dollar=false;
       field.setAttribute('data-lineae-editing','');
       markers.observe(field.shadowRoot,{subtree:true,childList:true});
       markMath(field);
@@ -772,8 +1047,8 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
       focus(entry.node);
       notify(entry);
     });
-    field.addEventListener('blur',()=>{
-      if(active===entry&&!field.hasAttribute('data-lineae-command-open'))finish();
+    field.addEventListener('blur',event=>{
+      if(active===entry&&!field.hasAttribute('data-lineae-command-open')&&!floating?.contains(event.relatedTarget))finish();
     });
     field.addEventListener('selection-change',()=>{
       // Input notifications can lag several keys. A single-key script is
@@ -810,36 +1085,68 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
         });
       }
       if(event.isComposing||event.inputType!=='insertText'||palette.visible)return;
+      const history=field._mathfield.undoManager;
+      if(engine==='lualatex'&&history.lastOp==='delete'){
+        // MathLive 0.108 deletes a selected placeholder before typing its
+        // replacement. Discard only that intermediate state once insertion
+        // succeeds. A cancelled input or an ordinary Delete stays undoable.
+        const empty=history.stack[history.index];
+        queueMicrotask(()=>{
+          if(active===entry&&history.index>1&&history.stack[history.index-1]===empty&&history.lastOp.startsWith('insert')){
+            history.stack.splice(history.index-1,1);
+            history.index--;
+          }
+        });
+      }
       rememberCut(entry);
-      if(event.data==='\\'||(event.data==='#'||event.data==='$')&&fresh()){
+      const paletteKey=event.data==='\\'&&(!bound||getBindings().scopes.get('math')?.some(
+        key=>key.command==='palette'&&key.first==='\\'&&!key.second));
+      if(paletteKey||(event.data==='#'||event.data==='$')&&fresh()){
         event.preventDefault();event.stopImmediatePropagation();
         if(event.data!=='\\')upgrade(event.data);
         else openPalette();
       }
     },true);
-    field.addEventListener('compositionstart',()=>{entry.fresh=fresh();},true);
+    field.addEventListener('compositionstart',()=>{entry.composing=true;entry.fresh=fresh();},true);
     field.addEventListener('compositionend',event=>{
       if(entry.fresh&&(event.data==='#'||event.data==='$'))queueMicrotask(()=>{if(active===entry)upgrade(event.data);});
-      entry.fresh=false;
+      entry.composing=entry.fresh=false;
     },true);
-    field.addEventListener('keydown',event=>{
-      if(event.isComposing||event.keyCode===229||field.mode==='latex'||event.getModifierState?.('AltGraph'))return;
-      const binding=getBindings?resolved.get(event)??null:undefined;
-      const erase=binding==='eraseObject',direction=event.key==='Delete'?'Delete':'Backspace';
-      if(erase||event.key==='Backspace'||event.key==='Delete'){
-        rememberCut(entry,direction);
-        const op=direction==='Backspace'?'deleteBackward':'deleteForward';
+    field.addEventListener('paste',event=>{
+      setFences(entry,false);
+      if(engine!=='lualatex'||active!==entry||event.defaultPrevented)return;
+      entry.paste=clipboardBody(event.clipboardData);
+      if(entry.paste)rememberCut(entry);
+    },true);
+    entry.key=(event,command)=>{
+      const erase=command==='eraseObject'||(!bound||xe)&&(event.key==='Backspace'||event.key==='Delete');
+      if(erase){
+        const forward=event.key==='Delete';
+        rememberCut(entry,forward?'Delete':'Backspace');
+        const op=forward?'deleteForward':'deleteBackward';
         if(field._mathfield.undoManager.lastOp!==op)field._mathfield.stopCoalescingUndo();
       }
-      if(mathKey(entry,event,{run,open:openPalette,exit,promote:fresh()&&upgrade,binding})){
+      const handled=mathKey(entry,event,{run,open:openPalette,exit,promote:fresh()&&upgrade},command);
+      if(!handled&&command==='eraseObject'&&(!xe||!['Delete','Backspace'].includes(event.key))){
+        field.executeCommand(event.key==='Delete'?'deleteForward':'deleteBackward');
+        notify(entry);
+        return true;
+      }
+      if(handled||command)notify(entry);
+      return handled;
+    };
+    field.addEventListener('keydown',event=>{
+      if(event.isComposing||event.keyCode===229||field.mode==='latex'||event.getModifierState?.('AltGraph'))return;
+      const binding=xe&&getBindings?resolved.get(event)??null:undefined;
+      if(entry.key(event,binding)){
         event.preventDefault();
         event.stopImmediatePropagation();
-        notify(entry);
         return;
       }
-      if(erase&&event.key!=='Delete'&&event.key!=='Backspace'){
-        event.preventDefault();event.stopImmediatePropagation();
-        field.executeCommand('deleteBackward');return;
+      if(engine==='lualatex'&&field.mode==='math'&&getSmartFences){
+        const enabled=getSmartFences()===true;
+        if(enabled&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&/^[()[\]{}|]$/.test(event.key))entry.paired=true;
+        setFences(entry,enabled&&entry.paired);
       }
       if(binding!=='enterLine'&&event.key!=='Enter'&&event.key!=='Escape')return;
       event.preventDefault();
@@ -848,10 +1155,16 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
     },true);
     field.addEventListener('move-out',event=>{
       const {direction}=event.detail;
-      if(direction!=='forward'&&direction!=='backward')return;
+      const vertical=engine==='lualatex'&&(direction==='upward'||direction==='downward');
+      if(!vertical&&direction!=='forward'&&direction!=='backward')return;
       event.preventDefault();
       if(entry.leavingStructure)return;
-      exit(direction==='backward'?'before':'after');
+      // MathLive still calls model.announce after dispatching move-out.
+      // A commit may unmount that model. Finish its command first, then
+      // let exit verify that this field still owns the draft.
+      const target=vertical?(direction==='upward'?'up':'down'):(direction==='backward'?'before':'after');
+      if(engine!=='lualatex')return exit(target);
+      queueMicrotask(()=>exit(target));
     });
     host.append(field);
     observer.observe(field);
@@ -867,6 +1180,40 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
     entry.field.style.fontSize=px+'px';
     entry.px=px;entry.pt=pt;entry.size=size;
   }
+  function xeMatrixMenu(node,{item,message}){
+    const entry=entries.get(node.from);
+    if(!entry)return false;
+    const latex=active===entry?editedBody(host,entry):entry.latex;
+    if(latex)item('copyMath','Copy LaTeX','复制 LaTeX',async()=>{
+      try{await navigator.clipboard.writeText(latex);}
+      catch{message(t('Clipboard unavailable.','无法访问剪贴板。'));}
+    });
+    const name=latex&&matrixName(latex);
+    if(!name)return false;
+    const target=currentTarget(entry,latex);
+    if(!target)return false;
+    const api=this;
+    function add(command){
+      if(active!==entry&&!api.edit(node))return;
+      const {field}=entry,model=field._mathfield.model;
+      if(!arrayAt(field)){
+        const array=model.root.children.find(a=>a.type==='array');
+        const last=array?.getCell(array.rowCount-1,array.colCount-1)?.at(-1);
+        if(!last)return;
+        field.position=model.offsetOf(last);
+      }
+      run(command);
+    }
+    item('addRow','Add matrix row','添加矩阵行',()=>add('addRow'));
+    item('addColumn','Add matrix column','添加矩阵列',()=>add('addColumn'));
+    for(const env of matrixNames)item('matrix-'+env,env,env,()=>applyStyle(target,'matrix',env),name===env);
+    item('matrix-custom','Custom delimiters…','自定义左右括号…',async()=>{
+      if(active!==entry&&!api.edit(node))return;
+      const pair=await pickDelimiters(entry.field);
+      if(pair&&active===entry)applyStyle(target,'matrix',pair);
+    });
+    return true;
+  }
   return {
     begin(source,change){
       retain(source,change);
@@ -874,6 +1221,14 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
         const m=getModel();
         colorProfile=xcolorMaps(m.source.slice(0,m.doc.from));
       }
+    },
+    selected(node,math,selection){
+      if(xe)return;
+      const entry=!math&&node?.type==='math'&&node.from===Math.min(selection.head,selection.anchor)&&
+        node.to===Math.max(selection.head,selection.anchor)?entries.get(node.from):null;
+      if(entry===whole)return;
+      whole=entry;
+      floating?.update(entry,true);
     },
     measure(node,latex,px,pt){
       // Share the application's Computer Modern rules and script registers.
@@ -891,7 +1246,7 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
       }
       return entry.size??=metrics(entry.field);
     },
-    place(node,latex,x,y,native=false){
+    place(node,latex,x,y,native=false,maxWidth){
       const entry=ensure(node,latex);
       if(entry.requested){
         const {px,pt,size}=entry.requested;
@@ -902,6 +1257,19 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
       const {field}=entry;
       field.style.left=x+'px';
       field.style.top=y+'px';
+      if(node.amsRow!=null||field.style.maxWidth){
+        // Only a bounded slot needs MathLive's horizontal caret scrolling.
+        // Its shared free-standing style allows content to overflow.
+        if((maxWidth!=null)!==!!field.style.maxWidth){
+          const content=field.shadowRoot?.querySelector('.ML__content');
+          if(maxWidth==null)content?.style.removeProperty('overflow');
+          else content?.style.setProperty('overflow','hidden','important');
+        }
+        // A narrow single-letter column can be smaller than the ordinary
+        // empty-field minimum, which would otherwise override max-width.
+        field.style.maxWidth=maxWidth==null?'':maxWidth+'px';
+        field.style.minWidth=maxWidth==null?'':'min(.65em,'+maxWidth+'px)';
+      }
       field.toggleAttribute('data-native',native);
       // MathLive's shadow glyphs override pointer-events on their host.
       // Only the paper may receive gestures on a hidden native field.
@@ -999,42 +1367,51 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
       selected=hit?.placed&&hit.node.to===to?hit:null;
       showTools(selected&&currentTarget(selected,selected.latex));
     },
-    matrixMenu(node,{item,message}){
-      if(!xe)return false;
-      const entry=entries.get(node.from);
-      if(!entry)return false;
-      const latex=active===entry?editedBody(host,entry):entry.latex;
-      if(latex)item('copyMath','Copy LaTeX','复制 LaTeX',async()=>{
-        try{await navigator.clipboard.writeText(latex);}
-        catch{message(t('Clipboard unavailable.','无法访问剪贴板。'));}
-      });
-      const name=latex&&matrixName(latex);
-      if(!name)return false;
-      const target=currentTarget(entry,latex);
-      if(!target)return false;
-      const api=this;
-      function add(command){
-        if(active!==entry&&!api.edit(node))return;
-        const {field}=entry,model=field._mathfield.model;
-        if(!arrayAt(field)){
-          const array=model.root.children.find(a=>a.type==='array');
-          const last=array?.getCell(array.rowCount-1,array.colCount-1)?.at(-1);
-          if(!last)return;
-          field.position=model.offsetOf(last);
-        }
-        run(command);
-      }
-      item('addRow','Add matrix row','添加矩阵行',()=>add('addRow'));
-      item('addColumn','Add matrix column','添加矩阵列',()=>add('addColumn'));
-      for(const env of matrixNames)item('matrix-'+env,env,env,()=>applyStyle(target,'matrix',env),name===env);
-      item('matrix-custom','Custom delimiters…','自定义左右括号…',async()=>{
-        if(active!==entry&&!api.edit(node))return;
-        const pair=await pickDelimiters(entry.field);
-        if(pair&&active===entry)applyStyle(target,'matrix',pair);
-      });
-      return true;
-    },
     openPalette,run,
+    matrixMenu(item,node){
+      if(xe)return xeMatrixMenu.call(this,item,node);
+      const target=node?entries.get(node.from):active;
+      if(!target)return;
+      const {field}=target;
+      const owner=!node&&arrayAt(field);
+      // An inactive field may remember an old caret. Without an explicit
+      // target only a single, unambiguous matrix can be edited.
+      const {model}=field._mathfield;
+      const matrices=owner?[owner]:model.root.children.filter(a=>a.type==='array');
+      if(matrices.length!==1)return;
+      const matrix=matrices[0];
+      const switchable=matrixTypes.includes(matrix.environmentName);
+      if(!owner&&!switchable)return;
+      const activate=()=>{
+        if(!field.isConnected||entries.get(target.node.from)!==target)return false;
+        if(node&&!this.edit(node))return false;
+        return active===target&&model.at(model.offsetOf(matrix))===matrix;
+      };
+      const edit=command=>{
+        if(!activate())return;
+        if(!owner)field.position=model.offsetOf(matrix);
+        if(arrayAt(field)===matrix)run(command);
+      };
+      const inside=owner&&model.at(field.position)!==matrix;
+      const control=(command,en,zh)=>item(command,en,zh,()=>edit(command),!canEditArray(matrix,command));
+      control('addRow','Add matrix row','添加矩阵行');
+      control('addColumn','Add matrix column','添加矩阵列');
+      control('removeRow',inside?'Delete matrix row':'Delete last matrix row',inside?'删除矩阵行':'删除矩阵末行');
+      control('removeColumn',inside?'Delete matrix column':'Delete last matrix column',inside?'删除矩阵列':'删除矩阵末列');
+      if(!switchable)return;
+      for(const name of matrixTypes){
+        if(matrix.environmentName===name)continue;
+        item('matrix-'+name,'Switch to '+name,'更换为 '+name,()=>{
+          if(!activate())return;
+          changeMatrix(field,matrix,name,(a,b)=>authored(field,()=>field.getValue(a,b)));
+          notify(target);
+        });
+      }
+      item('copyLatex','Copy LaTeX','复制 LaTeX',()=>{
+        const source=active===target?editedBody(host,target):target.latex;
+        if(source!=null)return navigator.clipboard.writeText(source);
+      });
+    },
     exit(){
       if(!active)return;
       leave(finish(),'after');
@@ -1043,7 +1420,10 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
     get canUndo(){return active?.field.canUndo()??false;},
     get canRedo(){return active?.field.canRedo()??false;},
     get inArray(){return Boolean(active&&arrayAt(active.field));},
-    get paletteOpen(){return palette.visible;},
+    get canAddColumn(){return canEditArray(active&&arrayAt(active.field),'addColumn');},
+    get canRemoveColumn(){return canEditArray(active&&arrayAt(active.field),'removeColumn');},
+    get canRemoveRow(){return canEditArray(active&&arrayAt(active.field),'removeRow');},
+    get paletteOpen(){return palette.visible||floating?.contains(document.activeElement);},
     closePalette:palette.close,
     command(name){
       if(!active)return false;
@@ -1072,16 +1452,17 @@ export function createFormulas(host,{engine='lualatex',getBindings,globalShortcu
         if(selected)latex=template.replace('#?',()=>selected);
       }
       entry.arrow=null;
-      const applied=command?run(command):field.insert(latex,{mode:'math',format:'latex',selectionMode:'placeholder'});
+      const applied=command?run(command):literalInput(entry,()=>field.insert(latex,{mode:'math',format:'latex',selectionMode:'placeholder'}));
       // Operators move the caret after insertion. Retain that position for redo.
       field._mathfield.stopCoalescingUndo();
       if(!command)notify(entry);
       return applied;
     },
-    finish(){finish();},
+    finish(){return finish();},
     destroy(){
       toolbar?.destroy();
       palette.destroy();
+      floating?.destroy();
       observer.disconnect();
       for(const entry of entries.values())remove(entry);
     },

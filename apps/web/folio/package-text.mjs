@@ -59,14 +59,16 @@ export function colorText(s,from,colors){
     ...(frame==null?{mark}:{mark:'box',styles:['box',mark]})};
 }
 
-export function packageText(s,from,label){
+export function packageText(s,from,label,xe){
   const call=commandArguments(s.slice(from),label.cmd,{requireEnd:false});
   if(!call)return;
   const body=call.slots.at(-1);
   if(body.kind!=='m'||body.unbraced||body.from===body.to)return;
   const name=label.cmd.name;
-  const mark=name==='hl'?'highlight:yellow':label.style==='underline'&&name!=='hyperlink'?'underline':'package';
-  return {type:'mark',mark,internalLink:name==='hyperlink',styles:label.style?[label.style]:[],from,to:from+call.end,
+  const mark=name==='hl'?'highlight:yellow':xe&&label.style==='underline'&&name!=='hyperlink'?'underline':'package';
+  const underlineStyle=({uline:'single',uuline:'double',uwave:'wavy'})[label.cmd.name];
+  return {type:'mark',mark,...(underlineStyle?{underlineStyle}:{}),...(label.cmd.name==='hl'?{soul:true}:{}),
+    internalLink:label.cmd.name==='hyperlink',styles:label.style?[label.style]:[],from,to:from+call.end,
     bodyFrom:from+body.from,bodyTo:from+body.to};
 }
 
@@ -82,9 +84,23 @@ export const fragmentSizes=namedFontSizes('');
 export function fontGroup(s,from,to,profile){
   let at=skipTrivia(s,from+1);
   if(s[at]!=='\\')return;
+  // Keep the colour group and the inner \hl as two scopes. Splitting
+  // or deleting text must close each group exactly once.
+  if(!profile?.xe&&profile?.labels?.has('hl')&&
+     (s.startsWith('\\sethlcolor',at)||s.startsWith('\\definecolor',at))&&
+     !profile.shadowed.has('sethlcolor')&&!profile.shadowed.has('definecolor')){
+    const hit=highlightAt(s.slice(from,to),profile.colors);
+    if(hit&&hit.end===to-from&&hit.bodyEnd===to-from-2){
+      const bodyFrom=s.lastIndexOf('\\hl',from+hit.bodyStart);
+      if(bodyFrom>=at&&/^\\hl\s*\{$/.test(s.slice(bodyFrom,from+hit.bodyStart))){
+        const color=hit.colorName??hit.color.toLowerCase();
+        return {type:'mark',mark:'highlight:'+color,styles:['background:'+color],from,to,bodyFrom,bodyTo:to-1};
+      }
+    }
+  }
   // A soul highlight owns both the colour declaration and the hl group.
   // Only its final argument is prose. Preserve both closing braces.
-  if(profile?.labels?.has('hl')&&!profile.shadowed.has('sethlcolor')&&
+  if(profile?.xe&&profile.labels?.has('hl')&&!profile.shadowed.has('sethlcolor')&&
      (s.startsWith('\\sethlcolor',at)||s.startsWith('\\definecolor',at)&&!profile.shadowed.has('definecolor'))){
     const hl=highlightAt(s.slice(from,to),profile.colors);
     if(hl?.end===to-from){
@@ -142,6 +158,7 @@ export function runStyles(scopes){
     for(let i=style.length-1;i>=0;i--)if(pattern.test(style[i]))style.splice(i,1);
   };
   for(const scope of scopes)for(const key of scope.styles??[scope.mark]){
+    if(scope.soul&&scopes.some(parent=>parent.mark.startsWith('highlight:')))continue;
     if(key==='normal'){remove(/^(bold|italic|smallcaps|roman|sans|mono)$/);continue;}
     if(key==='medium'){remove(/^bold$/);continue;}
     if(key==='upright'){remove(/^(italic|smallcaps)$/);continue;}

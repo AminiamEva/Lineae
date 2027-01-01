@@ -288,6 +288,8 @@ try{
           clientX:rect.left+(cell.x+cell.width*.85)*folio.scale,clientY:rect.top+(cell.y+cell.height/2)*folio.scale}));
       }
     },kind);
+    // The paper validates image bytes asynchronously before writing the transaction.
+    await page.waitForFunction(name=>folio.model.source.includes('{'+name+'}'),kind+'.png');
     const inserted=await read();
     assert.ok(inserted.includes('{'+kind+'.png}'));
     await history('body',inserted);

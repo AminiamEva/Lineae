@@ -9,6 +9,7 @@ import {startRtex} from '../scripts/folio-rtex-host.mjs';
 // Test the packaged UI boundary with controlled, local example text only.
 // This emulates IPC. With --native, layout, fonts and edits use real rtex.
 const native=process.argv.includes('--native');
+const plot=native&&process.argv.includes('--image')&&readFileSync('apps/web/assets/brand/lineae-logo.png');
 // Opt in with --native --long. Each character travels through the browser
 // text input path. No preloaded body, document setter or paste.
 async function continuousInput(page,surface){
@@ -92,10 +93,23 @@ try{
       firstSource??=args.source;
       opened=true;
       if(!native)return null;
-      host=await startRtex({source:args.source,mainFile:args.mainFile,files:args.files});
+      host=await startRtex({source:args.source,mainFile:args.mainFile,
+        files:plot?{'plot.png':plot,'left.png':plot,'right.png':plot,'third.png':plot}:args.files});
       dispatch=nativeHostInvoke(host);
+      if(process.argv.includes('--drawing'))dispatch=(await import('./folio-drawing-flow.mjs')).drawingHost(dispatch);
     }
     if(!dispatch)return;
+    if(process.argv.includes('--missing-type1')&&cmd==='native_tex_type_one_font'&&args.key==='tfm:esint10')
+      throw Error('No Type 1 map entry for esint10');
+    // The trusted test host owns one immutable asset set. Verify that the
+    // normal upload path delivered exactly those bytes before reusing it.
+    if(plot&&cmd==='native_tex_update'&&args.files){
+      for(const f of args.files){
+        assert.ok(['plot.png','left.png','right.png','third.png'].includes(f.path));
+        assert.ok(plot.equals(Buffer.from(f.bytes)));
+      }
+      delete args.files;delete args.mainFile;
+    }
     const reply=await dispatch(cmd,args);
     // Match Tauri's binary transport without sending millions of individual
     // number properties over the Playwright binding for CJK font files.
@@ -184,6 +198,163 @@ try{
   assert.ok(await width()>before,'parent zoom changes the paper');
   await input.focus();
   if(native&&process.argv.includes('--long'))await continuousInput(page,surface);
+  if(plot){
+    const {imageRibbon}=await import('./folio-image-ribbon.mjs');
+    await imageRibbon(page,surface,plot);
+    assert.deepEqual(errors,[]);
+  }else if(process.argv.includes('--math-controls')){
+    await (await import('./folio-math-controls.mjs')).mathControls(page,surface,native);
+    assert.deepEqual(errors,[]);
+  }else if(process.argv.includes('--drawing')){
+    const {drawingFlow}=await import('./folio-drawing-flow.mjs');
+    await drawingFlow(page,surface,native);
+    assert.deepEqual(errors,[]);
+  }else if(native&&process.argv.includes('--footnote')){
+    await (await import('./folio-page-footnote-flow.mjs')).pageFootnoteFlow(page,surface);
+    assert.deepEqual(errors,[]);
+  }else if(native&&process.argv.includes('--text-hover')){
+    await (await import('./folio-text-hover-flow.mjs')).textHoverFlow(page,surface);
+    assert.deepEqual(errors,[]);
+  }else if(process.argv.includes('--listing')){
+    const source=()=>surface.locator('#source .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
+    await page.keyboard.type('Before code');
+    const original=await source();
+    await page.keyboard.press('Control+e');await page.keyboard.press('Shift+l');
+    const dialog=surface.locator('dialog[data-kind=codeBlock]');
+    await dialog.locator('input[name=language]').fill('Python');
+    await dialog.locator('textarea').fill('a = 10\nb = 20');
+    await page.keyboard.press('Control+Enter');
+    const saved=await source();
+    assert.ok(saved.includes('\\begin{lstlisting}[language=Python]\na = 10\nb = 20\n\\end{lstlisting}'));
+    const host=page.frame({url:/\/folio\/index\.html/});
+    await host.waitForFunction(({s,native})=>{
+      const state=document.querySelector('#sheets canvas')?.state;
+      return state?.source===s&&(!native||state.layout.phase==='converged');
+    },{s:saved,native},{timeout:20000});
+    const point=await host.evaluate(native=>{
+      const {layout,source}=document.querySelector('#sheets canvas').state;
+      const cell=(native?layout.targets:layout.objects)?.find(item=>source.slice(item.from,item.to).startsWith('\\begin{lstlisting}'));
+      if(!cell)return null;
+      const el=document.querySelector('#stack'),box=el.getBoundingClientRect(),scale=new DOMMatrix(getComputedStyle(el).transform).a;
+      return {x:box.left+(cell.x+8)*scale,y:box.top+(cell.y+cell.height/2)*scale};
+    },native);
+    assert.ok(point,'the listing must have a unique '+(native?'native':'Draft')+' target');
+    const rect=await page.locator('#folio-workspace').boundingBox();
+    await page.mouse.dblclick(rect.x+point.x,rect.y+point.y);
+    const existing=page.locator('.editor-dialog textarea');
+    await existing.waitFor({timeout:4000});
+    assert.equal(await existing.inputValue(),'a = 10\nb = 20');
+    await existing.fill('a = 10\nb = 12');
+    await page.keyboard.press('Control+Enter');
+    await page.waitForFunction(s=>document.querySelector('#folio-workspace').contentDocument.querySelector('#source .cm-content').cmView.view.state.doc.toString()===s,saved.replace('b = 20','b = 12'),{timeout:4000});
+    await page.keyboard.press('Control+z');assert.equal(await source(),saved);
+    await page.keyboard.press('Control+z');assert.equal(await source(),original);
+    assert.deepEqual(errors,[]);
+  }else if(process.argv.includes('--preferences')){
+    const source=()=>surface.locator('#source .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
+    await page.keyboard.type('Keep this edit.');
+    const original=await source();
+    await page.locator('#settings-open').click();
+    const settings=page.locator('#settings-panel');
+    const download=page.waitForEvent('download',{timeout:4500});
+    await settings.locator('#settings-export').click();
+    assert.equal((await download).suggestedFilename(),'config.yaml');
+    const ligatures=settings.locator('[data-setting="editing.autoReplaceLigatures"]');
+    assert.equal(await ligatures.isChecked(),false);
+    await ligatures.check();
+    await settings.locator('[data-document-setting=orientation]').selectOption('landscape');
+    await settings.locator('#settings-apply').click();
+    assert.match(await source(),/landscape/);
+    await settings.locator('#settings-close').click();
+    await settings.waitFor({state:'hidden'});
+    assert.ok((await source()).includes('Keep this edit.'));
+    await input.focus();
+    await page.keyboard.press('Control+z');
+    assert.equal(await source(),original);
+    await page.keyboard.press('Control+Shift+z');
+    assert.match(await source(),/landscape/);
+    await page.locator('#settings-open').click();
+    assert.equal(await settings.locator('[data-document-setting=orientation]').inputValue(),'landscape');
+    assert.equal(await ligatures.isChecked(),true);
+    await settings.locator('#settings-close').click();
+    await input.focus();
+    const paired=async()=>{
+      await page.keyboard.press('#');
+      await page.keyboard.type('(a)');
+      await page.keyboard.press('Control+Shift+j');
+      return source();
+    };
+    assert.match(await paired(),/\\left\(a\\right\)/);
+    await page.locator('#settings-open').click();
+    const smart=settings.locator('[data-setting="editing.smartFences"]');
+    assert.equal(await smart.isChecked(),true);
+    await smart.uncheck();
+    await settings.locator('#settings-apply').click();
+    await settings.locator('#settings-close').click();
+    await input.focus();
+    await page.keyboard.type('plus');
+    assert.match(await paired(),/\$\(a\)\$/);
+    await page.keyboard.type('office');
+    const beforeWordEnd=await source();
+    assert.match(beforeWordEnd,/office/);
+    await page.keyboard.press('Period');
+    assert.match(await source(),/oﬃce\./);
+    await page.keyboard.press('Control+z');
+    assert.equal(await source(),beforeWordEnd);
+    await page.keyboard.press('Control+Shift+z');
+    assert.match(await source(),/oﬃce\./);
+    // A pasted word and a code span are both literal.
+    await page.keyboard.insertText('fluff.');
+    await page.keyboard.press('Backquote');
+    await page.keyboard.type('fifth.');
+    assert.ok((await source()).includes('fluff.\\texttt{fifth.}'));
+    assert.deepEqual(errors,[]);
+  }else if(process.argv.includes('--bibliography')){
+    await (await import('./folio-bibliography-flow.mjs')).bibliographyFlow(page,surface,native);
+    assert.deepEqual(errors,[]);
+  }else if(process.argv.includes('--page-space')){
+    const source=()=>surface.locator('#source .cm-content').evaluate(el=>el.cmView.view.state.doc.toString());
+    await page.keyboard.type('Alpha.');
+    await page.locator('[data-group=insert]').click();
+    await page.locator('header [data-source-action=newpage]').click();
+    await page.keyboard.type('Beta.');
+    const initial=await source();
+    assert.match(initial,/Alpha\.[\s\S]*\\newpage[\s\S]*Beta\./);
+    const shot=page.frame({url:/\/folio\/index\.html/});
+    if(native)await shot.waitForFunction(()=>document.querySelector('#typesetter').textContent==='LuaLaTeX',null,{timeout:45000});
+    const gap=surface.locator('.paper-page-gap').first();
+    const hidden=()=>surface.locator('#stack').evaluate(node=>node.hasAttribute('data-compact'));
+    const changed=()=>page.evaluate(()=>window.transitions);
+    await page.evaluate(()=>{
+      window.transitions=[];
+      document.addEventListener('lineae-page-space-change',e=>window.transitions.push(e.detail));
+    });
+    assert.equal(await hidden(),false);
+    await gap.dblclick();
+    assert.equal(await hidden(),true);
+    assert.deepEqual(await changed(),[true]);
+    await page.keyboard.press('Control+s');
+    await page.waitForFunction(s=>window.saved===s,initial);
+    await button.click();
+    await page.waitForFunction(()=>!document.querySelector('#folio-workspace'));
+    await button.click();
+    await gap.waitFor();
+    assert.equal(await hidden(),true);
+    await gap.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await hidden(),false);
+    assert.deepEqual(await changed(),[true,false]);
+    assert.equal(await source(),initial);
+    assert.deepEqual(errors,[]);
+  }else if(process.argv.includes('--controls')){
+    const {homeFlow}=await import('./folio-home-flow.mjs');
+    await homeFlow(page,surface,native);
+    assert.deepEqual(errors,[]);
+  }else if(process.argv.includes('--table-tools')){
+    const {tableControls}=await import('./folio-table-controls-browser.mjs');
+    await tableControls(page,surface,native);
+    assert.deepEqual(errors,[]);
+  }else{
   if(!native){
     await page.keyboard.type('abc \\ref');await page.keyboard.press('Enter');
     await surface.locator('dialog input[name=key]').fill('eq');await page.keyboard.press('Enter');
@@ -334,6 +505,7 @@ try{
   await page.locator('#native-tex-toggle[data-engine=xe]').waitFor();
   assert.deepEqual(errors,[]);
   console.log('Folio desktop switch, edit, save and return passed',native?'rtex':'trust declined');
+  }
 }finally{
   await browser?.close();
   await host?.close();

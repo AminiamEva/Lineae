@@ -4,6 +4,7 @@ import {compileKeybindings} from '../apps/web/src/editor/keybindings.mjs';
 import {parse} from 'yaml';
 import {readFileSync} from 'node:fs';
 const config=compileKeybindings(parse(readFileSync('apps/web/config.yaml','utf8')).keybindings);
+import {build} from 'esbuild';
 import {chromium} from 'playwright';
 import {createXeReferenceServer} from './xe-reference-page.cjs';
 
@@ -14,7 +15,12 @@ try{
   page.setDefaultTimeout(3500);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
-  await page.route('**/color-names.json',async route=>route.fulfill({response:await route.fetch(),contentType:'application/json'}));
+  // The source model imports CodeMirror by package name, just as the
+  // shipping entry does. Resolve it here without changing the served app.
+  const {outputFiles:[formula]}=await build({
+    entryPoints:['apps/web/folio/formula.mjs'],bundle:true,format:'esm',write:false,
+  });
+  await page.route('**/folio/formula.mjs',route=>route.fulfill({body:formula.text,contentType:'text/javascript'}));
   await page.route('**/folio/probe.html',route=>route.fulfill({contentType:'text/html',body:
     '<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="./formula.css">'+
     '<script src="../vendor/mathlive/mathlive.min.js"></script><body><div id="host"></div></body></html>'}));

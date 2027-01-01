@@ -1,5 +1,5 @@
 import {createFormatControls} from '../editor/format-controls.js';
-import {textToolbar} from './text-float-toolbar.js';
+import {createTextFloatBar} from './text-float-toolbar.js';
 import {selectionHoverVisibility} from './math-float-toolbar.js';
 import {openColorPalette} from './color-palette.js';
 import {fontSizes} from '../../folio/font-sizes.mjs';
@@ -30,15 +30,16 @@ export function xeTextToolbar(){
   for(const key of ['bold','italic','underline','strike','superscript','subscript',...Object.keys(aliases)])
     actions[key]=()=>send(aliases[key]??key);
   actions.highlight=e=>colors(e.currentTarget,'highlight');
-  const {bar,pressed,build}=textToolbar(actions,slot=>{
+  const {bar,pressed,build}=createTextFloatBar(actions,slot=>{
     format=createFormatControls(slot,{
-      unavailable:()=>!target?.current(),
+      isUnavailable:()=>!target?.current(),
       read:()=>({...target.state,color:target.state.textColor||'currentColor'}),
       pickColor:anchor=>colors(anchor,'textColor'),
       applyStyle:patch=>send(...Object.entries(patch)[0]),
     });
   });
   bar.dataset.xe='';
+  document.body.append(bar);
   build();
   const keep=()=>bar.contains(document.activeElement)||palette?.element.isConnected;
   const hover=selectionHoverVisibility(bar,()=>over||keep(),()=>{});
@@ -65,7 +66,7 @@ export function xeTextToolbar(){
       if(!bar.hidden&&target?.current())return;
       target=owner;
       const {state}=owner;
-      format.update();
+      format.synchronize();
       format.menus.get('fontSize').disabled=!state.canSetFontSize;
       for(const [name,button] of pressed){
         button.setAttribute('aria-pressed',String(!!state[aliases[name]??name]));

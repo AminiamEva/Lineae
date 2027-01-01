@@ -144,6 +144,37 @@ test('a single opaque inline box retains its complete source and editable neighb
   assert.deepEqual(project('f\\unknown{a}x',row(30000,'ﬃx')),[],'a ligature spans the left boundary');
 });
 
+test('an inline/display/inline placement isolates the empty pre-display row and internal matrix markers',()=>{
+  const source='a$x$\\par\n\\[\\begin{pmatrix}p&q\\end{pmatrix}\\]\n$y$b';
+  const doc=parse(source),[a,display,b]=doc.blocks;
+  const left=row(20000,[glyph('a',20000,20000),['m','on',25000],glyph('x',25000,20000),['m','off',30000]]);
+  const empty=row(32000,[]);
+  // LuaTeX emits a zero-width math surround inside a matrix. It is
+  // neither an editable inline formula nor evidence against a sibling.
+  const grid=row(44000,[['m','on',70000],glyph('p',70000,44000),['m','off',75000],
+    ['m','on',80000],['m','off',80000],['m','on',85000],glyph('q',85000,44000),['m','off',90000]],70000);
+  const right=row(56000,[['m','on',20000],glyph('y',20000,56000),['m','off',25000],glyph('b',25000,56000)]);
+  function read(...lines){
+    return nativeRows({source,doc,spans:[span(source,2)],layout:update([page(1,...lines)],location(2,fragment(1,1,...lines)))});
+  }
+  for(const separator of [[],[empty]]){
+    const rows=read(left,...separator,grid,right);
+    assert.deepEqual(rows.map(l=>l.part),[a,display,b]);
+    assert.deepEqual(rows.map(l=>Math.round(l.base/CSS_PER_SP)),[20000,44000,56000]);
+    assert.deepEqual(rows.flatMap(l=>l.cells.filter(c=>c.atom?.type==='math').map(c=>
+      [source.slice(c.from,c.to),Math.round(c.x/CSS_PER_SP),Math.round(c.width/CSS_PER_SP)])),
+      [['$x$',25000,5000],[source.slice(display.from,display.to),70000,20000],['$y$',20000,5000]]);
+  }
+  for(const lines of [
+    [empty,left,grid,right],[left,empty,row(34000,[]),grid,right],
+    [left,empty,{...grid,items:[...grid.items,['M','save']]},right],
+    [left,empty,{...grid,items:[glyph('p',70000,44000),['M','save']]},right],
+    [left,empty,{...grid,items:grid.items.slice(0,-1)},right],
+    [left,empty,grid,row(50000,'extra'),right],
+    [left,empty,grid,row(56000,'other')],
+  ])assert.ok(!read(...lines).some(l=>l.part===display));
+});
+
 test('display in a shared paragraph, list labels, repeated table cells and scaled images',()=>{
   const source=String.raw`a
 \[z\]
